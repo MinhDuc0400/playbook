@@ -31,7 +31,6 @@ export function createLaneDefender(opts: {
     minX: info.minX,
     maxX: info.maxX,
     resolveRef: opts.resolveRef,
-    strongSign: opts.strongSign,
   });
   let base = binding.base;
   if (!base) {

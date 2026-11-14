@@ -375,11 +375,12 @@ describe('D-54 template "Đọc 2 người (LB/S)"', () => {
     render(<MatchRulesForm slotId="lb" />);
   }
 
-  it('writes one pairRead rule beside the corner (người 1 / người 2 editable, sâu 5), shows the template and hint', () => {
+  it('writes the pairRead rule beside the corner (người 1 / người 2 editable, sâu 5) plus the D-55 leftover rule, shows the template and hint', () => {
     open();
     change('rule-template', 'pair');
     const rs = get('lb').matchRules!;
-    expect(rs).toHaveLength(1);
+    expect(rs).toHaveLength(2);
+    expect(rs[1]).toMatchObject({ when: { receiver: { kind: 'any' }, event: 'unclaimed', minDepth: 5 } });
     expect(rs[0]).toMatchObject({
       when: {
         receiver: { kind: 'number', side: 'strong', number: 1 },

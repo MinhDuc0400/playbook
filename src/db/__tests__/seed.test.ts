@@ -6,8 +6,8 @@ import { installsRepo, matchupsRepo, playsRepo, settingsRepo } from '../repos';
 import { resetDb } from '../schema';
 import { SEED_IDS, createSamplePlays } from '../seed/samplePlays';
 import { BANGKOK_IDS, createBangkokContent } from '../seed/bangkok';
-import { matchTemplate } from '@/domain/areaRules';
-import { ensureSeeded } from '../seed/seed';
+import { insideRules, matchTemplate, snapBackpedalRule, templateRuleIds } from '@/domain/areaRules';
+import { ensureSeeded, SEED_VERSION } from '../seed/seed';
 import { createDefaultFields } from '@/domain/field';
 import { validatePlay } from '@/domain/validate';
 
@@ -201,7 +201,7 @@ describe('ensureSeeded (FR-DAT-05, FR-DAT-04)', () => {
 
   it('seeds default settings and 6 plays into an empty DB', async () => {
     expect(await ensureSeeded(NOW)).toEqual({ seeded: true });
-    expect(await settingsRepo.get()).toEqual({ ...createDefaultSettings(), seedVersion: 3 });
+    expect(await settingsRepo.get()).toEqual({ ...createDefaultSettings(), seedVersion: SEED_VERSION });
     const plays = await playsRepo.list();
     expect(plays).toHaveLength(9);
     expect(plays.map((p) => p.id)).toEqual(expect.arrayContaining(Object.values(SEED_IDS)));
@@ -263,7 +263,20 @@ describe('Bunch Killer (Bangkok) content (D-42)', () => {
   it('area-match roles and starts follow the diagram', () => {
     for (const d of [c.plays[1]!, c.plays[2]!]) {
       const roles = Object.fromEntries(d.players.map((s) => [s.label, matchTemplate(s.matchRules)]));
-      expect(roles).toEqual({ CB2: 'corner', LB: 'inside', S: 'inside', CB1: 'corner', R: null });
+      expect(roles).toEqual({ CB2: 'corner', LB: 'pair', S: 'pair', CB1: 'corner', R: null });
+      // D-55: each inside defender reads the two receivers on his side with the corner beside him.
+      const read = (label: string) => d.players.find((s) => s.label === label)!.matchRules![0]!.when;
+      const id = (label: string) => d.players.find((s) => s.label === label)!.id;
+      expect(read('S')).toMatchObject({
+        receiver: { kind: 'number', side: 'strong', number: 1 },
+        second: { kind: 'number', side: 'strong', number: 2 },
+        area: { kind: 'teammate', slotId: id('CB1') },
+      });
+      expect(read('LB')).toMatchObject({
+        receiver: { kind: 'number', side: 'weak', number: 1 },
+        second: { kind: 'role', role: 'C' },
+        area: { kind: 'teammate', slotId: id('CB2') },
+      });
       expect(d.players.find((s) => s.label === 'CB1')?.start).toEqual({ x: 9, y: 3.5 });
     }
     const rush = c.plays[1]!.players.find((s) => s.label === 'R')!;
@@ -309,9 +322,9 @@ describe('seed v2 (D-42)', () => {
     await resetDb();
   });
 
-  it('a fresh seed writes the Bangkok content and seedVersion 3', async () => {
+  it('a fresh seed writes the Bangkok content and the current seedVersion', async () => {
     await ensureSeeded(NOW);
-    expect((await settingsRepo.get())?.seedVersion).toBe(3);
+    expect((await settingsRepo.get())?.seedVersion).toBe(SEED_VERSION);
     expect(await playsRepo.get(BANGKOK_IDS.rush)).toBeDefined();
     expect((await installsRepo.get(BANGKOK_IDS.install))?.items).toHaveLength(4);
     for (const id of BANGKOK_IDS.matchups) expect(await matchupsRepo.get(id)).toBeDefined();
@@ -324,7 +337,7 @@ describe('seed v2 (D-42)', () => {
     expect(await ensureSeeded(NOW)).toEqual({ seeded: false });
     expect(await playsRepo.count()).toBe(9);
     expect(await installsRepo.get(BANGKOK_IDS.install)).toBeDefined();
-    expect((await settingsRepo.get())?.seedVersion).toBe(3);
+    expect((await settingsRepo.get())?.seedVersion).toBe(SEED_VERSION);
   });
 
   it('does not overwrite or re-add after v2', async () => {
@@ -409,7 +422,7 @@ describe('seed v3: deeper Spy zone (D-44)', () => {
     await ensureSeeded(NOW + 1);
     const fresh = createBangkokContent(NOW, FIELD5).plays[2]!.players.find((s) => s.label === 'R')!;
     expect((await spyR())?.actions).toEqual(fresh.actions);
-    expect((await settingsRepo.get())?.seedVersion).toBe(3);
+    expect((await settingsRepo.get())?.seedVersion).toBe(SEED_VERSION);
   });
 
   it('keeps a Spy zone the user edited, and the rest of the play', async () => {
@@ -443,6 +456,97 @@ describe('seed v3: deeper Spy zone (D-44)', () => {
     await settingsRepo.put({ ...createDefaultSettings(), seedVersion: 2 });
     await ensureSeeded(NOW + 1);
     expect(await playsRepo.get(BANGKOK_IDS.spy)).toBeUndefined();
-    expect((await settingsRepo.get())?.seedVersion).toBe(3);
+    expect((await settingsRepo.get())?.seedVersion).toBe(SEED_VERSION);
+  });
+});
+
+describe('seed v4: Bunch Killer LB/S read the two on their side (D-55)', () => {
+  beforeEach(async () => {
+    await resetDb();
+  });
+  const fresh = createBangkokContent(NOW, FIELD5);
+  /** A Bangkok defense as seeds v2/v3 wrote it: LB/S on the inside template (`oneRule` = the D-48 form). */
+  function oldPlay(i: 1 | 2, oneRule = false): Play {
+    const p = fresh.plays[i]!;
+    const idOf = (label: string) => p.players.find((s) => s.label === label)!.id;
+    const mate: Record<string, string> = { LB: idOf('CB2'), S: idOf('CB1') };
+    return {
+      ...p,
+      notes:
+        'CB nhận receiver đầu tiên vào làn của mình; không ai vào thì đứng yên ở vị trí. ' +
+        'LB/S bỏ qua receiver đầu tiên ra ngoài, nhận người thứ hai; không ai ra ngoài thì đá zone người còn lại.',
+      players: p.players.map((s) => {
+        if (!mate[s.label]) return s;
+        const rules = insideRules(templateRuleIds(s.id), mate[s.label]!);
+        return { ...s, matchRules: oneRule ? rules.slice(0, 1) : rules };
+      }),
+    };
+  }
+  const rulesOf = async (playId: string, label: string) =>
+    (await playsRepo.get(playId))?.players.find((s) => s.label === label)?.matchRules;
+
+  it('untouched Rush and Spy plays (either inside form) get the pair read; everything else stays', async () => {
+    await settingsRepo.put({ ...createDefaultSettings(), seedVersion: 3 });
+    await playsRepo.put(oldPlay(1));
+    await playsRepo.put(oldPlay(2, true));
+    await ensureSeeded(NOW + 1);
+    for (const i of [1, 2] as const) {
+      const now = await playsRepo.get(fresh.plays[i]!.id);
+      expect(now?.players).toEqual(fresh.plays[i]!.players);
+      expect(now?.notes).toBe(fresh.plays[i]!.notes);
+    }
+    expect((await settingsRepo.get())?.seedVersion).toBe(SEED_VERSION);
+  });
+
+  it('keeps LB/S rules the user edited, and a renamed play still upgrades', async () => {
+    await settingsRepo.put({ ...createDefaultSettings(), seedVersion: 3 });
+    const mine = oldPlay(1);
+    const lb = mine.players.find((s) => s.label === 'LB')!;
+    const edited = lb.matchRules!.map((r, k) => (k === 1 ? { ...r, when: { ...r.when, minDepth: 7 } } : r));
+    await playsRepo.put({
+      ...mine,
+      name: 'My Rush',
+      players: mine.players.map((s) => (s === lb ? { ...s, matchRules: edited } : s)),
+    });
+    await ensureSeeded(NOW + 1);
+    expect(await rulesOf(BANGKOK_IDS.rush, 'LB')).toEqual(edited);
+    expect(matchTemplate(await rulesOf(BANGKOK_IDS.rush, 'S'))).toBe('pair');
+    expect((await playsRepo.get(BANGKOK_IDS.rush))?.name).toBe('My Rush');
+  });
+
+  it('keeps notes the user edited', async () => {
+    await settingsRepo.put({ ...createDefaultSettings(), seedVersion: 3 });
+    await playsRepo.put({ ...oldPlay(1), notes: 'của tôi' });
+    await ensureSeeded(NOW + 1);
+    const now = await playsRepo.get(BANGKOK_IDS.rush);
+    expect(now?.notes).toBe('của tôi');
+    expect(matchTemplate(now?.players.find((s) => s.label === 'S')?.matchRules)).toBe('pair');
+  });
+
+  it('a snap backpedal the user added stays on top', async () => {
+    await settingsRepo.put({ ...createDefaultSettings(), seedVersion: 3 });
+    const mine = oldPlay(1);
+    const s0 = mine.players.find((s) => s.label === 'S')!;
+    const bp = { ...snapBackpedalRule(() => 'bp', 4) };
+    const withBp = [bp, ...s0.matchRules!.map((r) => ({ ...r, priority: r.priority + 1 }))];
+    await playsRepo.put({
+      ...mine,
+      players: mine.players.map((s) => (s === s0 ? { ...s, matchRules: withBp } : s)),
+    });
+    await ensureSeeded(NOW + 1);
+    const rules = await rulesOf(BANGKOK_IDS.rush, 'S');
+    expect(rules?.[0]).toEqual(bp);
+    expect(rules?.map((r) => [r.when.event, r.priority])).toEqual([
+      ['snap', 0],
+      ['pairRead', 1],
+      ['unclaimed', 2],
+    ]);
+  });
+
+  it('deleted Bangkok plays are not re-added', async () => {
+    await settingsRepo.put({ ...createDefaultSettings(), seedVersion: 3 });
+    await ensureSeeded(NOW + 1);
+    expect(await playsRepo.get(BANGKOK_IDS.rush)).toBeUndefined();
+    expect((await settingsRepo.get())?.seedVersion).toBe(SEED_VERSION);
   });
 });

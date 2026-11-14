@@ -77,7 +77,8 @@ export function templateRuleIds(slotId: ID): () => ID {
 export const PAIR_READ_DEPTH = 5;
 
 /**
- * D-54 "Đọc 2 người" (LB/S): Khi [Người 1] [đọc 2 người với] [Người 2], corner bên cạnh, sâu 5 thì Man người đó.
+ * D-54/D-55 "Đọc 2 người" (CB + LB/S on one side): Khi [Người 1] [đọc 2 người với] [Người 2], corner bên cạnh,
+ * sâu 5 thì Man người đó; then the D-53 leftover rule, so with no read the member zones and picks whoever is left.
  */
 export function pairReadRules(
   idGen: () => ID,
@@ -99,6 +100,7 @@ export function pairReadRules(
       },
       then: { type: 'manTrigger' },
     },
+    leftoverRule(idGen, 1),
   ];
 }
 
@@ -175,22 +177,29 @@ export function withSnapBackpedal(rules: readonly MatchRule[], on: boolean, idGe
 export function matchTemplate(all: readonly MatchRule[] | undefined): 'corner' | 'inside' | 'pair' | null {
   const rules = all?.filter((r) => !isSnapBackpedal(r));
   if (!rules || rules.length === 0 || rules.length > 2) return null;
-  // D-54: one "Đọc 2 người" rule (its people, corner and depth may be edited).
-  if (rules.length === 1 && rules[0]!.when.event === 'pairRead' && rules[0]!.then.type === 'manTrigger') {
-    return rules[0]!.when.beforeTime === undefined ? 'pair' : null;
+  // D-54: the "Đọc 2 người" rule (its people, corner and depth may be edited); D-55 adds the leftover rule.
+  const pair = rules[0]!;
+  if (pair.when.event === 'pairRead') {
+    if (pair.then.type !== 'manTrigger' || pair.when.beforeTime !== undefined) return null;
+    return rules.length === 1 || isLeftoverRule(rules[1]!) ? 'pair' : null;
   }
   const { when, then } = rules[0]!;
   if (then.type !== 'manTrigger' || when.event !== 'entersArea' || when.receiver.kind !== 'nth') return null;
   if (when.minDepth !== undefined || when.beforeTime !== undefined) return null;
   if (rules.length === 1) return when.receiver.n === 1 && when.area?.kind === 'self' ? 'corner' : null;
   // D-53: the inside template is the second-out rule plus the leftover rule (its depth may be edited).
-  const left = rules[1]!;
-  const isLeftover =
-    left.when.event === 'unclaimed' &&
-    left.when.receiver.kind === 'any' &&
-    left.when.beforeTime === undefined &&
-    left.then.type === 'manTrigger';
+  const isLeftover = isLeftoverRule(rules[1]!);
   return when.receiver.n === 2 && when.area?.kind === 'teammate' && isLeftover ? 'inside' : null;
+}
+
+/** The D-53 leftover rule shape (its depth may be edited). */
+function isLeftoverRule(r: MatchRule): boolean {
+  return (
+    r.when.event === 'unclaimed' &&
+    r.when.receiver.kind === 'any' &&
+    r.when.beforeTime === undefined &&
+    r.then.type === 'manTrigger'
+  );
 }
 
 /** Lane members plus `slotId`, left → right. */

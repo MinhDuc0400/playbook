@@ -19,8 +19,9 @@ export const rules = {
     inside: 'Bunch Killer (Bangkok): Inside (LB/S)',
     /** D-54. */
     pair: 'Đọc 2 người (LB/S)',
+    /** D-55. */
     pairHint:
-      'Người 1 ra ngoài thì nhận người 2; người 2 ra ngoài thì nhận người 1; người 1 cắt vào trong thì nhận người 2. Cả hai chạy dọc qua 5 yard: nhận người sâu hơn, corner bên cạnh nhận người nông hơn. Cả hai dừng ngắn: press người gần hơn.',
+      'Đọc 2 người cùng phía với corner bên cạnh. Ai ra khu vực của corner trước thì corner nhận, mình nhận người còn lại. Cả hai cùng ra ngoài, hoặc cả hai chạy dọc qua 5 yard: corner nhận người nông hơn, mình nhận người sâu hơn. Chưa rõ thì đá zone; receiver chưa ai nhận chạy sâu quá 5 yard thì người gần nhất nhận.',
     cornerHint: 'Nhận receiver đầu tiên vào làn của mình. Không ai vào thì đứng yên ở vị trí của mình.',
     insideHint:
       'Bỏ qua receiver đầu tiên ra làn corner, nhận người thứ hai. Receiver chưa ai nhận chạy sâu quá 5 yard thì LB/S còn rảnh nhận người gần mình nhất.',

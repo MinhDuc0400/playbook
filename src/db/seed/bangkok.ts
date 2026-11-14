@@ -10,11 +10,18 @@ import {
   type ID,
   type Install,
   type Matchup,
+  type MatchRule,
   type Play,
   type PlayerSlot,
   type Point,
 } from '@/domain/types';
-import { cornerRules, insideRules, templateRuleIds } from '@/domain/areaRules';
+import {
+  cornerRules,
+  insideRules,
+  isSnapBackpedal,
+  pairReadRules,
+  templateRuleIds,
+} from '@/domain/areaRules';
 import { center, offensePlay, SEED_IDS, slot, wr } from './samplePlays';
 
 export const BANGKOK_IDS = {
@@ -33,6 +40,16 @@ export const BANGKOK_IDS = {
 const RUSH_NAME = 'Zone: Bunch Killer (Bangkok) Rush';
 const SPY_NAME = 'Zone: Bunch Killer (Bangkok) No Rush Spy';
 const INSTALL_NAME = 'Red Zone – Bunch Killer (Bangkok)';
+/** Play notes as seeds v2/v3 wrote them; seed v4 replaces them when untouched. */
+const NOTES_V3 =
+  'CB nhận receiver đầu tiên vào làn của mình; không ai vào thì đứng yên ở vị trí. ' +
+  'LB/S bỏ qua receiver đầu tiên ra ngoài, nhận người thứ hai; không ai ra ngoài thì đá zone người còn lại.';
+/** D-55. */
+const NOTES =
+  'CB và LB/S cùng phía đọc 2 receiver bên mình (phải: Strong #1, Strong #2; trái: Weak #1, C). ' +
+  'Ai ra khu vực của CB trước thì CB man người đó, LB/S man người còn lại. ' +
+  'Cả hai cùng ra ngoài hoặc cùng chạy dọc qua 5 yd: CB nhận người nông, LB/S nhận người sâu. ' +
+  'Chưa rõ thì đá zone; receiver chưa ai nhận chạy sâu quá 5 yd thì người gần nhất nhận.';
 /** Yards from the goal line the matchups are spotted at. */
 const RED_ZONE_YARDS = 5;
 
@@ -80,15 +97,60 @@ function coverage(playId: ID): PlayerSlot[] {
     'inside',
   );
   const cb1 = slot(playId, 'CB', 'CB1', { x: 9, y: 3.5 }, [], 'outside');
-  // D-48: Bunch Killer as area rules (ids `${slot.id}-bk`, as the conversion writes them).
-  // Distinct ids: the inside template has two rules (D-53).
+  // D-48: Bunch Killer as area rules (ids `${slot.id}-bk`, `-bk2`…; distinct per slot, D-53).
   const bk = (slot: PlayerSlot) => templateRuleIds(slot.id);
   return [
     { ...cb2, matchRules: cornerRules(bk(cb2)) },
-    { ...lb, matchRules: insideRules(bk(lb), cb2.id) },
-    { ...s, matchRules: insideRules(bk(s), cb1.id) },
+    { ...lb, matchRules: pairRules(lb, cb2.id) },
+    { ...s, matchRules: pairRules(s, cb1.id) },
     { ...cb1, matchRules: cornerRules(bk(cb1)) },
   ];
+}
+
+/**
+ * D-55: LB and S each read the two receivers on their side with the corner beside them (LB: Weak #1 and C;
+ * S: Strong #1 and Strong #2).
+ */
+function pairRules(slot: PlayerSlot, cornerId: ID): MatchRule[] {
+  const lb = slot.label === 'LB';
+  return pairReadRules(
+    templateRuleIds(slot.id),
+    lb ? { kind: 'number', side: 'weak', number: 1 } : { kind: 'number', side: 'strong', number: 1 },
+    lb ? { kind: 'role', role: 'C' } : { kind: 'number', side: 'strong', number: 2 },
+    cornerId,
+  );
+}
+
+const withoutPriority = (rules: readonly MatchRule[]): unknown[] => rules.map(({ priority: _p, ...r }) => r);
+const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Seed v4 (D-55): a Bangkok defense whose LB / S still has the inside rules an earlier seed wrote (the D-53
+ * two-rule form or the D-48 one-rule form, a snap backpedal on top allowed) gets the pair read instead; the
+ * snap backpedal stays first; untouched notes get the new text. Edited rules and everything else are left alone.
+ * Same object when nothing changes.
+ */
+export function upgradeToPairRead(play: Play): Play {
+  const corner = (label: string) => play.players.find((p) => p.label === label)?.id;
+  const mates: Record<string, ID | undefined> = { LB: corner('CB2'), S: corner('CB1') };
+  let changed = false;
+  const players = play.players.map((slot) => {
+    const mate = mates[slot.label];
+    if (!mate || slot.id !== `${play.id}-${slot.label.toLowerCase()}`) return slot;
+    const all = slot.matchRules ?? [];
+    const snap = all.filter(isSnapBackpedal);
+    const rest = all.filter((r) => !isSnapBackpedal(r)).sort((a, b) => a.priority - b.priority);
+    const old = insideRules(templateRuleIds(slot.id), mate);
+    const untouched =
+      sameJson(withoutPriority(rest), withoutPriority(old)) ||
+      sameJson(withoutPriority(rest), withoutPriority(old.slice(0, 1)));
+    if (!untouched || snap.length > 1) return slot;
+    changed = true;
+    const next = [...snap, ...pairRules(slot, mate)].map((r, i) => ({ ...r, priority: i }));
+    return { ...slot, matchRules: next };
+  });
+  if (!changed) return play;
+  return play.notes === NOTES_V3 ? { ...play, players, notes: NOTES } : { ...play, players };
 }
 
 /** Spy R's zone "MID": x −6..7, from just past the LOS to the back of the end zone with the ball on the 5 (D-44). */
@@ -128,9 +190,7 @@ function defensePlay(id: ID, name: string, r: PlayerSlot, now: number): Play {
     alignTo: 'ball',
     players: [...coverage(id), r],
     tags: ['cov:zone', 'cov:match', 'red-zone', 'vs:bunch', 'vs:trips'],
-    notes:
-      'CB nhận receiver đầu tiên vào làn của mình; không ai vào thì đứng yên ở vị trí. ' +
-      'LB/S bỏ qua receiver đầu tiên ra ngoài, nhận người thứ hai; không ai ra ngoài thì đá zone người còn lại.',
+    notes: NOTES,
     createdAt: now,
     updatedAt: now,
   };

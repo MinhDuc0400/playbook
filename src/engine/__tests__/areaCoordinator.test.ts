@@ -334,7 +334,6 @@ describe('D-54 "Đọc 2 người": LB reads người 1 (X) and người 2 (C) w
       minX: -12.5,
       maxX: 12.5,
       resolveRef: resolveRef as never,
-      strongSign: 1,
     });
   function run(frames: [number, PerceivedPlayer[]][]) {
     const c = { CB2: make('CB2'), LB: make('LB'), S: make('S'), CB1: make('CB1') };
@@ -345,20 +344,28 @@ describe('D-54 "Đọc 2 người": LB reads người 1 (X) and người 2 (C) w
   const up = { x: 0, y: 6 };
   const still = { x: 0, y: 0 };
 
-  it('the template rule: Khi [Người 1] [đọc 2 người với Người 2] (corner bên cạnh, sâu 5) thì Man người đó', () => {
-    const [rule] = pairReadRules(() => 'p', X as never, C as never, 'CB2');
-    expect(rule).toEqual({
-      id: 'p',
-      priority: 0,
-      when: {
-        receiver: X,
-        event: 'pairRead',
-        second: C,
-        area: { kind: 'teammate', slotId: 'CB2' },
-        minDepth: 5,
+  it('D-55 the template: the pair read, then the leftover rule (zone until clear, then whoever is left)', () => {
+    const rules = pairReadRules(() => 'p', X as never, C as never, 'CB2');
+    expect(rules).toEqual([
+      {
+        id: 'p',
+        priority: 0,
+        when: {
+          receiver: X,
+          event: 'pairRead',
+          second: C,
+          area: { kind: 'teammate', slotId: 'CB2' },
+          minDepth: 5,
+        },
+        then: { type: 'manTrigger' },
       },
-      then: { type: 'manTrigger' },
-    });
+      {
+        id: 'p',
+        priority: 1,
+        when: { receiver: { kind: 'any' }, event: 'unclaimed', minDepth: 5 },
+        then: { type: 'manTrigger' },
+      },
+    ]);
   });
 
   it('nothing read yet (both shallow, still running): LB has nobody', () => {
@@ -385,13 +392,33 @@ describe('D-54 "Đọc 2 người": LB reads người 1 (X) and người 2 (C) w
     expect(v.LB!.manId).toBe('X');
   });
 
-  it('3. người 1 cuts inside: LB lets him go and takes C', () => {
+  it('D-55 người 1 cuts inside, người 2 still shallow: nobody read, LB stays in his zone', () => {
     const v = run([
       [0.2, [rec('X', { x: -4, y: 1 }, up), rec('C', { x: -1, y: 1 }, up)]],
       [0.5, [rec('X', { x: -3, y: 2 }, { x: 6, y: 0.5 }), rec('C', { x: -1, y: 2.5 }, up)]],
     ]);
-    expect(v.LB!.manId).toBe('C');
+    expect(v.LB!.manId).toBeNull();
     expect(v.CB2!.manId).toBeNull();
+  });
+
+  it('D-55 người 1 cuts inside, người 2 runs past 5 yd: whoever is nearest (LB) takes C as a leftover', () => {
+    const v = run([
+      [0.2, [rec('X', { x: -4, y: 1 }, up), rec('C', { x: -1, y: 1 }, up)]],
+      [0.5, [rec('X', { x: -3, y: 2 }, { x: 6, y: 0.5 }), rec('C', { x: -1, y: 4 }, up)]],
+      [0.8, [rec('X', { x: -1, y: 2 }, { x: 6, y: 0.5 }), rec('C', { x: -1, y: 5.5 }, up)]],
+    ]);
+    expect(v.LB!.manId).toBe('C');
+    expect(v.LB!.fired?.rule.when.event).toBe('unclaimed');
+  });
+
+  it('D-55 both out together: CB2 takes the shallower (C) even though X got there first, LB the deeper (X)', () => {
+    const out = { x: -6, y: 0 };
+    const v = run([
+      [0.2, [rec('X', { x: -4, y: 4 }, out), rec('C', { x: -2, y: 2 }, out)]],
+      [0.4, [rec('X', { x: -5.2, y: 4 }, out), rec('C', { x: -3.2, y: 2 }, out)]],
+    ]);
+    expect(v.CB2!.manId).toBe('C');
+    expect(v.LB!.manId).toBe('X');
   });
 
   it('4. both vertical past 5 yd: LB takes the deeper (C), CB2 takes the shallower (X) outside his lane', () => {
@@ -405,12 +432,12 @@ describe('D-54 "Đọc 2 người": LB reads người 1 (X) and người 2 (C) w
     expect(v.CB2!.fired).toMatchObject({ receiverId: 'X' });
   });
 
-  it('5. both stopped short of 5 yd: LB presses the nearer one (C)', () => {
+  it('D-55 both stopped short of 5 yd: nobody read, LB stays in his zone', () => {
     const v = run([
       [0.2, [rec('X', { x: -4, y: 1 }, up), rec('C', { x: -1, y: 1 }, up)]],
       [0.8, [rec('X', { x: -4, y: 3 }, still), rec('C', { x: -1, y: 3 }, still)]],
     ]);
-    expect(v.LB!.manId).toBe('C');
+    expect(v.LB!.manId).toBeNull();
     expect(v.CB2!.manId).toBeNull();
   });
 });

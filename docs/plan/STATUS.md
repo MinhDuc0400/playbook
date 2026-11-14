@@ -114,6 +114,11 @@ Live tracker. Status: todo / in progress / review / done.
 - New `pairRead` rule event and template: người 1 / người 2 / corner bên cạnh; five reads in the area
   coordinator (out first ×2, người 1 cuts in, both deep → deeper + corner shallower, both short → press nearer).
 
+## 2026-11-14 Simpler Bunch Killer (D-55)
+- "Đọc 2 người" keeps two reads: out first → corner on him, LB/S on the other (both out → corner shorter, LB/S
+  deeper); both past 5 yd → LB/S deeper, corner shorter. Otherwise zone, then leftover (D-53). Pair reads run before
+  the area rules. Seed v4 moves both Bangkok plays' LB/S to it.
+
 ## Open questions / blockers
 
 None.

@@ -2,14 +2,15 @@
 import { createDefaultSettings, normalizeSettings } from '@/domain/defaults';
 import { withDbErrors } from '../errors';
 import { getDb } from '../schema';
-import { BANGKOK_IDS, createBangkokContent, SPY_ZONE_V2, spyZone } from './bangkok';
+import { BANGKOK_IDS, createBangkokContent, SPY_ZONE_V2, spyZone, upgradeToPairRead } from './bangkok';
 import { createSamplePlays } from './samplePlays';
 
 /**
  * Version of the built-in sample content. 1 = the 6 sample plays, 2 = + Bunch Killer (Bangkok),
- * 3 = the Spy play's R zone reaches the back of the end zone (D-44).
+ * 3 = the Spy play's R zone reaches the back of the end zone (D-44), 4 = Bunch Killer LB/S read the two
+ * receivers on their side (D-55).
  */
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
 
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -20,6 +21,8 @@ const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON
  *   missing (a matchup only when both its plays exist). Never overwrites; something deleted later is not re-added.
  * - seedVersion < 3: if the Spy play still has R's v2 zone exactly, replace that one action with the deeper
  *   zone (nothing else in the play changes). An edited zone or a deleted play is left alone.
+ * - seedVersion < 4: the Rush and Spy plays' LB / S still on the inside rules a seed wrote get the pair read
+ *   (`upgradeToPairRead`). Edited rules or a deleted play are left alone.
  * - Then seedVersion = SEED_VERSION.
  * Idempotent. Returns whether it seeded a fresh DB.
  */
@@ -65,6 +68,16 @@ export async function ensureSeeded(now: number = Date.now()): Promise<{ seeded: 
             players: spy.players.map((s) => (s === r ? { ...s, actions: [deeper] } : s)),
           });
         }
+      }
+      if ((settings.seedVersion ?? 1) < 4) {
+        for (const id of [BANGKOK_IDS.rush, BANGKOK_IDS.spy]) {
+          const play = await db.plays.get(id);
+          if (!play) continue;
+          const next = upgradeToPairRead(play);
+          if (next !== play) await db.plays.put(next);
+        }
+      }
+      if ((settings.seedVersion ?? 1) < SEED_VERSION) {
         await db.settings.put({ ...settings, seedVersion: SEED_VERSION });
       }
       return { seeded: false };

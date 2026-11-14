@@ -526,3 +526,27 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   event; both short = both "dừng"; press target = the nearer one; the other one is left to the other rules.
 - Cost: người 1 who aligns inside the corner's area is "out" at the snap (case 1), so case 3 needs him to start
   outside it. Reads are made once and kept.
+
+## D-55 Simpler Bunch Killer: CB + LB/S read the two on their side (user request 2026-11-14)
+- Context: the user asked to simplify how Bunch Killer runs: the CB and the S on one side watch the two
+  receivers on that side; the first one out goes to the CB (man), the other to the S (man); if both run the same
+  way (both out, both vertical) the CB takes the shorter and the S the deeper. Answers to the follow-up questions:
+  "both out" = the other one is also running toward the corner's side when the first enters the corner's area;
+  no out and no double vertical → zone, then pick whoever is left (D-53); change both Bangkok plays.
+- Decision: the "Đọc 2 người" read (D-54) keeps two cases, decided once:
+  a. người 1 or người 2 enters the corner's area first → the corner takes him, the LB/S the other; if the other is
+     moving toward the corner's side at that moment (speed share ≥ 0.6, like the `out` event), the corner takes
+     the shallower and the LB/S the deeper;
+  b. both at least 5 yd deep → LB/S the deeper, the corner the shallower.
+  D-54's "người 1 cuts inside" and "both short → press" are removed. The template now writes the pair rule plus
+  the D-53 leftover rule, so with no read the LB/S zones and later picks whoever is left past 5 yd.
+- The pair reads now run BEFORE the area rules in the coordinator, so the read hands the corner his man on the
+  same tick his own "Người thứ 1" rule would have taken the first one in (needed for "both out").
+- Seed v4: the Rush and Spy plays put LB on [Weak #1 · C] with CB2 and S on [Strong #1 · Strong #2] with CB1.
+  Existing databases get this only where LB / S still have the inside rules a seed wrote (a snap backpedal on top
+  is kept); untouched play notes get the new text. Edited rules are left alone.
+- Calls made: direction "toward the corner's side" is measured from the LB/S's alignment toward the corner's;
+  the "Inside (LB/S)" template stays in the list for other plays.
+- Cost: before the read the corner and LB/S only zone, so a read can come late (Bunch Tight: Y's flat reaches
+  CB1's area at ~1.4 s). A receiver who aligns inside the corner's area counts as "out" at the snap.
+

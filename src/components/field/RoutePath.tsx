@@ -5,6 +5,7 @@
  */
 import type { Point } from '@/domain/types';
 import { useFieldContext } from './FieldContext';
+import { printClass } from './printClasses';
 import { arrowHeadPoints, routePathD, zigzagD } from './paths';
 import { toScreen, type ScreenPoint } from './viewport';
 
@@ -82,7 +83,7 @@ export function RoutePath({
   testId,
   onPointerDown,
 }: RoutePathProps): JSX.Element | null {
-  const { viewport } = useFieldContext();
+  const { viewport, print } = useFieldContext();
   if (path.length === 0) return null;
 
   const pts: ScreenPoint[] = [from, ...path].map((p) => toScreen(p, viewport));
@@ -100,7 +101,7 @@ export function RoutePath({
       data-slot-id={slotId}
       data-variant={variant}
       data-selected={selected ? 'true' : undefined}
-      className={style.className}
+      className={printClass(style.className, print)}
       onPointerDown={onPointerDown}
     >
       {selected && (

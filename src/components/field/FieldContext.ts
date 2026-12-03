@@ -7,6 +7,8 @@ export interface FieldContextValue {
   viewport: Viewport;
   field: FieldConfig;
   ballSpot: BallSpot;
+  /** FR-IO-09: printing (always light colours: `dark:` classes are dropped). */
+  print?: boolean;
 }
 
 export const FieldContext = createContext<FieldContextValue | null>(null);

@@ -5,6 +5,7 @@
  */
 import type { ID, Leverage, Point, Preset, Side } from '@/domain/types';
 import { useFieldContext } from './FieldContext';
+import { printClass } from './printClasses';
 import { toScreen, yardsToPx } from './viewport';
 
 export interface PlayerTokenProps {
@@ -61,7 +62,8 @@ export function PlayerToken({
   dimmed = false,
   onPointerDown,
 }: PlayerTokenProps): JSX.Element {
-  const { viewport } = useFieldContext();
+  const { viewport, print } = useFieldContext();
+  const pc = (cls: string): string | undefined => printClass(cls, print);
   const c = toScreen(pos, viewport);
   const r = clamp(yardsToPx(TOKEN_RADIUS_YD, viewport), 6, 22);
   const fontSize = clamp(yardsToPx(LABEL_FONT_YD, viewport), 9, 16);
@@ -72,7 +74,7 @@ export function PlayerToken({
     'data-part': 'body',
     stroke: ringColor ?? 'none',
     strokeWidth: selected ? RING_WIDTH_SELECTED : RING_WIDTH,
-    className: isOffense ? 'fill-blue-600 dark:fill-blue-500' : 'fill-rose-700 dark:fill-rose-600',
+    className: pc(isOffense ? 'fill-blue-600 dark:fill-blue-500' : 'fill-rose-700 dark:fill-rose-600'),
   };
 
   // Defense triangle points toward the offense (screen down).
@@ -146,7 +148,7 @@ export function PlayerToken({
           dominantBaseline="central"
           fontSize={fontSize}
           fontWeight={700}
-          className="fill-slate-900 dark:fill-slate-100"
+          className={pc('fill-slate-900 dark:fill-slate-100')}
           pointerEvents="none"
         >
           {label}
@@ -174,13 +176,13 @@ export function PlayerToken({
             stroke="currentColor"
             strokeWidth={2}
             strokeLinecap="round"
-            className="text-rose-700 dark:text-rose-400"
+            className={pc('text-rose-700 dark:text-rose-400')}
           />
           <circle
             cx={c.x}
             cy={c.y - r * 2.1}
             r={Math.max(2.5, r * 0.3)}
-            className="fill-rose-700 dark:fill-rose-400"
+            className={pc('fill-rose-700 dark:fill-rose-400')}
           />
         </g>
       )}

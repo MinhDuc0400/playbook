@@ -29,12 +29,14 @@ describe('Layout', () => {
   it('renders nav links, the app name and the outlet', () => {
     renderLayout();
     expect(screen.getByText(t.common.appName)).toBeInTheDocument();
-    for (const id of ['playbook', 'freestyle', 'install', 'roster', 'suggest', 'settings']) {
+    for (const id of ['playbook', 'freestyle', 'install', 'wristband', 'roster', 'suggest', 'settings']) {
       expect(screen.getByTestId(`nav-${id}`)).toBeInTheDocument();
     }
     expect(screen.getByTestId('nav-roster')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByTestId('nav-playbook')).not.toHaveAttribute('aria-current');
     expect(screen.getByTestId('nav-settings')).toHaveAttribute('href', '/settings');
+    // T-WB-24 FR-IO-09: Wristband in the nav.
+    expect(screen.getByTestId('nav-wristband')).toHaveAttribute('href', '/wristband');
     expect(screen.getByLabelText('field')).toBeInTheDocument();
   });
 

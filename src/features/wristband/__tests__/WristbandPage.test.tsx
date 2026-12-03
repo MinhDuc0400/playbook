@@ -1,0 +1,99 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { makePlay } from '@/db/__tests__/fixtures';
+import { playsRepo } from '@/db/repos';
+import { resetDb } from '@/db/schema';
+import WristbandPage from '../WristbandPage';
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+async function open(): Promise<void> {
+  await playsRepo.put(makePlay('a', { name: 'Alpha', tags: ['rz'] }));
+  await playsRepo.put(makePlay('b', { name: 'Bravo', formation: 'Bunch' }));
+  await playsRepo.put(makePlay('c', { name: 'Charlie', tags: ['rz'] }));
+  await playsRepo.put(makePlay('d', { name: 'Delta D', side: 'defense' }));
+  render(
+    <MemoryRouter>
+      <WristbandPage />
+    </MemoryRouter>,
+  );
+  await screen.findByTestId('wb-pick-a');
+}
+const numbers = () => screen.queryAllByTestId('wb-number').map((n) => n.textContent);
+const names = () => screen.queryAllByTestId('wb-name').map((n) => n.textContent);
+
+describe('WristbandPage (FR-IO-09)', () => {
+  it('T-WB-19 lists only offense plays', async () => {
+    await open();
+    expect(screen.getByTestId('wb-pick-b')).toBeInTheDocument();
+    expect(screen.queryByTestId('wb-pick-d')).toBeNull();
+  });
+
+  it('T-WB-20 pick, reorder, remove: numbers follow the order', async () => {
+    await open();
+    fireEvent.click(screen.getByTestId('wb-pick-a'));
+    fireEvent.click(screen.getByTestId('wb-pick-b'));
+    fireEvent.click(screen.getByTestId('wb-pick-c'));
+    expect(names()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+    expect(numbers()).toEqual(['1', '2', '3']);
+    fireEvent.click(screen.getByTestId('wb-up-c'));
+    expect(names()).toEqual(['Alpha', 'Charlie', 'Bravo']);
+    fireEvent.click(screen.getByTestId('wb-down-a'));
+    expect(names()).toEqual(['Charlie', 'Alpha', 'Bravo']);
+    fireEvent.click(screen.getByTestId('wb-remove-alpha'.replace('alpha', 'a')));
+    expect(names()).toEqual(['Charlie', 'Bravo']);
+    expect(within(screen.getByTestId('wb-picked-c')).getByText('1')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('wb-pick-b'));
+    expect(names()).toEqual(['Charlie']);
+  });
+
+  it('T-WB-21 "pick all" takes the filtered plays only', async () => {
+    await open();
+    fireEvent.change(screen.getByTestId('wb-tag'), { target: { value: 'rz' } });
+    expect(screen.queryByTestId('wb-pick-b')).toBeNull();
+    fireEvent.click(screen.getByTestId('wb-pick-all'));
+    expect(names()).toEqual(['Alpha', 'Charlie']);
+    fireEvent.click(screen.getByTestId('wb-clear'));
+    expect(names()).toEqual([]);
+  });
+
+  it('T-WB-22 layout changes the preview pages', async () => {
+    for (let i = 0; i < 7; i++) await playsRepo.put(makePlay(`p${i}`, { name: `P${i}` }));
+    await open();
+    fireEvent.click(screen.getByTestId('wb-pick-all'));
+    expect(screen.getAllByTestId('wb-page')).toHaveLength(2); // 10 plays, A6 3×2
+    fireEvent.change(screen.getByTestId('wb-rows'), { target: { value: '4' } });
+    expect(screen.getAllByTestId('wb-page')).toHaveLength(1);
+    fireEvent.change(screen.getByTestId('wb-paper'), { target: { value: 'a4' } });
+    fireEvent.change(screen.getByTestId('wb-orientation'), { target: { value: 'portrait' } });
+    expect(screen.getAllByTestId('wb-page')[0]!.style.width).toBe('210mm');
+    fireEvent.click(screen.getByTestId('wb-show-name'));
+    expect(names()).toEqual([]);
+  });
+
+  it('T-WB-23 export is disabled with no picks', async () => {
+    await open();
+    expect(screen.getByTestId('wb-export')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('wb-pick-a'));
+    expect(screen.getByTestId('wb-export')).toBeEnabled();
+  });
+
+  it('picks come back after a remount', async () => {
+    await open();
+    fireEvent.click(screen.getByTestId('wb-pick-c'));
+    fireEvent.click(screen.getByTestId('wb-pick-a'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    document.body.innerHTML = '';
+    render(
+      <MemoryRouter>
+        <WristbandPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(names()).toEqual(['Charlie', 'Alpha']));
+  });
+});

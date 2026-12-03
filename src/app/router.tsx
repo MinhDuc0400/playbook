@@ -16,6 +16,7 @@ const PresentPage = lazy(() => import('@/features/install/PresentPage'));
 const RosterPage = lazy(() => import('@/features/roster/RosterPage'));
 const SuggestPage = lazy(() => import('@/features/suggest/SuggestPage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
+const WristbandPage = lazy(() => import('@/features/wristband/WristbandPage'));
 
 function Screen({ children }: { children: ReactNode }): JSX.Element {
   const { pathname } = useLocation();
@@ -92,6 +93,14 @@ export const routes = [
         element: (
           <Screen>
             <InstallListPage />
+          </Screen>
+        ),
+      },
+      {
+        path: 'wristband',
+        element: (
+          <Screen>
+            <WristbandPage />
           </Screen>
         ),
       },

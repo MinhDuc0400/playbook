@@ -4,6 +4,7 @@ export const common = {
   nav: {
     playbook: 'Playbook',
     install: 'Install',
+    wristband: 'Wristband',
     roster: 'Roster',
     suggest: 'Suggest',
     freestyle: 'Freestyle',

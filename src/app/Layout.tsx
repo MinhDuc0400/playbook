@@ -1,4 +1,4 @@
-/** App frame: top nav (Playbook, Install, Roster, Suggest, Cài đặt), DbErrorBanner, <Outlet/>, "?" shortcut sheet. */
+/** App frame: top nav (Playbook, Freestyle, Install, Wristband, Roster, Suggest, Cài đặt), DbErrorBanner, <Outlet/>, "?" shortcut sheet. */
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useFeatures } from '@/config/features';
@@ -21,6 +21,7 @@ const NAV = [
   { to: '/', id: 'playbook', label: t.common.nav.playbook, end: true },
   { to: '/freestyle', id: 'freestyle', label: t.common.nav.freestyle, end: false },
   { to: '/install', id: 'install', label: t.common.nav.install, end: false },
+  { to: '/wristband', id: 'wristband', label: t.common.nav.wristband, end: false },
   { to: '/roster', id: 'roster', label: t.common.nav.roster, end: false, flag: 'showRoster' },
   { to: '/suggest', id: 'suggest', label: t.common.nav.suggest, end: false, flag: 'showSuggest' },
   { to: '/settings', id: 'settings', label: t.common.nav.settings, end: false },

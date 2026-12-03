@@ -25,6 +25,7 @@ import { playback } from './vi/playback';
 import { tools } from './vi/tools';
 import { openWindows } from './vi/openWindows';
 import { freestyle } from './vi/freestyle';
+import { wristband } from './vi/wristband';
 
 export const vi = {
   common,
@@ -50,6 +51,7 @@ export const vi = {
   randomDef,
   exportx,
   freestyle,
+  wristband,
 } as const;
 export const t = vi;
 export type Strings = typeof vi;

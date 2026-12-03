@@ -1,13 +1,20 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createDefaultSettings } from '@/domain/defaults';
 import { makePlay } from '@/db/__tests__/fixtures';
-import { playsRepo } from '@/db/repos';
-import { resetDb } from '@/db/schema';
+import { playsRepo, settingsRepo } from '@/db/repos';
 import WristbandPage from '../WristbandPage';
+import { wristbandSaves } from '../useWristband';
+
+afterEach(async () => {
+  cleanup();
+  await wristbandSaves();
+});
 
 beforeEach(async () => {
-  await resetDb();
+  for (const p of await playsRepo.list()) await playsRepo.remove(p.id);
+  await settingsRepo.put(createDefaultSettings());
 });
 
 async function open(): Promise<void> {

@@ -2,7 +2,7 @@
  * Wristband picks and layout, remembered in Settings (`ui.wristband`, FR-IO-09). Picks that are no longer
  * offense plays (deleted, or changed side) are left out of `playIds`.
  */
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo } from 'react';
 import { usePlays, useSettings } from '@/db/hooks';
 import { settingsRepo } from '@/db/repos';
 import type { ID, WristbandLayout } from '@/domain/types';
@@ -18,18 +18,29 @@ export interface WristbandState {
   setLayout(l: WristbandLayout): void;
 }
 
-export function useWristband(): WristbandState {
-  const settings = useSettings();
-  const plays = usePlays();
-  // Writes run one after another, each on the latest stored value, so two quick changes both stick.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const save = useCallback((patch: Partial<Saved>): void => {
-    queue.current = queue.current.then(async () => {
+/** Writes run one after another (across mounts), each on the latest stored value, so quick changes all stick. */
+let queue: Promise<void> = Promise.resolve();
+
+function enqueueSave(patch: Partial<Saved>): void {
+  queue = queue
+    .then(async () => {
       const cur = await settingsRepo.getOrDefault();
       const prev = cur.ui.wristband ?? { playIds: [], layout: DEFAULT_LAYOUT };
       await settingsRepo.update({ ui: { ...cur.ui, wristband: { ...prev, ...patch } } });
-    });
-  }, []);
+    })
+    // The repo already reported the failure (DB error banner); keep the queue going.
+    .catch(() => undefined);
+}
+
+/** Resolves once every save queued so far has finished. */
+export function wristbandSaves(): Promise<void> {
+  return queue;
+}
+
+export function useWristband(): WristbandState {
+  const settings = useSettings();
+  const plays = usePlays();
+  const save = useCallback((patch: Partial<Saved>): void => enqueueSave(patch), []);
 
   const saved = settings?.ui.wristband;
   const playIds = useMemo(() => {

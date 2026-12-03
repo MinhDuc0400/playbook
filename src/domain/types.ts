@@ -380,7 +380,14 @@ export interface Settings {
   tuning: TuningParams;
   routePriors: RoutePriorTable;
   /** advanced: show every feature (D-26). Missing/false = Simple mode. */
-  ui: { theme: ThemePref; snap: boolean; showGrid: boolean; advanced?: boolean };
+  ui: {
+    theme: ThemePref;
+    snap: boolean;
+    showGrid: boolean;
+    advanced?: boolean;
+    /** FR-IO-09: wristband picks (offense play ids, in call order) and layout. */
+    wristband?: { playIds: ID[]; layout: WristbandLayout };
+  };
   lastExportAt?: number; // ms epoch, FR-IO-05
   /** D-42: version of the built-in sample content written to this DB. Missing = 1. */
   seedVersion?: number;

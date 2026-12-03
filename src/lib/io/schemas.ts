@@ -320,6 +320,20 @@ export const SettingsSchema: z.ZodType<Settings> = z.object({
     snap: z.boolean(),
     showGrid: z.boolean(),
     advanced: z.boolean().optional(),
+    wristband: z
+      .object({
+        playIds: z.array(z.string()),
+        layout: z.object({
+          paper: z.enum(['a1', 'a2', 'a3', 'a4', 'a5', 'a6']),
+          orientation: z.enum(['portrait', 'landscape']),
+          cols: num,
+          rows: num,
+          numberSize: z.enum(['sm', 'md', 'lg']),
+          showName: z.boolean(),
+          cutLines: z.boolean(),
+        }),
+      })
+      .optional(),
   }),
   lastExportAt: num.optional(),
   seedVersion: num.optional(),

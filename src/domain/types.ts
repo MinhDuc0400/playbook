@@ -386,6 +386,21 @@ export interface Settings {
   seedVersion?: number;
 }
 
+// ---------- wristband print (FR-IO-09, D-56) ----------
+
+export type Paper = 'a1' | 'a2' | 'a3' | 'a4' | 'a5' | 'a6';
+export type NumberSize = 'sm' | 'md' | 'lg';
+
+export interface WristbandLayout {
+  paper: Paper;
+  orientation: 'portrait' | 'landscape';
+  cols: number; // 1..6
+  rows: number; // 1..8
+  numberSize: NumberSize;
+  showName: boolean;
+  cutLines: boolean;
+}
+
 // ---------- §11.2 tuning ----------
 
 export interface TuningParams {

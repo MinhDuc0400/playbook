@@ -1,0 +1,87 @@
+/** Wristband sheet math (FR-IO-09, D-56): paper sizes, equal cells inside a margin, pages, export pixel ratio. Pure. */
+import type { Paper, WristbandLayout } from '@/domain/types';
+
+export type { NumberSize, Paper, WristbandLayout } from '@/domain/types';
+
+export const PAGE_MARGIN_MM = 5;
+export const MAX_COLS = 6;
+export const MAX_ROWS = 8;
+
+export const DEFAULT_LAYOUT: WristbandLayout = {
+  paper: 'a6',
+  orientation: 'landscape',
+  cols: 3,
+  rows: 2,
+  numberSize: 'md',
+  showName: true,
+  cutLines: true,
+};
+
+export const PAPERS: readonly Paper[] = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'];
+
+/** Portrait width × height in mm. */
+const PORTRAIT_MM: Record<Paper, { w: number; h: number }> = {
+  a1: { w: 594, h: 841 },
+  a2: { w: 420, h: 594 },
+  a3: { w: 297, h: 420 },
+  a4: { w: 210, h: 297 },
+  a5: { w: 148, h: 210 },
+  a6: { w: 105, h: 148 },
+};
+
+export function pageSizeMm(
+  paper: Paper,
+  orientation: WristbandLayout['orientation'],
+): { w: number; h: number } {
+  const p = PORTRAIT_MM[paper];
+  return orientation === 'portrait' ? { ...p } : { w: p.h, h: p.w };
+}
+
+export interface RectMm {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Cells row by row, equal size, filling the page inside the margin. */
+export function cellRectsMm(layout: WristbandLayout): RectMm[] {
+  const { cols, rows } = clampLayout(layout);
+  const page = pageSizeMm(layout.paper, layout.orientation);
+  const w = (page.w - 2 * PAGE_MARGIN_MM) / cols;
+  const h = (page.h - 2 * PAGE_MARGIN_MM) / rows;
+  const out: RectMm[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) out.push({ x: PAGE_MARGIN_MM + c * w, y: PAGE_MARGIN_MM + r * h, w, h });
+  }
+  return out;
+}
+
+export function paginate<T>(items: readonly T[], perPage: number): T[][] {
+  const n = Math.max(1, Math.floor(perPage));
+  const pages: T[][] = [];
+  for (let i = 0; i < items.length; i += n) pages.push(items.slice(i, i + n));
+  return pages;
+}
+
+const TARGET_DPI = 300;
+const MAX_AREA_PX = 16_000_000;
+const MAX_SIDE_PX = 16_384;
+
+/** html-to-image pixel ratio for a page of `wMm` × `hMm` drawn at `cssPxPerMm`: 300 dpi, within canvas limits. */
+export function pixelRatioFor(wMm: number, hMm: number, cssPxPerMm: number): number {
+  const cssW = wMm * cssPxPerMm;
+  const cssH = hMm * cssPxPerMm;
+  const target = TARGET_DPI / 25.4 / cssPxPerMm;
+  const byArea = Math.sqrt(MAX_AREA_PX / (cssW * cssH));
+  const bySide = MAX_SIDE_PX / Math.max(cssW, cssH);
+  // Rounded down so the canvas (whole pixels) stays inside the caps.
+  return Math.floor(Math.min(target, byArea, bySide) * 1000) / 1000;
+}
+
+const clampInt = (v: number, lo: number, hi: number): number =>
+  Math.min(hi, Math.max(lo, Math.round(Number.isFinite(v) ? v : lo)));
+
+export function clampLayout(l: WristbandLayout): WristbandLayout {
+  return { ...l, cols: clampInt(l.cols, 1, MAX_COLS), rows: clampInt(l.rows, 1, MAX_ROWS) };
+}

@@ -30,7 +30,16 @@ describe('wristband PDF (FR-IO-09)', () => {
     expect(vi.mocked(toPng).mock.calls[0]![1]).toMatchObject({ backgroundColor: '#ffffff' });
     expect(vi.mocked(toPng).mock.calls[0]![1]!.pixelRatio).toBeCloseTo(3.125, 2);
     expect(pdf.addImage).toHaveBeenCalledTimes(2);
-    expect(pdf.addImage).toHaveBeenCalledWith('data:image/png;base64,AAAA', 'PNG', 0, 0, 148, 105, undefined, 'FAST');
+    expect(pdf.addImage).toHaveBeenCalledWith(
+      'data:image/png;base64,AAAA',
+      'PNG',
+      0,
+      0,
+      148,
+      105,
+      undefined,
+      'FAST',
+    );
     expect(pdf.addPage).toHaveBeenCalledTimes(1);
     expect(dl.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'wristband-2026-12-04.pdf');
   });

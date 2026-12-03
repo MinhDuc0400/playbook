@@ -119,6 +119,10 @@ Live tracker. Status: todo / in progress / review / done.
   deeper); both past 5 yd → LB/S deeper, corner shorter. Otherwise zone, then leftover (D-53). Pair reads run before
   the area rules. Seed v4 moves both Bangkok plays' LB/S to it.
 
+## 2026-12-04 Wristband print (D-56, FR-IO-09)
+- `/wristband`: pick offense plays, order = call numbers, A1–A6 layout, live preview, PDF export (raster pages).
+- e2e `20-wristband` written; not run yet: the Playwright browsers are missing on this machine.
+
 ## Open questions / blockers
 
 None.

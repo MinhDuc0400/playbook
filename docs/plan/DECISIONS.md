@@ -550,3 +550,21 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - Cost: before the read the corner and LB/S only zone, so a read can come late (Bunch Tight: Y's flat reaches
   CB1's area at ~1.4 s). A receiver who aligns inside the corner's area counts as "out" at the snap.
 
+## D-56 Wristband print to PDF (user request 2026-12-04)
+- Context: the user wants to pick offense plays and print them as a wristband card (same card for every player),
+  on a chosen paper size A1–A6, with an adjustable layout, exported as PDF. Spec
+  `docs/superpowers/specs/2026-12-04-wristband-print-design.md`, plan `docs/superpowers/plans/2026-12-04-wristband-print.md`.
+- Decision: new `/wristband` page (nav, simple mode too). Offense plays filtered by formation / tag / name stand in for
+  "playbooks" (there is no playbook record). Picked order = call numbers. Layout: paper, orientation, cols 1–6 ×
+  rows 1–8, number size, name, cut lines; default A6 landscape 3 × 2, margin 5 mm. Picks and layout live in
+  `Settings.ui.wristband`.
+- Cell diagram: cropped to the players' starts, motion, routes and option stem/branches, padded 1.5 yd, widened to
+  5-yd lines from the LOS; lines every 5 yd, LOS thicker; motion zigzag, option M / Z. Each play scaled to its cell;
+  cells bigger than the A6 3 × 2 cell scale numbers and drawings up.
+- Export (approach A, picked by the user over vector PDF and the print dialog): each preview page is captured with
+  html-to-image (~300 dpi, capped at 16 M px / 16,384 px a side, so A1/A2 ≈ 140–200 dpi) into a jsPDF page of the
+  chosen size, PNG with deflate. SVG colours are written inline before the capture (html-to-image drops class
+  colours) and the sheet drops `dark:` classes (`FieldContext.print`), so it prints light in dark mode too.
+- Calls made: each play at most once (no mirrored copies, user's answer); QB drop and read order not drawn.
+- Cost: the PDF is an image (no selectable text); big sheets are softer than 300 dpi.
+

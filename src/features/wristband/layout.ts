@@ -4,6 +4,8 @@ import type { Paper, WristbandLayout } from '@/domain/types';
 export type { NumberSize, Paper, WristbandLayout } from '@/domain/types';
 
 export const PAGE_MARGIN_MM = 5;
+/** CSS pixels per millimetre (96 dpi). */
+export const CSS_PX_PER_MM = 96 / 25.4;
 export const MAX_COLS = 6;
 export const MAX_ROWS = 8;
 

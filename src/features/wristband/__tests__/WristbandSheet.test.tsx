@@ -1,0 +1,114 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { createDefaultFields } from '@/domain/field';
+import type { Action, Play, PlayerSlot } from '@/domain/types';
+import { DEFAULT_LAYOUT } from '../layout';
+import { WristbandSheet } from '../WristbandSheet';
+
+const fields = createDefaultFields();
+const slot = (id: string, x: number, actions: Action[] = []): PlayerSlot => ({
+  id,
+  role: 'WR',
+  label: id.toUpperCase(),
+  start: { x, y: -1 },
+  actions,
+});
+const play = (id: string, name: string, players: PlayerSlot[] = [slot('x', -3)]): Play => ({
+  id,
+  schemaVersion: 3,
+  name,
+  side: 'offense',
+  format: '5v5',
+  formation: 'f',
+  strength: 'right',
+  players,
+  tags: [],
+  createdAt: 0,
+  updatedAt: 0,
+});
+
+describe('WristbandSheet (FR-IO-09)', () => {
+  it('T-WB-11 numbers continue across pages', () => {
+    const plays = Array.from({ length: 7 }, (_, i) => play(`p${i}`, `Play ${i}`));
+    render(<WristbandSheet plays={plays} layout={DEFAULT_LAYOUT} fields={fields} />);
+    const pages = screen.getAllByTestId('wb-page');
+    expect(pages).toHaveLength(2);
+    expect(within(pages[0]!).getAllByTestId('wb-cell')).toHaveLength(6);
+    expect(screen.getAllByTestId('wb-number').map((n) => n.textContent)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+    ]);
+    expect(pages[0]!.style.width).toBe('148mm');
+    expect(pages[0]!.style.height).toBe('105mm');
+  });
+
+  it('T-WB-12 a Vietnamese name keeps its diacritics', () => {
+    render(<WristbandSheet plays={[play('a', 'Chéo sâu')]} layout={DEFAULT_LAYOUT} fields={fields} />);
+    expect(screen.getByTestId('wb-name')).toHaveTextContent('Chéo sâu');
+  });
+
+  it('T-WB-13 names hidden when showName is off; cut lines follow the toggle', () => {
+    const { rerender } = render(
+      <WristbandSheet
+        plays={[play('a', 'A')]}
+        layout={{ ...DEFAULT_LAYOUT, showName: false }}
+        fields={fields}
+      />,
+    );
+    expect(screen.queryByTestId('wb-name')).toBeNull();
+    expect(screen.getAllByTestId('wb-cut-line').length).toBeGreaterThan(0);
+    rerender(
+      <WristbandSheet
+        plays={[play('a', 'A')]}
+        layout={{ ...DEFAULT_LAYOUT, cutLines: false }}
+        fields={fields}
+      />,
+    );
+    expect(screen.queryByTestId('wb-cut-line')).toBeNull();
+  });
+
+  it('T-WB-14 motion and option routes are drawn, with M / Z labels', () => {
+    const p = play('a', 'A', [
+      slot('x', -3, [
+        { type: 'motion', path: [{ x: 1, y: -1 }], duration: 1 },
+        {
+          type: 'option',
+          stem: [{ x: 1, y: 4 }],
+          vsMan: [{ x: 4, y: 6 }],
+          vsZone: [{ x: -2, y: 7 }],
+          decideAtStemEnd: true,
+        },
+      ]),
+    ]);
+    render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
+    expect(screen.getByTestId('wb-motion-X')).toBeInTheDocument();
+    expect(screen.getByTestId('wb-option-stem-X')).toBeInTheDocument();
+    expect(screen.getByText('M')).toBeInTheDocument();
+    expect(screen.getByText('Z')).toBeInTheDocument();
+  });
+
+  it('T-WB-15 a line every 5 yd, the LOS on its own', () => {
+    const p = play('a', 'A', [
+      slot('x', -3, [{ type: 'route', path: [{ x: -3, y: 9.2 }], endBehavior: 'stop' }]),
+    ]);
+    render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
+    expect(screen.getAllByTestId('wb-yard-line')).toHaveLength(4);
+    expect(screen.getAllByTestId('wb-los')).toHaveLength(1);
+  });
+
+  it('pages always render light, with no dark: classes inside', () => {
+    document.documentElement.classList.add('dark');
+    const { container } = render(
+      <WristbandSheet plays={[play('a', 'A')]} layout={DEFAULT_LAYOUT} fields={fields} />,
+    );
+    document.documentElement.classList.remove('dark');
+    const classes = [...container.querySelectorAll('[class]')].map((e) => e.getAttribute('class') ?? '');
+    expect(classes.filter((c) => c.includes('dark:'))).toEqual([]);
+    expect(screen.getByTestId('wb-page').style.background).toMatch(/#fff|white|rgb\(255, 255, 255\)/);
+  });
+});

@@ -1,0 +1,115 @@
+/**
+ * Wristband cell diagram (FR-IO-09, D-56): the play cropped to the area it uses (`diagramExtent`), a line every
+ * 5 yd (LOS thicker), motion, routes (from the motion end), option stem + M / Z branches, then the players.
+ * Always light colours (`print` in the field context).
+ */
+import { memo, useMemo } from 'react';
+import { FieldContext } from '@/components/field/FieldContext';
+import { PlayerToken } from '@/components/field/PlayerToken';
+import { RoutePath } from '@/components/field/RoutePath';
+import { fitViewport, toScreen } from '@/components/field/viewport';
+import { DEFAULT_BALL_SPOT } from '@/domain/field';
+import type { FieldConfig, MotionAction, OptionRouteAction, Play, RouteAction } from '@/domain/types';
+import { diagramExtent, YARD_STEP } from './extent';
+
+const PADDING_PX = 4;
+
+function WristbandDiagramImpl({
+  play,
+  field,
+  widthPx,
+  heightPx,
+}: {
+  play: Play;
+  field: FieldConfig;
+  widthPx: number;
+  heightPx: number;
+}): JSX.Element {
+  const extent = useMemo(() => diagramExtent(play, field), [play, field]);
+  const viewport = useMemo(
+    () => fitViewport(widthPx, heightPx, extent, PADDING_PX),
+    [widthPx, heightPx, extent],
+  );
+  const ctx = useMemo(
+    () => ({ viewport, field, ballSpot: DEFAULT_BALL_SPOT, print: true }),
+    [viewport, field],
+  );
+  const left = toScreen({ x: extent.minX, y: 0 }, viewport).x;
+  const right = toScreen({ x: extent.maxX, y: 0 }, viewport).x;
+  const lines: number[] = [];
+  for (let y = extent.minY; y <= extent.maxY + 1e-9; y += YARD_STEP) lines.push(y);
+
+  return (
+    <FieldContext.Provider value={ctx}>
+      <svg
+        width={widthPx}
+        height={heightPx}
+        viewBox={`0 0 ${widthPx} ${heightPx}`}
+        style={{ display: 'block' }}
+      >
+        <rect width={widthPx} height={heightPx} fill="#fff" />
+        {lines.map((y) => {
+          const sy = toScreen({ x: 0, y }, viewport).y;
+          const los = y === 0;
+          return (
+            <line
+              key={y}
+              data-testid={los ? 'wb-los' : 'wb-yard-line'}
+              x1={left}
+              x2={right}
+              y1={sy}
+              y2={sy}
+              stroke={los ? '#0f172a' : '#94a3b8'}
+              strokeWidth={los ? 2 : 1}
+            />
+          );
+        })}
+        {play.players.map((slot) => {
+          const motion = slot.actions.find((a): a is MotionAction => a.type === 'motion');
+          const route = slot.actions.find((a): a is RouteAction => a.type === 'route');
+          const option = slot.actions.find((a): a is OptionRouteAction => a.type === 'option');
+          const from = motion?.path[motion.path.length - 1] ?? slot.start;
+          const stemEnd = option?.stem[option.stem.length - 1] ?? from;
+          return (
+            <g key={slot.id}>
+              {motion && (
+                <RoutePath
+                  from={slot.start}
+                  path={motion.path}
+                  variant="motion"
+                  testId={`wb-motion-${slot.label}`}
+                />
+              )}
+              {route && (
+                <RoutePath
+                  from={from}
+                  path={route.path}
+                  smooth={route.smooth}
+                  variant="route"
+                  testId={`wb-route-${slot.label}`}
+                />
+              )}
+              {option && (
+                <>
+                  <RoutePath
+                    from={from}
+                    path={option.stem}
+                    variant="route"
+                    testId={`wb-option-stem-${slot.label}`}
+                  />
+                  <RoutePath from={stemEnd} path={option.vsMan} variant="option-man" />
+                  <RoutePath from={stemEnd} path={option.vsZone} variant="option-zone" />
+                </>
+              )}
+            </g>
+          );
+        })}
+        {play.players.map((p) => (
+          <PlayerToken key={p.id} id={p.id} side={play.side} label={p.label} pos={p.start} />
+        ))}
+      </svg>
+    </FieldContext.Provider>
+  );
+}
+
+export const WristbandDiagram = memo(WristbandDiagramImpl);

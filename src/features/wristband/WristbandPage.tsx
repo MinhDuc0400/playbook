@@ -9,6 +9,7 @@ import { usePlays, useSettings } from '@/db/hooks';
 import type { ID, Play } from '@/domain/types';
 import { facets, filterPlays } from '@/features/playbook/filterPlays';
 import { t } from '@/i18n/vi';
+import { exportWristbandPdf } from '@/lib/export/wristbandPdf';
 import {
   cellRectsMm,
   clampLayout,
@@ -40,6 +41,9 @@ export default function WristbandPage(): JSX.Element {
     setLayoutLocal(saved.layout);
   }, [saved.ready, saved.playIds, saved.layout, picks]);
 
+  const pageEls = useRef<(HTMLDivElement | null)[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
   const [q, setQ] = useState('');
   const [formation, setFormation] = useState('');
   const [tag, setTag] = useState('');
@@ -88,6 +92,18 @@ export default function WristbandPage(): JSX.Element {
 
   const perPage = cellRectsMm(layout).length;
   const pageCount = Math.ceil(picked.length / perPage);
+  const onExport = async (): Promise<void> => {
+    setExporting(true);
+    setExportError(false);
+    try {
+      const els = pageEls.current.slice(0, pageCount).filter((el): el is HTMLDivElement => el !== null);
+      await exportWristbandPdf(els, layout);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4 p-4 lg:flex-row lg:items-start">
@@ -207,12 +223,33 @@ export default function WristbandPage(): JSX.Element {
           <span className="text-sm text-slate-500" data-testid="wb-summary">
             {tw.perPage(perPage, pageCount)}
           </span>
-          <Button className="ml-auto" disabled={picked.length === 0} data-testid="wb-export">
-            {tw.export}
+          <Button
+            className="ml-auto"
+            disabled={picked.length === 0 || exporting}
+            onClick={() => void onExport()}
+            data-testid="wb-export"
+          >
+            {exporting ? tw.exporting : tw.export}
           </Button>
+          {exportError && (
+            <p
+              role="alert"
+              className="w-full text-sm text-red-700 dark:text-red-400"
+              data-testid="wb-export-error"
+            >
+              {tw.exportError}
+            </p>
+          )}
         </div>
         <ScaledPreview layout={layout} pageCount={pageCount}>
-          <WristbandSheet plays={picked} layout={layout} fields={settings.fields} />
+          <WristbandSheet
+            plays={picked}
+            layout={layout}
+            fields={settings.fields}
+            onPageRef={(i, el) => {
+              pageEls.current[i] = el;
+            }}
+          />
         </ScaledPreview>
       </section>
     </div>

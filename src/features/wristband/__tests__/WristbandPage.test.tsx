@@ -1,9 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultSettings } from '@/domain/defaults';
 import { makePlay } from '@/db/__tests__/fixtures';
 import { playsRepo, settingsRepo } from '@/db/repos';
+const ex = vi.hoisted(() => ({ pdf: vi.fn(async () => {}) }));
+vi.mock('@/lib/export/wristbandPdf', () => ({ exportWristbandPdf: ex.pdf }));
+
 import WristbandPage from '../WristbandPage';
 import { wristbandSaves } from '../useWristband';
 
@@ -102,5 +105,25 @@ describe('WristbandPage (FR-IO-09)', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(names()).toEqual(['Charlie', 'Alpha']));
+  });
+
+  it('T-WB-26 export sends the page elements and the layout', async () => {
+    await open();
+    fireEvent.click(screen.getByTestId('wb-pick-a'));
+    fireEvent.click(screen.getByTestId('wb-pick-b'));
+    fireEvent.click(screen.getByTestId('wb-export'));
+    await waitFor(() => expect(ex.pdf).toHaveBeenCalledTimes(1));
+    const [pages, layout] = ex.pdf.mock.calls[0] as unknown as [HTMLElement[], { paper: string }];
+    expect(pages).toHaveLength(1);
+    expect(pages[0]).toBe(screen.getByTestId('wb-page'));
+    expect(layout.paper).toBe('a6');
+  });
+
+  it('a failed export shows an error', async () => {
+    ex.pdf.mockRejectedValueOnce(new Error('boom'));
+    await open();
+    fireEvent.click(screen.getByTestId('wb-pick-a'));
+    fireEvent.click(screen.getByTestId('wb-export'));
+    expect(await screen.findByTestId('wb-export-error')).toBeInTheDocument();
   });
 });

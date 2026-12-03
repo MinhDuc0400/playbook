@@ -13,6 +13,8 @@ import type { FieldConfig, MotionAction, OptionRouteAction, Play, RouteAction } 
 import { diagramExtent, YARD_STEP } from './extent';
 
 const PADDING_PX = 4;
+/** Room for the option M / Z labels: drawn 12 px past the branch end, 13 px bold (≈ 7 px half-size) + margin. */
+const LABEL_PADDING_PX = 20;
 
 function WristbandDiagramImpl({
   play,
@@ -31,7 +33,9 @@ function WristbandDiagramImpl({
   const w = widthPx / scale;
   const h = heightPx / scale;
   const extent = useMemo(() => diagramExtent(play, field), [play, field]);
-  const viewport = useMemo(() => fitViewport(w, h, extent, PADDING_PX), [w, h, extent]);
+  const hasOption = play.players.some((p) => p.actions.some((a) => a.type === 'option'));
+  const padding = hasOption ? LABEL_PADDING_PX : PADDING_PX;
+  const viewport = useMemo(() => fitViewport(w, h, extent, padding), [w, h, extent, padding]);
   const ctx = useMemo(
     () => ({ viewport, field, ballSpot: DEFAULT_BALL_SPOT, print: true }),
     [viewport, field],

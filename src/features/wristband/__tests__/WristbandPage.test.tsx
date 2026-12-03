@@ -53,7 +53,7 @@ describe('WristbandPage (FR-IO-09)', () => {
     expect(names()).toEqual(['Alpha', 'Charlie', 'Bravo']);
     fireEvent.click(screen.getByTestId('wb-down-a'));
     expect(names()).toEqual(['Charlie', 'Alpha', 'Bravo']);
-    fireEvent.click(screen.getByTestId('wb-remove-alpha'.replace('alpha', 'a')));
+    fireEvent.click(screen.getByTestId('wb-remove-a'));
     expect(names()).toEqual(['Charlie', 'Bravo']);
     expect(within(screen.getByTestId('wb-picked-c')).getByText('1')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('wb-pick-b'));
@@ -117,6 +117,35 @@ describe('WristbandPage (FR-IO-09)', () => {
     expect(pages).toHaveLength(1);
     expect(pages[0]).toBe(screen.getByTestId('wb-page'));
     expect(layout.paper).toBe('a6');
+  });
+
+  it('T-WB-31 cols / rows can be cleared and retyped', async () => {
+    await open();
+    const cols = screen.getByTestId('wb-cols');
+    fireEvent.change(cols, { target: { value: '' } });
+    expect(cols).toHaveValue(null); // stays empty while typing, no snap back to 3
+    fireEvent.change(cols, { target: { value: '4' } });
+    expect(cols).toHaveValue(4);
+    expect(screen.getByTestId('wb-summary')).toHaveTextContent('8');
+    fireEvent.change(cols, { target: { value: '' } });
+    fireEvent.blur(cols);
+    expect(cols).toHaveValue(4); // leaving it empty keeps the last value
+    fireEvent.change(cols, { target: { value: '34' } });
+    expect(cols).toHaveValue(6); // over the max shows the clamped value at once
+  });
+
+  it('T-WB-32 the picker and layout are locked while exporting', async () => {
+    let finish = (): void => {};
+    ex.pdf.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
+    await open();
+    fireEvent.click(screen.getByTestId('wb-pick-a'));
+    fireEvent.click(screen.getByTestId('wb-export'));
+    await waitFor(() => expect(screen.getByTestId('wb-paper')).toBeDisabled());
+    expect(screen.getByTestId('wb-cols')).toBeDisabled();
+    expect(screen.getByTestId('wb-pick-b')).toBeDisabled();
+    expect(screen.getByTestId('wb-remove-a')).toBeDisabled();
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByTestId('wb-paper')).toBeEnabled());
   });
 
   it('a failed export shows an error', async () => {

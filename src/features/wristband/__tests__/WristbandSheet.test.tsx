@@ -92,6 +92,40 @@ describe('WristbandSheet (FR-IO-09)', () => {
     expect(screen.getByText('Z')).toBeInTheDocument();
   });
 
+  it('T-WB-30 option labels stay inside the cell when a branch ends on the sideline', () => {
+    // 5v5 sidelines at x = ±15; the vsMan branch ends on the right sideline, the play is width-bound.
+    const p = play('a', 'A', [
+      slot('l', -10),
+      slot('x', 12, [
+        {
+          type: 'option',
+          stem: [{ x: 12, y: 4 }],
+          vsMan: [{ x: 15, y: 6 }],
+          vsZone: [{ x: 9, y: 7 }],
+          decideAtStemEnd: true,
+        },
+      ]),
+    ]);
+    render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
+    const svg = screen.getByTestId('wb-cell').querySelector('svg')!;
+    const [, , vbW, vbH] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    // 13 px bold glyph, centred on (x, y): about 5 px either side horizontally, 7 px vertically.
+    for (const label of ['M', 'Z']) {
+      const t = screen.getByText(label);
+      const x = Number(t.getAttribute('x'));
+      const y = Number(t.getAttribute('y'));
+      expect(x - 5).toBeGreaterThanOrEqual(0);
+      expect(x + 5).toBeLessThanOrEqual(vbW);
+      expect(y - 7).toBeGreaterThanOrEqual(0);
+      expect(y + 7).toBeLessThanOrEqual(vbH);
+    }
+  });
+
   it('T-WB-15 a line every 5 yd, the LOS on its own', () => {
     const p = play('a', 'A', [
       slot('x', -3, [{ type: 'route', path: [{ x: -3, y: 9.2 }], endBehavior: 'stop' }]),

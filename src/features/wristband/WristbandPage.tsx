@@ -107,114 +107,127 @@ export default function WristbandPage(): JSX.Element {
 
   return (
     <div className="flex flex-col gap-4 p-4 lg:flex-row lg:items-start">
-      <aside className="flex w-full flex-col gap-4 lg:w-80 lg:flex-none">
-        <header>
-          <h1 className="text-xl font-semibold">{tw.title}</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">{tw.intro}</p>
-        </header>
+      <aside className="w-full lg:w-80 lg:flex-none">
+        {/* Locked while exporting: the pages being captured must not change under the export. */}
+        <fieldset disabled={exporting} className="flex min-w-0 flex-col gap-4">
+          <header>
+            <h1 className="text-xl font-semibold">{tw.title}</h1>
+            <p className="text-sm text-slate-600 dark:text-slate-300">{tw.intro}</p>
+          </header>
 
-        <section className="flex flex-col gap-2" aria-label={tw.plays}>
-          <h2 className="font-medium">{tw.plays}</h2>
-          <TextInput label={tw.search} value={q} onChange={(e) => setQ(e.target.value)} data-testid="wb-q" />
-          <div className="grid grid-cols-2 gap-2">
-            <Select
-              label={tw.formation}
-              value={formation}
-              onChange={(e) => setFormation(e.target.value)}
-              data-testid="wb-formation"
-            >
-              <option value="">{tw.all}</option>
-              {formations.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </Select>
-            <Select label={tw.tag} value={tag} onChange={(e) => setTag(e.target.value)} data-testid="wb-tag">
-              <option value="">{tw.all}</option>
-              {tags.map((x) => (
-                <option key={x} value={x}>
-                  {x}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" onClick={pickAll} data-testid="wb-pick-all">
-              {tw.pickAll}
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => setPicksSaved([])} data-testid="wb-clear">
-              {tw.clear}
-            </Button>
-          </div>
-          <ul className="max-h-64 overflow-auto rounded-md border border-slate-200 dark:border-slate-700">
-            {visible.length === 0 && <li className="p-2 text-sm text-slate-500">{tw.none}</li>}
-            {visible.map((p) => (
-              <li key={p.id}>
-                <label className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={picks.includes(p.id)}
-                    onChange={() => toggle(p.id)}
-                    data-testid={`wb-pick-${p.id}`}
-                  />
-                  <span className="flex-1 truncate">{p.name}</span>
-                  <span className="text-xs text-slate-500">{p.formation}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="flex flex-col gap-2" aria-label={tw.picked}>
-          <h2 className="font-medium">
-            {tw.picked} ({picked.length})
-          </h2>
-          {picked.length === 0 && <p className="text-sm text-slate-500">{tw.pickedEmpty}</p>}
-          <ol className="flex flex-col gap-1">
-            {picked.map((p, i) => (
-              <li
-                key={p.id}
-                data-testid={`wb-picked-${p.id}`}
-                className="flex items-center gap-2 rounded-md bg-slate-100 px-2 py-1 text-sm dark:bg-slate-800"
+          <section className="flex flex-col gap-2" aria-label={tw.plays}>
+            <h2 className="font-medium">{tw.plays}</h2>
+            <TextInput
+              label={tw.search}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              data-testid="wb-q"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Select
+                label={tw.formation}
+                value={formation}
+                onChange={(e) => setFormation(e.target.value)}
+                data-testid="wb-formation"
               >
-                <span className="w-6 text-right font-bold">{i + 1}</span>
-                <span className="flex-1 truncate">{p.name}</span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`${tw.up}: ${p.name}`}
-                  disabled={i === 0}
-                  onClick={() => move(p.id, -1)}
-                  data-testid={`wb-up-${p.id}`}
-                >
-                  ↑
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`${tw.down}: ${p.name}`}
-                  disabled={i === picked.length - 1}
-                  onClick={() => move(p.id, 1)}
-                  data-testid={`wb-down-${p.id}`}
-                >
-                  ↓
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`${tw.remove}: ${p.name}`}
-                  onClick={() => toggle(p.id)}
-                  data-testid={`wb-remove-${p.id}`}
-                >
-                  ✕
-                </Button>
-              </li>
-            ))}
-          </ol>
-        </section>
+                <option value="">{tw.all}</option>
+                {formations.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                label={tw.tag}
+                value={tag}
+                onChange={(e) => setTag(e.target.value)}
+                data-testid="wb-tag"
+              >
+                <option value="">{tw.all}</option>
+                {tags.map((x) => (
+                  <option key={x} value={x}>
+                    {x}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={pickAll} data-testid="wb-pick-all">
+                {tw.pickAll}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setPicksSaved([])} data-testid="wb-clear">
+                {tw.clear}
+              </Button>
+            </div>
+            <ul className="max-h-64 overflow-auto rounded-md border border-slate-200 dark:border-slate-700">
+              {visible.length === 0 && <li className="p-2 text-sm text-slate-500">{tw.none}</li>}
+              {visible.map((p) => (
+                <li key={p.id}>
+                  <label className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={picks.includes(p.id)}
+                      onChange={() => toggle(p.id)}
+                      data-testid={`wb-pick-${p.id}`}
+                    />
+                    <span className="flex-1 truncate">{p.name}</span>
+                    <span className="text-xs text-slate-500">{p.formation}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-        <LayoutPanel layout={layout} onChange={setLayout} />
+          <section className="flex flex-col gap-2" aria-label={tw.picked}>
+            <h2 className="font-medium">
+              {tw.picked} ({picked.length})
+            </h2>
+            {picked.length === 0 && <p className="text-sm text-slate-500">{tw.pickedEmpty}</p>}
+            <ol className="flex flex-col gap-1">
+              {picked.map((p, i) => (
+                <li
+                  key={p.id}
+                  data-testid={`wb-picked-${p.id}`}
+                  className="flex items-center gap-2 rounded-md bg-slate-100 px-2 py-1 text-sm dark:bg-slate-800"
+                >
+                  <span className="w-6 text-right font-bold">{i + 1}</span>
+                  <span className="flex-1 truncate">{p.name}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${tw.up}: ${p.name}`}
+                    disabled={i === 0}
+                    onClick={() => move(p.id, -1)}
+                    data-testid={`wb-up-${p.id}`}
+                  >
+                    ↑
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${tw.down}: ${p.name}`}
+                    disabled={i === picked.length - 1}
+                    onClick={() => move(p.id, 1)}
+                    data-testid={`wb-down-${p.id}`}
+                  >
+                    ↓
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${tw.remove}: ${p.name}`}
+                    onClick={() => toggle(p.id)}
+                    data-testid={`wb-remove-${p.id}`}
+                  >
+                    ✕
+                  </Button>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <LayoutPanel layout={layout} onChange={setLayout} />
+        </fieldset>
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col gap-3" aria-label={tw.preview}>
@@ -265,8 +278,6 @@ function LayoutPanel({
 }): JSX.Element {
   const set = <K extends keyof WristbandLayout>(k: K, v: WristbandLayout[K]): void =>
     onChange({ ...layout, [k]: v });
-  const num = (v: string, fallback: number): number =>
-    v === '' || Number.isNaN(Number(v)) ? fallback : Number(v);
   return (
     <section className="flex flex-col gap-2" aria-label={tw.layout}>
       <h2 className="font-medium">{tw.layout}</h2>
@@ -292,23 +303,19 @@ function LayoutPanel({
           <option value="portrait">{tw.portrait}</option>
           <option value="landscape">{tw.landscape}</option>
         </Select>
-        <TextInput
+        <CountInput
           label={tw.cols}
-          type="number"
-          min={1}
           max={MAX_COLS}
           value={layout.cols}
-          onChange={(e) => set('cols', num(e.target.value, layout.cols))}
-          data-testid="wb-cols"
+          onCommit={(n) => set('cols', n)}
+          testId="wb-cols"
         />
-        <TextInput
+        <CountInput
           label={tw.rows}
-          type="number"
-          min={1}
           max={MAX_ROWS}
           value={layout.rows}
-          onChange={(e) => set('rows', num(e.target.value, layout.rows))}
-          data-testid="wb-rows"
+          onCommit={(n) => set('rows', n)}
+          testId="wb-rows"
         />
         <Select
           label={tw.numberSize}
@@ -342,6 +349,45 @@ function LayoutPanel({
         {tw.cutLines}
       </label>
     </section>
+  );
+}
+
+/**
+ * Whole-number input that can be emptied while typing: the text is local, a valid number is committed at once
+ * (the layout clamps it), and leaving the field shows the committed value again.
+ */
+function CountInput({
+  label,
+  max,
+  value,
+  onCommit,
+  testId,
+}: {
+  label: string;
+  max: number;
+  value: number;
+  onCommit: (n: number) => void;
+  testId: string;
+}): JSX.Element {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <TextInput
+      label={label}
+      type="number"
+      min={1}
+      max={max}
+      value={text ?? String(value)}
+      onChange={(e) => {
+        const v = e.target.value;
+        const n = Number(v);
+        if (v === '' || !Number.isFinite(n)) return setText(v);
+        const c = Math.min(max, Math.max(1, Math.round(n)));
+        setText(c === n ? v : String(c));
+        onCommit(c);
+      }}
+      onBlur={() => setText(null)}
+      data-testid={testId}
+    />
   );
 }
 

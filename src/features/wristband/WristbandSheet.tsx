@@ -5,6 +5,7 @@
 import type { FieldConfig, Format, Play } from '@/domain/types';
 import {
   cellRectsMm,
+  cellScale,
   CSS_PX_PER_MM,
   pageSizeMm,
   paginate,
@@ -13,7 +14,7 @@ import {
 } from './layout';
 import { WristbandDiagram } from './WristbandDiagram';
 
-/** Call-number font size (mm) per size step; the header strip is 1.3 × that. */
+/** Number size steps (mm) for the reference cell; the header strip is 1.3 × that. */
 export const NUMBER_FONT_MM: Record<NumberSize, number> = { sm: 4, md: 6, lg: 9 };
 const CELL_PAD_MM = 1;
 const CUT = '0.2mm dashed #94a3b8';
@@ -33,7 +34,9 @@ export function WristbandSheet({
   const page = pageSizeMm(layout.paper, layout.orientation);
   const cells = cellRectsMm(layout);
   const pages = paginate(plays, cells.length);
-  const fontMm = NUMBER_FONT_MM[layout.numberSize];
+  // Bigger cells (big paper, few cells) scale the number and the drawing up so they stay readable.
+  const k = cells[0] ? cellScale(cells[0]) : 1;
+  const fontMm = NUMBER_FONT_MM[layout.numberSize] * k;
   const headerMm = fontMm * 1.3;
 
   return (
@@ -108,6 +111,7 @@ export function WristbandSheet({
                     field={fields[play.format]}
                     widthPx={diagramW}
                     heightPx={diagramH}
+                    scale={k}
                   />
                 )}
               </div>

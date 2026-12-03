@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cellRectsMm,
+  cellScale,
   clampLayout,
   DEFAULT_LAYOUT,
   pageSizeMm,
@@ -46,5 +47,12 @@ describe('wristband layout math (FR-IO-09)', () => {
   it('T-WB-05 clamp columns and rows', () => {
     expect(clampLayout({ ...DEFAULT_LAYOUT, cols: 0, rows: 99 })).toMatchObject({ cols: 1, rows: 8 });
     expect(clampLayout({ ...DEFAULT_LAYOUT, cols: 9.6, rows: 2.2 })).toMatchObject({ cols: 6, rows: 2 });
+  });
+
+  it('T-WB-28 cell scale: 1 up to the A6 3×2 cell width, then grows with the cell', () => {
+    expect(cellScale({ x: 0, y: 0, w: 46, h: 47.5 })).toBe(1);
+    expect(cellScale({ x: 0, y: 0, w: 30, h: 20 })).toBe(1);
+    expect(cellScale({ x: 0, y: 0, w: 92, h: 95 })).toBe(2);
+    expect(cellScale({ x: 0, y: 0, w: 184, h: 40 })).toBe(1); // limited by the short side
   });
 });

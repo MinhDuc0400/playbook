@@ -81,6 +81,14 @@ export function pixelRatioFor(wMm: number, hMm: number, cssPxPerMm: number): num
   return Math.floor(Math.min(target, byArea, bySide) * 1000) / 1000;
 }
 
+/** The A6 landscape 3 × 2 cell (mm): numbers and drawings are sized for it and grow with bigger cells. */
+export const REF_CELL_MM = { w: 46, h: 47.5 };
+
+/** How much bigger than the reference cell this one is (never below 1). */
+export function cellScale(cell: RectMm): number {
+  return Math.max(1, Math.min(cell.w / REF_CELL_MM.w, cell.h / REF_CELL_MM.h));
+}
+
 const clampInt = (v: number, lo: number, hi: number): number =>
   Math.min(hi, Math.max(lo, Math.round(Number.isFinite(v) ? v : lo)));
 

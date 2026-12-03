@@ -19,17 +19,19 @@ function WristbandDiagramImpl({
   field,
   widthPx,
   heightPx,
+  scale = 1,
 }: {
   play: Play;
   field: FieldConfig;
   widthPx: number;
   heightPx: number;
+  /** Draw at 1 / scale size and let the SVG grow it, so lines, tokens and labels grow with the cell. */
+  scale?: number;
 }): JSX.Element {
+  const w = widthPx / scale;
+  const h = heightPx / scale;
   const extent = useMemo(() => diagramExtent(play, field), [play, field]);
-  const viewport = useMemo(
-    () => fitViewport(widthPx, heightPx, extent, PADDING_PX),
-    [widthPx, heightPx, extent],
-  );
+  const viewport = useMemo(() => fitViewport(w, h, extent, PADDING_PX), [w, h, extent]);
   const ctx = useMemo(
     () => ({ viewport, field, ballSpot: DEFAULT_BALL_SPOT, print: true }),
     [viewport, field],
@@ -41,13 +43,8 @@ function WristbandDiagramImpl({
 
   return (
     <FieldContext.Provider value={ctx}>
-      <svg
-        width={widthPx}
-        height={heightPx}
-        viewBox={`0 0 ${widthPx} ${heightPx}`}
-        style={{ display: 'block' }}
-      >
-        <rect width={widthPx} height={heightPx} fill="#fff" />
+      <svg width={widthPx} height={heightPx} viewBox={`0 0 ${w} ${h}`} style={{ display: 'block' }}>
+        <rect width={w} height={h} fill="#fff" />
         {lines.map((y) => {
           const sy = toScreen({ x: 0, y }, viewport).y;
           const los = y === 0;

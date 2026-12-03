@@ -111,4 +111,19 @@ describe('WristbandSheet (FR-IO-09)', () => {
     expect(classes.filter((c) => c.includes('dark:'))).toEqual([]);
     expect(screen.getByTestId('wb-page').style.background).toMatch(/#fff|white|rgb\(255, 255, 255\)/);
   });
+
+  it('T-WB-29 big cells scale the number and the drawing up (A1 3×2)', () => {
+    render(
+      <WristbandSheet
+        plays={[play('a', 'A')]}
+        layout={{ ...DEFAULT_LAYOUT, paper: 'a1', orientation: 'portrait' }}
+        fields={fields}
+      />,
+    );
+    const size = parseFloat(screen.getByTestId('wb-number').style.fontSize);
+    expect(size).toBeGreaterThan(6 * 3);
+    const svg = screen.getByTestId('wb-cell').querySelector('svg')!;
+    const vbW = Number(svg.getAttribute('viewBox')!.split(' ')[2]);
+    expect(Number(svg.getAttribute('width')) / vbW).toBeGreaterThan(3);
+  });
 });

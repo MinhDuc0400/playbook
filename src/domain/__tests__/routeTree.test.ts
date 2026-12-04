@@ -118,22 +118,25 @@ describe('route templates', () => {
     ]);
   });
 
-  it('whip: straight stem like a hitch, plant half a yard back, then break 6 yd flat (out = whip, in = whip-in)', () => {
-    // Left of the ball: outside = -x.
+  it('whip: a hitch (up to depth + 1, back to depth, leaning away from the break), then 6 yd flat the other way', () => {
+    // Left of the ball: outside = -x. Whip out leans inside like a hitch, then runs outside.
     expect(buildRoute('whip', { x: -10, y: 0 }).path).toEqual([
-      { x: -10, y: 5 },
-      { x: -10.5, y: 4.5 },
-      { x: -16, y: 4.5 },
+      { x: -10, y: 6 },
+      { x: -9.5, y: 5 },
+      { x: -16, y: 5 },
     ]);
+    // Whip in leans outside, then runs inside.
     expect(buildRoute('whip-in', { x: -10, y: 0 }).path).toEqual([
-      { x: -10, y: 5 },
-      { x: -9.5, y: 4.5 },
-      { x: -4, y: 4.5 },
+      { x: -10, y: 6 },
+      { x: -10.5, y: 5 },
+      { x: -4, y: 5 },
     ]);
-    // Depth moves the stem; the break stays flat at depth - 0.5.
-    const deep = buildRoute('whip', { x: 8, y: 0 }, { depth: 7 }).path;
-    expect(deep[0]).toEqual({ x: 8, y: 7 });
-    expect(deep[2]).toEqual({ x: 14, y: 6.5 });
+    // Depth moves the hitch; the break stays flat at the depth.
+    expect(buildRoute('whip', { x: 8, y: 0 }, { depth: 7 }).path).toEqual([
+      { x: 8, y: 8 },
+      { x: 7.5, y: 7 },
+      { x: 14, y: 7 },
+    ]);
   });
 
   it('wheel keeps its first two points independent of depth', () => {

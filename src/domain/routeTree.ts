@@ -60,12 +60,15 @@ export interface RouteTemplate {
   shape(depth: number): LocalPoint[];
 }
 
-/** Whip stem + plant + flat break; `dir` = +1 breaks outside (whip), -1 inside (whip-in). */
+/**
+ * Whip (D-57): a hitch (up to depth + 1, back to depth leaning half a yard away from the break), then 6 yd flat
+ * the other way. `dir` = +1 breaks outside (whip), -1 inside (whip-in).
+ */
 function whipShape(d: number, dir: 1 | -1): LocalPoint[] {
   return [
-    { out: 0, up: d },
-    { out: 0.5 * dir, up: d - 0.5 },
-    { out: 6 * dir, up: d - 0.5 },
+    { out: 0, up: d + 1 },
+    { out: -0.5 * dir, up: d },
+    { out: 6 * dir, up: d },
   ];
 }
 
@@ -127,7 +130,7 @@ export const ROUTE_TEMPLATES: Readonly<Record<RouteTemplateId, RouteTemplate>> =
     { out: 6, up: 4, smooth: true },
     { out: 6, up: d },
   ]),
-  // Whip (D-57): straight stem like a hitch, plant half a yard back toward the break, then break 6 yd flat.
+  // Whip (D-57): hitch, then break flat the other way.
   'whip-in': template('whip-in', 5, 3, 8, 'continue', (d) => whipShape(d, -1)),
   whip: template('whip', 5, 3, 8, 'continue', (d) => whipShape(d, 1)),
   'out-and-up': template('out-and-up', 5, 3, 10, 'continue', (d) => [

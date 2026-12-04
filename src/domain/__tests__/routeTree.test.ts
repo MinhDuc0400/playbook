@@ -3,13 +3,14 @@ import {
   ROUTE_TEMPLATE_IDS,
   ROUTE_TEMPLATES,
   buildRoute,
+  isBlockRoute,
   isRouteTemplateId,
   localToField,
   outwardSign,
   type RouteTemplateId,
 } from '../routeTree';
 
-const STOP_IDS: RouteTemplateId[] = ['hitch', 'curl', 'comeback'];
+const STOP_IDS: RouteTemplateId[] = ['hitch', 'curl', 'comeback', 'block'];
 
 const SHAPE_LENGTH: Record<RouteTemplateId, number> = {
   hitch: 2,
@@ -28,6 +29,7 @@ const SHAPE_LENGTH: Record<RouteTemplateId, number> = {
   whip: 3,
   'out-and-up': 3,
   sluggo: 3,
+  block: 1,
 };
 
 describe('T-DOM-06 route templates orientation', () => {
@@ -89,7 +91,7 @@ describe('route templates', () => {
     }
   });
 
-  it('stop routes are exactly hitch, curl, comeback', () => {
+  it('stop routes are exactly hitch, curl, comeback, block', () => {
     const stops = ROUTE_TEMPLATE_IDS.filter((id) => ROUTE_TEMPLATES[id].endBehavior === 'stop');
     expect([...stops].sort()).toEqual([...STOP_IDS].sort());
   });
@@ -137,6 +139,14 @@ describe('route templates', () => {
       { x: 7.5, y: 7 },
       { x: 14, y: 7 },
     ]);
+  });
+
+  it('block: one short step up and inside, then stop (D-58)', () => {
+    const r = buildRoute('block', { x: -10, y: -1 });
+    expect(r.path).toEqual([{ x: -9, y: 0.5 }]);
+    expect(r.endBehavior).toBe('stop');
+    expect(isBlockRoute(r)).toBe(true);
+    expect(isBlockRoute(buildRoute('hitch', { x: -10, y: -1 }))).toBe(false);
   });
 
   it('wheel keeps its first two points independent of depth', () => {

@@ -463,6 +463,11 @@ describe('route editing (FR-OFF-02)', () => {
     expect('templateId' in r).toBe(false);
   });
 
+  it('T-BLK-02 a block route stays a block after a manual point edit (D-58)', () => {
+    const p = run(withRoute({ templateId: 'block' }), moveRoutePoint('w', 1, { x: 13, y: 6 }));
+    expect(getRoute(p, 'w')!.templateId).toBe('block');
+  });
+
   it('moveRoutePoint is a no-op for a bad index or an identical position', () => {
     const p = withRoute();
     expect(moveRoutePoint('w', 9, { x: 0, y: 0 })(p)).toBe(p);

@@ -22,7 +22,8 @@ export type RouteTemplateId =
   | 'whip-in'
   | 'whip'
   | 'out-and-up'
-  | 'sluggo';
+  | 'sluggo'
+  | 'block';
 
 export const ROUTE_TEMPLATE_IDS: readonly RouteTemplateId[] = [
   'hitch',
@@ -41,6 +42,7 @@ export const ROUTE_TEMPLATE_IDS: readonly RouteTemplateId[] = [
   'whip',
   'out-and-up',
   'sluggo',
+  'block',
 ];
 
 export interface LocalPoint {
@@ -143,11 +145,18 @@ export const ROUTE_TEMPLATES: Readonly<Record<RouteTemplateId, RouteTemplate>> =
     { out: -2.5, up: d + 2.5 },
     { out: -2.5, up: d + 17 },
   ]),
+  // Block (D-58): one short step up and inside, drawn with a T bar instead of an arrow. Still a receiver in the sim.
+  block: template('block', 1.5, 1, 3, 'stop', (d) => [{ out: -1, up: d }]),
 };
 
 /** Avoid emitting -0 so equality checks and serialization stay stable. */
 function norm(v: number): number {
   return v === 0 ? 0 : v;
+}
+
+/** A block route (D-58): drawn with a T bar at the end. */
+export function isBlockRoute(route: { templateId?: string }): boolean {
+  return route.templateId === 'block';
 }
 
 export function isRouteTemplateId(id: string): id is RouteTemplateId {

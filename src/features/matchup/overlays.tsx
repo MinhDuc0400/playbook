@@ -2,6 +2,7 @@
  * Matchup overlays (FR-MU-05, FR-MU-06). Each one reads the toggles from useMatchupStore and only draws
  * what the engine returned (frames / metrics); nothing here computes a player position.
  */
+import { isBlockRoute } from '@/domain/routeTree';
 import { useMemo } from 'react';
 import { useFeatures } from '@/config/features';
 import { RoutePath } from '@/components/field/RoutePath';
@@ -45,6 +46,7 @@ export function PlannedRoutesOverlay({ built }: OverlayProps): JSX.Element | nul
             path={route.path}
             smooth={route.smooth}
             variant="route"
+            block={isBlockRoute(route)}
             testId={`overlay-route-${slot.label}`}
           />
         );

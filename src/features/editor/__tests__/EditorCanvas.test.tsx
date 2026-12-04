@@ -6,7 +6,7 @@ import { snapToGrid } from '@/domain/geometry';
 import type { Point } from '@/domain/types';
 import { useEditorStore } from '@/store/editorStore';
 import { EditorCanvas } from '../EditorCanvas';
-import { getRoute } from '../ops';
+import { applyRouteTemplate, getRoute } from '../ops';
 import { mkPlay, offenseFixture } from './fixtures';
 
 const field = createDefaultFields()['5v5'];
@@ -55,6 +55,14 @@ describe('EditorCanvas rendering', () => {
       expect(screen.getByTestId(`token-${label}`)).toBeInTheDocument();
     expect(screen.getByTestId('route-X')).toBeInTheDocument();
     expect(screen.queryByTestId('route-Z')).toBeNull();
+  });
+
+  it('T-BLK-03 a block route ends in a T bar, other routes in an arrow (D-58)', () => {
+    act(() => store().apply('block', applyRouteTemplate('x', 'block')));
+    renderCanvas();
+    const route = screen.getByTestId('route-X');
+    expect(route.querySelector('[data-part="block-bar"]')).not.toBeNull();
+    expect(route.querySelector('[data-part="arrowhead"]')).toBeNull();
   });
 
   it('shows route handles only for the selected player', () => {

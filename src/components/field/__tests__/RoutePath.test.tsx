@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultFields } from '@/domain/field';
 import { FieldSvg } from '../FieldSvg';
 import { RoutePath, type RoutePathProps } from '../RoutePath';
-import { defaultViewport } from '../viewport';
+import { defaultViewport, toScreen } from '../viewport';
 
 const field = createDefaultFields()['5v5'];
 const ballSpot = { x: 0, yardLine: 15 };
@@ -32,6 +32,20 @@ describe('RoutePath (§12.2)', () => {
     expect(g.querySelector('polygon[data-part="arrowhead"]')).not.toBeNull();
     expect(line()).not.toHaveAttribute('stroke-dasharray');
     expect(Number(line().getAttribute('stroke-width'))).toBe(2);
+  });
+
+  it('T-BLK-01 block route: a T bar across the end instead of an arrowhead (D-58)', () => {
+    renderPath({ block: true });
+    const g = screen.getByTestId('rp');
+    expect(g.querySelector('[data-part="arrowhead"]')).toBeNull();
+    const bar = g.querySelector('line[data-part="block-bar"]')!;
+    expect(bar).not.toBeNull();
+    // The last segment runs straight up the screen, so the bar is horizontal and centred on the end point.
+    const { x: ex, y: ey } = toScreen({ x: 5, y: 15 }, viewport);
+    expect(Number(bar.getAttribute('y1'))).toBeCloseTo(ey, 5);
+    expect(Number(bar.getAttribute('y2'))).toBeCloseTo(ey, 5);
+    expect((Number(bar.getAttribute('x1')) + Number(bar.getAttribute('x2'))) / 2).toBeCloseTo(ex, 5);
+    expect(Math.abs(Number(bar.getAttribute('x2')) - Number(bar.getAttribute('x1')))).toBeGreaterThan(8);
   });
 
   it('primary route is bolder', () => {

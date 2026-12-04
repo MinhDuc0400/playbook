@@ -1,7 +1,8 @@
 /**
  * Path drawing (§12.2): route = solid with arrow (primary = progression #1, bolder); motion = dashed zigzag;
  * option branches = dashed with 'M' / 'Z' label; man = thin dashed defender→receiver; rush = bold arrow
- * toward the QB; trail = actual run trace; ball = ball flight. Points in yards, converted via FieldContext.
+ * toward the QB; trail = actual run trace; ball = ball flight; a block route (D-58) ends in a T bar, not an arrow.
+ * Points in yards, converted via FieldContext.
  */
 import type { Point } from '@/domain/types';
 import { useFieldContext } from './FieldContext';
@@ -18,6 +19,8 @@ export interface RoutePathProps {
   smooth?: readonly boolean[];
   variant: PathVariant;
   primary?: boolean;
+  /** Block route (D-58): a T bar across the end instead of the arrowhead. */
+  block?: boolean;
   selected?: boolean;
   /** Show draggable handles on each path point (editor). */
   showHandles?: boolean;
@@ -54,6 +57,7 @@ const STYLES: Record<PathVariant, Style> = {
 };
 
 const PRIMARY_WIDTH = 3.5;
+const BLOCK_BAR_HALF = 6;
 const HIT_WIDTH = 10;
 const HANDLE_RADIUS = 5;
 const HIGHLIGHT = '#f59e0b';
@@ -77,6 +81,7 @@ export function RoutePath({
   smooth,
   variant,
   primary = false,
+  block = false,
   selected = false,
   showHandles = false,
   slotId,
@@ -131,7 +136,21 @@ export function RoutePath({
         pointerEvents="none"
       />
 
-      {style.arrow && (
+      {style.arrow && block && end && (
+        <line
+          data-part="block-bar"
+          x1={end.x - dir.y * (BLOCK_BAR_HALF + width)}
+          y1={end.y + dir.x * (BLOCK_BAR_HALF + width)}
+          x2={end.x + dir.y * (BLOCK_BAR_HALF + width)}
+          y2={end.y - dir.x * (BLOCK_BAR_HALF + width)}
+          stroke="currentColor"
+          strokeWidth={width}
+          strokeLinecap="round"
+          pointerEvents="none"
+        />
+      )}
+
+      {style.arrow && !block && (
         <polygon
           data-part="arrowhead"
           points={arrowHeadPoints(pts, 6 + width * 1.5)}

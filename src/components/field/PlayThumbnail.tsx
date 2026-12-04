@@ -4,6 +4,7 @@
  * (no badge) + PlayerTokens + RoutePaths (offense routes; defense: zones, man lines to the default ghost,
  * rush arrows). `flipped` draws flipPlay(play) (FR-FLP-05 later).
  */
+import { isBlockRoute } from '@/domain/routeTree';
 import { memo, useMemo } from 'react';
 import { DEFAULT_BALL_SPOT, sidelineBounds } from '@/domain/field';
 import { flipPlay } from '@/domain/flip';
@@ -77,6 +78,7 @@ function PlayThumbnailImpl({
               from={slot.start}
               path={a.path}
               smooth={a.smooth}
+              block={isBlockRoute(a)}
             />,
           );
         } else if (a.type === 'option') {

@@ -576,3 +576,12 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   saved plays and imports stay valid; their stored paths are unchanged).
 - Route priors: `whip-in` gets the floor weight in new defaults. Settings saved before this keep their rows, which
   have no `whip-in`, so the defense's route guess ignores it there until the priors are reset.
+
+## D-58 Block route (user request 2026-12-04)
+- Context: the user wants a "Block" route drawn like a playbook diagram: a short line ending in a T bar.
+- Decision: route-tree template `block`: one step up and 1 yd inside (default 1.5 yd, 1–3), end = stop, drawn with
+  a T bar across the end instead of the arrowhead (editor, preview, thumbnails, matchup planned routes, wristband).
+  A block keeps its `templateId` on manual point edits, so dragging its point keeps the T.
+- Sim (user's choice): drawing only. The player runs to the end and stays a receiver the QB may throw to; no
+  blocking contact. The defense's route guess (route priors) leaves `block` out: it is not a pass route, and with it
+  the guess drifted toward a 1.5 yd stop (T-ENG-07 failed).

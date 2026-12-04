@@ -48,12 +48,15 @@ export const DEFAULT_TUNING: Readonly<TuningParams> = {
  * - 'n2-slot'  : #2 receiver
  * - 'n3'       : #3 receiver (incl. the C when numbered)
  * - 'rb'       : backfield RB
- * Each row maps every route-tree templateId to a probability; rows sum to 1.
+ * Each row maps every route-tree templateId (except 'block') to a probability; rows sum to 1.
  */
 export const ROUTE_PRIOR_KEYS = ['n1-wide', 'n1-tight', 'n2-slot', 'n3', 'rb'] as const;
 export type RoutePriorKey = (typeof ROUTE_PRIOR_KEYS)[number];
 
-/** Every route-tree templateId (kept local so defaults.ts does not depend on routeTree.ts). */
+/**
+ * Every route-tree templateId except 'block' (kept local so defaults.ts does not depend on routeTree.ts). A block is
+ * not a pass route, so the defense's route guess leaves it out (D-58).
+ */
 const ROUTE_TEMPLATE_IDS = [
   'hitch',
   'slant',
@@ -122,7 +125,7 @@ const RAW_ROUTE_WEIGHTS: Record<
 
 const FLOOR_WEIGHT = 0.5;
 
-/** Default route prior table. Every row has all route-tree templateIds and sums to 1. */
+/** Default route prior table. Every row has all route-tree templateIds except 'block' and sums to 1. */
 export function createDefaultRoutePriors(): RoutePriorTable {
   const table: RoutePriorTable = {};
   for (const key of ROUTE_PRIOR_KEYS) {

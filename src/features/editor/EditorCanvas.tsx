@@ -3,6 +3,7 @@
  * GhostLayer/AssignmentLayer; turns pointer events into FieldPointerEvents for the active tool; handles
  * Enter/Esc/Delete/Backspace by forwarding to the active tool's onKeyDown.
  */
+import { isBlockRoute } from '@/domain/routeTree';
 import { nanoid } from 'nanoid';
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFieldContext } from '@/components/field/FieldContext';
@@ -117,6 +118,7 @@ const RouteView = memo(function RouteView({
       path={route.path}
       smooth={route.smooth}
       variant="route"
+      block={isBlockRoute(route)}
       primary={primary}
       showHandles={selected}
       slotId={slotId}

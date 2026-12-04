@@ -5,7 +5,7 @@
 import { flipPlay } from '@/domain/flip';
 import { nextDefaultLabel } from '@/domain/formations';
 import { alignedPlayers, computeStrength } from '@/domain/numbering';
-import { buildRoute, outwardSign, type RouteTemplateId } from '@/domain/routeTree';
+import { buildRoute, isBlockRoute, outwardSign, type RouteTemplateId } from '@/domain/routeTree';
 import type {
   Action,
   ID,
@@ -115,10 +115,10 @@ function editRoute(slotId: ID, fn: (r: RouteAction) => RouteAction | null): Reci
     });
 }
 
-/** New route without templateId (manual edit). */
+/** New route without templateId (manual edit). A block keeps it: the T end, not the shape, makes it a block (D-58). */
 function manual(route: RouteAction, patch: Partial<RouteAction>): RouteAction {
   const next: RouteAction = { ...route, ...patch };
-  delete next.templateId;
+  if (!isBlockRoute(next)) delete next.templateId;
   return next;
 }
 

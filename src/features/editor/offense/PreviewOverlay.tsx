@@ -3,6 +3,7 @@
  * play change, renders its own FieldStage with PlayerTokens at frameAt(frames, t), planned routes faded,
  * and a Timeline (autoPlay). A close button calls onClose.
  */
+import { isBlockRoute } from '@/domain/routeTree';
 import { useEffect, useMemo } from 'react';
 import { FieldStage } from '@/components/field/FieldStage';
 import { PlayerToken } from '@/components/field/PlayerToken';
@@ -97,6 +98,7 @@ export function PreviewOverlay({
                   path={route.path}
                   smooth={route.smooth}
                   variant="route"
+                  block={isBlockRoute(route)}
                 />
               );
             })}

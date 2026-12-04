@@ -3,6 +3,7 @@
  * 5 yd (LOS thicker), motion, routes (from the motion end), option stem + M / Z branches, then the players.
  * Always light colours (`print` in the field context).
  */
+import { isBlockRoute } from '@/domain/routeTree';
 import { memo, useMemo } from 'react';
 import { FieldContext } from '@/components/field/FieldContext';
 import { PlayerToken } from '@/components/field/PlayerToken';
@@ -87,6 +88,7 @@ function WristbandDiagramImpl({
                   path={route.path}
                   smooth={route.smooth}
                   variant="route"
+                  block={isBlockRoute(route)}
                   testId={`wb-route-${slot.label}`}
                 />
               )}

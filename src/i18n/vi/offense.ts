@@ -18,6 +18,7 @@ const routeNames: Record<RouteTemplateId, string> = {
   whip: 'Whip out',
   'out-and-up': 'Out-and-up',
   sluggo: 'Sluggo',
+  block: 'Block',
 };
 
 export const offense = {

@@ -121,7 +121,9 @@ Live tracker. Status: todo / in progress / review / done.
 
 ## 2026-12-04 Wristband print (D-56, FR-IO-09)
 - `/wristband`: pick offense plays, order = call numbers, A1–A6 layout, live preview, PDF export (raster pages).
-- e2e `20-wristband` written; not run yet: the Playwright browsers are missing on this machine.
+- Final review fixes: cols/rows can be retyped, room for the option M / Z labels, controls locked while exporting.
+- e2e `20-wristband` passes on chromium and webkit; the exported PDFs render in colour in both. Full e2e: 79 passed,
+  11 skipped (the existing per-browser / per-viewport skips), 0 failed.
 
 ## Open questions / blockers
 

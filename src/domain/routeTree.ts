@@ -19,6 +19,7 @@ export type RouteTemplateId =
   | 'flat'
   | 'drag'
   | 'wheel'
+  | 'whip-in'
   | 'whip'
   | 'out-and-up'
   | 'sluggo';
@@ -36,6 +37,7 @@ export const ROUTE_TEMPLATE_IDS: readonly RouteTemplateId[] = [
   'flat',
   'drag',
   'wheel',
+  'whip-in',
   'whip',
   'out-and-up',
   'sluggo',
@@ -56,6 +58,15 @@ export interface RouteTemplate {
   endBehavior: 'stop' | 'continue';
   /** Break points in the local frame for a given break depth (start point excluded). */
   shape(depth: number): LocalPoint[];
+}
+
+/** Whip stem + plant + flat break; `dir` = +1 breaks outside (whip), -1 inside (whip-in). */
+function whipShape(d: number, dir: 1 | -1): LocalPoint[] {
+  return [
+    { out: 0, up: d },
+    { out: 0.5 * dir, up: d - 0.5 },
+    { out: 6 * dir, up: d - 0.5 },
+  ];
 }
 
 function template(
@@ -116,10 +127,9 @@ export const ROUTE_TEMPLATES: Readonly<Record<RouteTemplateId, RouteTemplate>> =
     { out: 6, up: 4, smooth: true },
     { out: 6, up: d },
   ]),
-  whip: template('whip', 3, 2, 6, 'continue', (d) => [
-    { out: -2, up: d },
-    { out: 8, up: d + 0.5 },
-  ]),
+  // Whip (D-57): straight stem like a hitch, plant half a yard back toward the break, then break 6 yd flat.
+  'whip-in': template('whip-in', 5, 3, 8, 'continue', (d) => whipShape(d, -1)),
+  whip: template('whip', 5, 3, 8, 'continue', (d) => whipShape(d, 1)),
   'out-and-up': template('out-and-up', 5, 3, 10, 'continue', (d) => [
     { out: 0, up: d },
     { out: 3, up: d },

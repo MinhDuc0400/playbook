@@ -14,7 +14,8 @@ const routeNames: Record<RouteTemplateId, string> = {
   flat: 'Flat',
   drag: 'Drag',
   wheel: 'Wheel',
-  whip: 'Whip',
+  'whip-in': 'Whip in',
+  whip: 'Whip out',
   'out-and-up': 'Out-and-up',
   sluggo: 'Sluggo',
 };

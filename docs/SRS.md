@@ -459,7 +459,7 @@ Editor vẽ 1 play trên sân SVG, lưu tự động vào IndexedDB. Flip trong 
 | --- | --- | --- |
 | FR-OFF-01 | Vẽ route: tool Route, click từng điểm bẻ, Enter hoặc double-click để kết thúc, Shift khóa góc 45°, Esc hủy | P0 |
 | FR-OFF-02 | Sửa route: kéo điểm, chèn điểm trên đoạn, xóa điểm, chuyển gắt/cong từng điểm | P0 |
-| FR-OFF-03 | Route tree: chọn receiver → chọn route mẫu (hitch, slant, out, in, go, post, corner, curl, comeback, flat, drag, wheel, whip, out-and-up, sluggo) + độ sâu. Mẫu định nghĩa theo hướng "vào trong / ra ngoài" nên tự đúng hướng theo phía receiver đứng | P0 |
+| FR-OFF-03 | Route tree: chọn receiver → chọn route mẫu (hitch, slant, out, in, go, post, corner, curl, comeback, flat, drag, wheel, whip in, whip out, out-and-up, sluggo) + độ sâu. Mẫu định nghĩa theo hướng "vào trong / ra ngoài" nên tự đúng hướng theo phía receiver đứng | P0 |
 | FR-OFF-04 | QB: độ sâu drop, kiểu shotgun/under. Thứ tự đọc (progression): click lần lượt các receiver, hiện badge 1, 2, 3 | P0 |
 | FR-OFF-05 | Strength tự tính: đếm receiver đủ điều kiện mỗi bên bóng (bỏ QB, bỏ người đứng tại x = 0). Bằng nhau thì `balanced`. Cho phép ghi đè | P0 |
 | FR-OFF-06 | Nút "Chạy thử": animation riêng play offense, không defense, để kiểm tra timing | P0 |

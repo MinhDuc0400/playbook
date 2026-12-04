@@ -67,6 +67,7 @@ const ROUTE_TEMPLATE_IDS = [
   'flat',
   'drag',
   'wheel',
+  'whip-in',
   'whip',
   'out-and-up',
   'sluggo',

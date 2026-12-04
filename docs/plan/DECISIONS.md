@@ -568,3 +568,11 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - Calls made: each play at most once (no mirrored copies, user's answer); QB drop and read order not drawn.
 - Cost: the PDF is an image (no selectable text); big sheets are softer than 300 dpi.
 
+## D-57 Whip = hitch stem, then a flat break in or out (user request 2026-12-04)
+- Context: the old whip went 2 yd inside on a slant, then 8 yd flat outside; the user wants it to look like a hitch
+  that breaks in or out.
+- Decision (user's choices): stem straight up to the depth (default 5, 3–8), plant half a yard back toward the
+  break, then 6 yd flat. Two templates: `whip-in` ("Whip in", new) and `whip` ("Whip out", same id as before, so
+  saved plays and imports stay valid; their stored paths are unchanged).
+- Route priors: `whip-in` gets the floor weight in new defaults. Settings saved before this keep their rows, which
+  have no `whip-in`, so the defense's route guess ignores it there until the priors are reset.

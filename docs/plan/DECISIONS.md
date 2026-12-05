@@ -676,3 +676,9 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   9 px (was 11) and is placed by `placeDepthLabel`: 16 directions around the break, from just clear of the point
   out to 10 px further; the spot with the most room from every drawn line, arrowhead and token wins (up to 3 px
   counts as fully open), then the one closest to the break; always inside the drawing.
+
+## D-69 Vercel: every path serves the app (user report 2026-12-05)
+- Context: the app uses browser history routing, so opening or reloading a deep link such as `/wristband` on Vercel
+  asked the server for that file and got Vercel's 404.
+- Decision: `vercel.json` rewrites every path to `/index.html`; Vercel still serves real files (`/assets/...`)
+  first, and React Router picks the page. Asset URLs are absolute (`/assets/...`), so nested paths load them.

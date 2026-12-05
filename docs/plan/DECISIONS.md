@@ -611,3 +611,13 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - The diagram fills the whole cell; the call number and name sit on top of it, top left, on an 85 % white
   background (user's words: "render đè vào tên play"; their answer to the clarifying question was not received,
   so this reading is ours). A route end under the header shows faded.
+
+## D-62 Wristband window: LOS − 10 to LOS + 10 yd for every play (user request 2026-12-05)
+- Context: the user chose one fixed window for all plays, 10 yd behind the LOS to 10 yd past it.
+- Decision: every cell shows y ∈ [−10, 10]; x is the visible part of the play, padded 1.5 yd, clamped to the
+  sidelines. Paths are clipped to the window. A path that leaves through the top gets one yard number beside the cut,
+  in the player's colour with a white halo: the depth of its first point past 10 yd (its break, or its end for a
+  straight route, e.g. a go drawn to 15 shows 15). For an option route, the stem's cut, else the first branch's.
+- The diagram fills the cell and is painted over the call number and name (the literal reading of "render đè vào
+  tên play"); the text has a white halo and no box, so no route end is ever hidden.
+- Supersedes D-60 and the crop part of D-61.

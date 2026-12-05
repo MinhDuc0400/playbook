@@ -20,6 +20,7 @@ import { WristbandDiagram } from './WristbandDiagram';
 export const NUMBER_FONT_MM: Record<NumberSize, number> = { sm: 4, md: 6, lg: 9 };
 const CELL_PAD_MM = 1;
 const CUT = '0.2mm dashed #94a3b8';
+const HALO = '0 0 1.5px #fff, 0 0 1.5px #fff, 0 0 3px #fff, 0 0 3px #fff';
 
 export function WristbandSheet({
   plays,
@@ -64,7 +65,7 @@ export function WristbandSheet({
             const cell = cells[ci]!;
             const n = pi * cells.length + ci + 1;
             const diagramW = (cell.w - 2 * CELL_PAD_MM) * CSS_PX_PER_MM;
-            // The header sits on top of the diagram (D-61), so the drawing gets the whole cell.
+            // The drawing gets the whole cell and is painted over the number and name (D-61, D-62).
             const diagramH = (cell.h - 2 * CELL_PAD_MM) * CSS_PX_PER_MM;
             return (
               <div
@@ -84,12 +85,13 @@ export function WristbandSheet({
                 <div
                   style={{
                     position: 'absolute',
-                    zIndex: 1,
+                    zIndex: 0,
                     top: `${CELL_PAD_MM}mm`,
                     left: `${CELL_PAD_MM}mm`,
                     maxWidth: `${cell.w - 2 * CELL_PAD_MM}mm`,
-                    paddingRight: '1mm',
-                    background: 'rgba(255, 255, 255, 0.85)',
+                    // Under the drawing; a white halo keeps the text apart from the yard lines.
+                    textShadow: HALO,
+                    pointerEvents: 'none',
                     display: 'flex',
                     alignItems: 'baseline',
                     gap: '1.5mm',
@@ -117,14 +119,16 @@ export function WristbandSheet({
                   )}
                 </div>
                 {diagramW > 0 && diagramH > 0 && (
-                  <WristbandDiagram
-                    play={play}
-                    field={fields[play.format]}
-                    widthPx={diagramW}
-                    heightPx={diagramH}
-                    scale={k}
-                    colors={colors}
-                  />
+                  <div style={{ position: 'relative', zIndex: 1 }}>
+                    <WristbandDiagram
+                      play={play}
+                      field={fields[play.format]}
+                      widthPx={diagramW}
+                      heightPx={diagramH}
+                      scale={k}
+                      colors={colors}
+                    />
+                  </div>
                 )}
               </div>
             );

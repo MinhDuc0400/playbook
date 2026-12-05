@@ -126,13 +126,13 @@ describe('WristbandSheet (FR-IO-09)', () => {
     }
   });
 
-  it('T-WB-15 a line every 5 yd up to 15, the LOS on its own, none below the players', () => {
+  it('T-WB-15 a line every 5 yd from LOS − 10 to LOS + 10, the LOS on its own', () => {
     const p = play('a', 'A', [
       slot('x', -3, [{ type: 'route', path: [{ x: -3, y: 9.2 }], endBehavior: 'stop' }]),
     ]);
     render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
-    // Crop y ∈ [−2, 15]: lines at 5, 10, 15 and the LOS.
-    expect(screen.getAllByTestId('wb-yard-line')).toHaveLength(3);
+    // Crop y ∈ [−10, 10]: lines at −10, −5, 5, 10 and the LOS.
+    expect(screen.getAllByTestId('wb-yard-line')).toHaveLength(4);
     expect(screen.getAllByTestId('wb-los')).toHaveLength(1);
   });
 
@@ -194,14 +194,43 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
     expect(color(screen.getByText('Z').closest('g'))).toBe(blue);
   });
 
-  it('T-WB-40 the diagram fills the cell; number and name sit on top of it', () => {
+  it('T-WB-40 the diagram fills the cell and is drawn over the number and name', () => {
     render(<WristbandSheet plays={[play('a', 'A')]} layout={DEFAULT_LAYOUT} fields={fields} />);
     const cell = screen.getByTestId('wb-cell');
     const header = screen.getByTestId('wb-number').parentElement!;
     expect(header.style.position).toBe('absolute');
+    // The drawing is painted over the header, not under it.
+    const drawing = cell.querySelector('svg')!.parentElement!;
+    expect(Number(drawing.style.zIndex)).toBeGreaterThan(Number(header.style.zIndex));
+    expect(drawing.style.position).toBe('relative');
+    expect(cell.querySelector('svg > rect[fill="#fff"]')).toBeNull();
     const svg = cell.querySelector('svg')!;
     // DEFAULT_LAYOUT cell height minus 1 mm padding top and bottom, in CSS px.
     const cellHmm = parseFloat(cell.style.height);
     expect(Number(svg.getAttribute('height'))).toBeCloseTo((cellHmm - 2) * CSS_PX_PER_MM, 3);
+  });
+
+  it('T-WB-42 a route past LOS + 10 is cut at the edge with its break depth, in the route colour', () => {
+    const p = play('a', 'A', [
+      slot('x', -3, [
+        {
+          type: 'route',
+          path: [
+            { x: -3, y: 12 },
+            { x: 3, y: 18 },
+          ],
+          endBehavior: 'continue',
+        },
+      ]),
+      slot('y', 4, [{ type: 'route', path: [{ x: 4, y: 6 }], endBehavior: 'stop' }]),
+    ]);
+    render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
+    const depth = screen.getByTestId('wb-depth-X');
+    expect(depth).toHaveTextContent('12');
+    expect(depth.getAttribute('fill')).toBe('#D91E2B');
+    expect(screen.queryByTestId('wb-depth-Y')).toBeNull();
+    // Routes are clipped to the crop.
+    const clipped = screen.getByTestId('wb-route-X').closest('[clip-path]');
+    expect(clipped).not.toBeNull();
   });
 });

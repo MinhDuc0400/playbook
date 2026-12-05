@@ -1,22 +1,18 @@
 /**
- * Wristband diagram crop (FR-IO-09, D-56): just the area the play uses. Pure.
- * Points = every slot's start, motion, route, option stem and both branches (absolute, D-08). x: padded by
- * `CROP_PAD_YD`, clamped to the sidelines. y (D-60): from `Y_PAD_YD` below the lowest point (the QB, usually) up to
- * LOS + `TOP_YD`, or further when a route goes deeper. When something is behind the QB (a back, a swing), the
- * bottom drops to `BEHIND_QB_YD` behind the QB and the top to LOS + `TOP_BEHIND_YD`, keeping about the same depth.
+ * Wristband diagram crop (FR-IO-09, D-56, D-62). Pure.
+ * y: the same window for every play, LOS − `BACK_YD` to LOS + `TOP_YD`. Paths past the top are cut there and
+ * marked with a yard number (`topOverflow`). x: the visible part of every slot's start, motion, route, option stem
+ * and branches (absolute, D-08), padded by `CROP_PAD_YD`, clamped to the sidelines.
  */
 import { DEFAULT_BALL_SPOT, sidelineBounds } from '@/domain/field';
 import type { FieldConfig, Play, Point } from '@/domain/types';
 
 export const CROP_PAD_YD = 1.5;
 export const YARD_STEP = 5;
-/** Every diagram shows the field up to here (yd past the LOS). */
-export const TOP_YD = 15;
-/** Room below the lowest player (token radius ≈ 0.9 yd) and above a route deeper than `TOP_YD`. */
-export const Y_PAD_YD = 1;
-/** With content behind the QB: room kept behind the QB, and the lower top. */
-export const BEHIND_QB_YD = 5;
-export const TOP_BEHIND_YD = 10;
+/** Yards shown past the LOS; deeper paths are cut at this line. */
+export const TOP_YD = 10;
+/** Yards shown behind the LOS. */
+export const BACK_YD = 10;
 
 export interface ExtentYd {
   minX: number;
@@ -25,31 +21,68 @@ export interface ExtentYd {
   maxY: number;
 }
 
-function playPoints(play: Play): Point[] {
-  const pts: Point[] = [];
+export interface Overflow {
+  /** Where the path crosses y = top. */
+  x: number;
+  /** Depth of the path's first point past the top (its break, or its end), whole yards. */
+  depth: number;
+}
+
+/** Where a path (from, ...path) first leaves through y = top, or null if it never does. */
+export function topOverflow(from: Point, path: readonly Point[], top = TOP_YD): Overflow | null {
+  let prev = from;
+  for (const p of path) {
+    if (p.y > top + 1e-9) {
+      const t = prev.y >= top ? 0 : (top - prev.y) / (p.y - prev.y);
+      return { x: prev.x + t * (p.x - prev.x), depth: Math.round(p.y) };
+    }
+    prev = p;
+  }
+  return null;
+}
+
+/** The polylines a play draws, each as [from, ...path]. */
+function playPolylines(play: Play): Point[][] {
+  const lines: Point[][] = [];
   for (const slot of play.players) {
-    pts.push(slot.start);
+    lines.push([slot.start]);
+    let from = slot.start;
     for (const a of slot.actions) {
-      if (a.type === 'motion' || a.type === 'route') pts.push(...a.path);
-      else if (a.type === 'option') pts.push(...a.stem, ...a.vsMan, ...a.vsZone);
+      if (a.type === 'motion') {
+        lines.push([slot.start, ...a.path]);
+        from = a.path[a.path.length - 1] ?? from;
+      }
+    }
+    for (const a of slot.actions) {
+      if (a.type === 'route') lines.push([from, ...a.path]);
+      else if (a.type === 'option') {
+        lines.push([from, ...a.stem]);
+        const stemEnd = a.stem[a.stem.length - 1] ?? from;
+        lines.push([stemEnd, ...a.vsMan], [stemEnd, ...a.vsZone]);
+      }
     }
   }
-  return pts;
+  return lines;
+}
+
+/** Points of a polyline at or below y = top, plus where it crosses top. */
+function visiblePoints(line: readonly Point[], top: number): Point[] {
+  const out: Point[] = [];
+  line.forEach((p, i) => {
+    const prev = line[i - 1];
+    if (prev && prev.y > top !== p.y > top) {
+      const t = (top - prev.y) / (p.y - prev.y);
+      out.push({ x: prev.x + t * (p.x - prev.x), y: top });
+    }
+    if (p.y <= top) out.push(p);
+  });
+  return out;
 }
 
 export function diagramExtent(play: Play, field: FieldConfig): ExtentYd {
-  const pts = playPoints(play);
-  const xs = pts.map((p) => p.x);
-  const ys = pts.map((p) => p.y);
+  const xs = playPolylines(play).flatMap((l) => visiblePoints(l, TOP_YD).map((p) => p.x));
   const side = sidelineBounds(field, DEFAULT_BALL_SPOT);
-  const minX = Math.max(side.minX, (pts.length ? Math.min(...xs) : 0) - CROP_PAD_YD);
-  const maxX = Math.min(side.maxX, (pts.length ? Math.max(...xs) : 0) + CROP_PAD_YD);
-  const lowest = pts.length ? Math.min(...ys) : 0;
-  const deepest = pts.length ? Math.max(...ys) : 0;
-  const qb = play.players.find((s) => s.role === 'QB');
-  const behind = qb !== undefined && lowest < qb.start.y - 1e-6;
-  const minY = behind ? Math.min(qb.start.y - BEHIND_QB_YD, lowest - Y_PAD_YD) : lowest - Y_PAD_YD;
-  const top = behind ? TOP_BEHIND_YD : TOP_YD;
-  const maxY = deepest > top ? deepest + Y_PAD_YD : top;
-  return { minX, maxX, minY, maxY };
+  const minX = Math.max(side.minX, (xs.length ? Math.min(...xs) : 0) - CROP_PAD_YD);
+  const maxX = Math.min(side.maxX, (xs.length ? Math.max(...xs) : 0) + CROP_PAD_YD);
+  return { minX, maxX, minY: -BACK_YD, maxY: TOP_YD };
 }

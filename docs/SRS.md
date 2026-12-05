@@ -931,7 +931,7 @@ interface ExportFile {
 | FR-IO-06 | Export chọn lọc (một số play, 1 install kèm các play/matchup nó cần) | P1 |
 | FR-IO-07 | Export PNG (play, frame hiện tại của matchup), PDF (install) | P1 |
 | FR-IO-08 | Export animation ra GIF hoặc video | P2 |
-| FR-IO-09 | In wristband (D-56): chọn play offense (lọc formation / tag / tên), sắp thứ tự = số gọi; khổ A1–A6 dọc/ngang, số cột × hàng, cỡ số, tên, vạch cắt; sơ đồ cắt từ dưới QB lên LOS + 15 yd (D-60), có người sau QB thì 5 yd sau QB lên LOS + 10 yd, số và tên nằm đè lên sơ đồ (D-61), vạch mỗi 5 yd; mỗi cầu thủ một màu cố định trên cả tờ (D-59); xem trước; xuất PDF | P1 |
+| FR-IO-09 | In wristband (D-56): chọn play offense (lọc formation / tag / tên), sắp thứ tự = số gọi; khổ A1–A6 dọc/ngang, số cột × hàng, cỡ số, tên, vạch cắt; sơ đồ mọi play từ LOS − 10 đến LOS + 10 yd, route sâu hơn bị cắt ở mép với số yard chỗ break cùng màu route, sơ đồ vẽ đè lên số và tên (D-62), vạch mỗi 5 yd; mỗi cầu thủ một màu cố định trên cả tờ (D-59); xem trước; xuất PDF | P1 |
 
 ### 11.2 TuningParams
 

@@ -1,11 +1,12 @@
 /**
- * Wristband cell diagram (FR-IO-09, D-56, D-62): LOS − 10 to LOS + 10 yd (`diagramExtent`), a line every 5 yd
- * (LOS thicker), motion, routes (from the motion end), option stem + M / Z branches, then the players. Paths are cut
- * at the crop; one that leaves through the top gets its break depth beside the cut, in the player's colour.
+ * Wristband cell diagram (FR-IO-09, D-56, D-62, D-63): LOS − 10 to LOS + 10 yd (`diagramExtent`), a line every
+ * 5 yd (LOS thicker), motion, routes (from the motion end), option stem + M / Z branches, then the players. A route
+ * deeper than 10 yd is squeezed into the window and keeps its arrow; its real break depth sits beside the break, in
+ * the player's colour.
  * Always light colours (`print` in the field context).
  */
 import { isBlockRoute } from '@/domain/routeTree';
-import { memo, useId, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { FieldContext } from '@/components/field/FieldContext';
 import { PlayerToken } from '@/components/field/PlayerToken';
 import { RoutePath } from '@/components/field/RoutePath';
@@ -17,17 +18,19 @@ import type {
   OptionRouteAction,
   Play,
   PlayerSlot,
+  Point,
   RouteAction,
 } from '@/domain/types';
 import { wristbandColors } from './colors';
-import { diagramExtent, topOverflow, YARD_STEP, type Overflow } from './extent';
+import { diagramExtent, squeezeDeep, YARD_STEP, type DepthMark } from './extent';
 
 const PADDING_PX = 4;
 /** Room for the option M / Z labels: drawn 12 px past the branch end, 13 px bold (≈ 7 px half-size) + margin. */
 const LABEL_PADDING_PX = 20;
 /** Yard number at a cut: bold, white halo so it reads over lines. */
 const DEPTH_FONT_PX = 11;
-const DEPTH_GAP_PX = 3;
+/** Clears the arrowhead, whose wings reach about 10 px back from the tip on a diagonal. */
+const DEPTH_GAP_PX = 13;
 
 function WristbandDiagramImpl({
   play,
@@ -59,9 +62,6 @@ function WristbandDiagramImpl({
   );
   const left = toScreen({ x: extent.minX, y: 0 }, viewport).x;
   const right = toScreen({ x: extent.maxX, y: 0 }, viewport).x;
-  const clipId = `wb-clip-${useId().replace(/:/g, '')}`;
-  const top = toScreen({ x: 0, y: extent.maxY }, viewport).y;
-  const bottom = toScreen({ x: 0, y: extent.minY }, viewport).y;
   const lines: number[] = [];
   // 5-yd lines counted from the LOS, inside the crop.
   for (let y = Math.ceil(extent.minY / YARD_STEP) * YARD_STEP; y <= extent.maxY + 1e-9; y += YARD_STEP)
@@ -70,11 +70,6 @@ function WristbandDiagramImpl({
   return (
     <FieldContext.Provider value={ctx}>
       <svg width={widthPx} height={heightPx} viewBox={`0 0 ${w} ${h}`} style={{ display: 'block' }}>
-        <defs>
-          <clipPath id={clipId}>
-            <rect x={0} y={top} width={w} height={bottom - top} />
-          </clipPath>
-        </defs>
         {lines.map((y) => {
           const sy = toScreen({ x: 0, y }, viewport).y;
           const los = y === 0;
@@ -91,64 +86,71 @@ function WristbandDiagramImpl({
             />
           );
         })}
-        <g clipPath={`url(#${clipId})`}>
-          {play.players.map((slot) => {
-            const motion = slot.actions.find((a): a is MotionAction => a.type === 'motion');
-            const route = slot.actions.find((a): a is RouteAction => a.type === 'route');
-            const option = slot.actions.find((a): a is OptionRouteAction => a.type === 'option');
-            const from = motion?.path[motion.path.length - 1] ?? slot.start;
-            const stemEnd = option?.stem[option.stem.length - 1] ?? from;
-            const color = palette.get(slot.label);
-            return (
-              <g key={slot.id}>
-                {motion && (
-                  <RoutePath
-                    from={slot.start}
-                    path={motion.path}
-                    variant="motion"
-                    color={color}
-                    testId={`wb-motion-${slot.label}`}
-                  />
-                )}
-                {route && (
-                  <RoutePath
-                    from={from}
-                    path={route.path}
-                    smooth={route.smooth}
-                    variant="route"
-                    block={isBlockRoute(route)}
-                    color={color}
-                    testId={`wb-route-${slot.label}`}
-                  />
-                )}
-                {option && (
-                  <>
-                    <RoutePath
-                      from={from}
-                      path={option.stem}
-                      variant="route"
-                      color={color}
-                      testId={`wb-option-stem-${slot.label}`}
-                    />
-                    <RoutePath from={stemEnd} path={option.vsMan} variant="option-man" color={color} />
-                    <RoutePath from={stemEnd} path={option.vsZone} variant="option-zone" color={color} />
-                  </>
-                )}
-              </g>
-            );
-          })}
-        </g>
         {play.players.map((slot) => {
-          const overflow = slotOverflow(slot);
-          if (!overflow) return null;
-          const c = toScreen({ x: overflow.x, y: extent.maxY }, viewport);
-          const flip = c.x > w - 2 * DEPTH_FONT_PX;
+          const d = drawnPaths(slot);
+          const color = palette.get(slot.label);
+          return (
+            <g key={slot.id}>
+              {d.motion && (
+                <RoutePath
+                  from={slot.start}
+                  path={d.motion}
+                  variant="motion"
+                  color={color}
+                  testId={`wb-motion-${slot.label}`}
+                />
+              )}
+              {d.route && (
+                <RoutePath
+                  from={d.from}
+                  path={d.route.path}
+                  smooth={d.route.smooth}
+                  variant="route"
+                  block={d.route.block}
+                  color={color}
+                  testId={`wb-route-${slot.label}`}
+                />
+              )}
+              {d.option && (
+                <>
+                  <RoutePath
+                    from={d.from}
+                    path={d.option.stem}
+                    variant="route"
+                    color={color}
+                    testId={`wb-option-stem-${slot.label}`}
+                  />
+                  <RoutePath
+                    from={d.option.stemEnd}
+                    path={d.option.vsMan}
+                    variant="option-man"
+                    color={color}
+                  />
+                  <RoutePath
+                    from={d.option.stemEnd}
+                    path={d.option.vsZone}
+                    variant="option-zone"
+                    color={color}
+                  />
+                </>
+              )}
+            </g>
+          );
+        })}
+        {play.players.map((slot) => {
+          const mark = drawnPaths(slot).mark;
+          if (!mark) return null;
+          const c = toScreen(mark.at, viewport);
+          // Beside the point, on the side the route does not go on to; clear of the arrowhead; inside the cell.
+          const goesRight = mark.next ? mark.next.x > mark.at.x : false;
+          const roomRight = c.x + DEPTH_GAP_PX + 2 * DEPTH_FONT_PX < w;
+          const flip = mark.next ? goesRight || !roomRight : !roomRight;
           return (
             <text
               key={`d-${slot.id}`}
               data-testid={`wb-depth-${slot.label}`}
               x={flip ? c.x - DEPTH_GAP_PX : c.x + DEPTH_GAP_PX}
-              y={c.y + DEPTH_FONT_PX * 0.6}
+              y={Math.max(c.y, DEPTH_FONT_PX / 2 + 1)}
               textAnchor={flip ? 'end' : 'start'}
               dominantBaseline="central"
               fontSize={DEPTH_FONT_PX}
@@ -158,7 +160,7 @@ function WristbandDiagramImpl({
               strokeWidth={3}
               paintOrder="stroke"
             >
-              {overflow.depth}
+              {mark.depth}
             </text>
           );
         })}
@@ -177,20 +179,43 @@ function WristbandDiagramImpl({
   );
 }
 
-/** Where a slot's route (or option stem, then branch) first leaves through the top of the crop. */
-function slotOverflow(slot: PlayerSlot): Overflow | null {
+interface DrawnPaths {
+  /** Where the route / option starts: the motion end, else the start. */
+  from: Point;
+  motion?: readonly Point[];
+  route?: { path: Point[]; smooth?: readonly boolean[]; block: boolean };
+  option?: { stem: Point[]; stemEnd: Point; vsMan: Point[]; vsZone: Point[] };
+  mark: DepthMark | null;
+}
+
+/** A slot's paths as drawn on the wristband: routes deeper than LOS + 10 squeezed into the window (D-63). */
+function drawnPaths(slot: PlayerSlot): DrawnPaths {
   const motion = slot.actions.find((a): a is MotionAction => a.type === 'motion');
   const route = slot.actions.find((a): a is RouteAction => a.type === 'route');
   const option = slot.actions.find((a): a is OptionRouteAction => a.type === 'option');
   const from = motion?.path[motion.path.length - 1] ?? slot.start;
-  if (route) return topOverflow(from, route.path);
-  if (!option) return null;
-  const stemEnd = option.stem[option.stem.length - 1] ?? from;
-  return (
-    topOverflow(from, option.stem) ??
-    topOverflow(stemEnd, option.vsMan) ??
-    topOverflow(stemEnd, option.vsZone)
-  );
+  const out: DrawnPaths = { from, motion: motion?.path, mark: null };
+  if (route) {
+    const { lines, mark } = squeezeDeep([[from, ...route.path]]);
+    out.route = { path: lines[0]!.slice(1), smooth: route.smooth, block: isBlockRoute(route) };
+    out.mark = mark;
+  } else if (option) {
+    const stemEnd = option.stem[option.stem.length - 1] ?? from;
+    const { lines, mark } = squeezeDeep([
+      [from, ...option.stem],
+      [stemEnd, ...option.vsMan],
+      [stemEnd, ...option.vsZone],
+    ]);
+    const [stem, man, zone] = lines as [Point[], Point[], Point[]];
+    out.option = {
+      stem: stem.slice(1),
+      stemEnd: stem[stem.length - 1]!,
+      vsMan: man.slice(1),
+      vsZone: zone.slice(1),
+    };
+    out.mark = mark;
+  }
+  return out;
 }
 
 export const WristbandDiagram = memo(WristbandDiagramImpl);

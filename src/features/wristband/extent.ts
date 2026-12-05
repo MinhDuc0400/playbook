@@ -1,15 +1,15 @@
 /**
  * Wristband diagram crop (FR-IO-09, D-56, D-62). Pure.
- * y: the same window for every play, LOS − `BACK_YD` to LOS + `TOP_YD`. Paths past the top are cut there and
- * marked with a yard number (`topOverflow`). x: the visible part of every slot's start, motion, route, option stem
- * and branches (absolute, D-08), padded by `CROP_PAD_YD`, clamped to the sidelines.
+ * y: the same window for every play, LOS − `BACK_YD` to LOS + `TOP_YD`. Deeper paths are squeezed into it and
+ * marked with their real depth (`squeezeDeep`, D-63). x: every slot's start, motion, route, option stem and branches
+ * (absolute, D-08), padded by `CROP_PAD_YD`, clamped to the sidelines.
  */
 import { DEFAULT_BALL_SPOT, sidelineBounds } from '@/domain/field';
 import type { FieldConfig, Play, Point } from '@/domain/types';
 
 export const CROP_PAD_YD = 1.5;
 export const YARD_STEP = 5;
-/** Yards shown past the LOS; deeper paths are cut at this line. */
+/** Yards shown past the LOS; deeper paths are squeezed under this line. */
 export const TOP_YD = 10;
 /** Yards shown behind the LOS. */
 export const BACK_YD = 10;
@@ -21,24 +21,44 @@ export interface ExtentYd {
   maxY: number;
 }
 
-export interface Overflow {
-  /** Where the path crosses y = top. */
-  x: number;
-  /** Depth of the path's first point past the top (its break, or its end), whole yards. */
+/** Deep paths keep 0 → this depth as drawn; above it they are squeezed so the deepest point lands on `TOP_YD`. */
+export const SQUEEZE_FROM_YD = 5;
+
+export interface DepthMark {
+  /** Where the number goes: the squeezed position of the first point past `TOP_YD`. */
+  at: Point;
+  /** Its real depth (the break, or the end of a straight route), whole yards. */
   depth: number;
+  /** The squeezed point after it (null at the end), so the number can sit on the free side. */
+  next: Point | null;
 }
 
-/** Where a path (from, ...path) first leaves through y = top, or null if it never does. */
-export function topOverflow(from: Point, path: readonly Point[], top = TOP_YD): Overflow | null {
-  let prev = from;
-  for (const p of path) {
-    if (p.y > top + 1e-9) {
-      const t = prev.y >= top ? 0 : (top - prev.y) / (p.y - prev.y);
-      return { x: prev.x + t * (p.x - prev.x), depth: Math.round(p.y) };
-    }
-    prev = p;
-  }
-  return null;
+/**
+ * Fit polylines that go past LOS + `TOP_YD` into the window (D-63): y above `SQUEEZE_FROM_YD` is scaled linearly from
+ * [SQUEEZE_FROM_YD, deepest] to [SQUEEZE_FROM_YD, TOP_YD]; x is kept. One scale for all the lines given (an option
+ * stem and its branches). Lines that stay inside come back as they are, with no mark.
+ */
+export function squeezeDeep(lines: readonly (readonly Point[])[]): {
+  lines: Point[][];
+  mark: DepthMark | null;
+} {
+  const deepest = Math.max(...lines.flat().map((p) => p.y));
+  if (!(deepest > TOP_YD + 1e-9)) return { lines: lines.map((l) => [...l]), mark: null };
+  const k = (TOP_YD - SQUEEZE_FROM_YD) / (deepest - SQUEEZE_FROM_YD);
+  const fit = (p: Point): Point =>
+    p.y <= SQUEEZE_FROM_YD ? p : { x: p.x, y: SQUEEZE_FROM_YD + (p.y - SQUEEZE_FROM_YD) * k };
+  let mark: DepthMark | null = null;
+  const out = lines.map((l) =>
+    l.map((p, i) => {
+      const q = fit(p);
+      if (!mark && i > 0 && p.y > TOP_YD + 1e-9) {
+        const n = l[i + 1];
+        mark = { at: q, depth: Math.round(p.y), next: n ? fit(n) : null };
+      }
+      return q;
+    }),
+  );
+  return { lines: out, mark };
 }
 
 /** The polylines a play draws, each as [from, ...path]. */
@@ -65,22 +85,8 @@ function playPolylines(play: Play): Point[][] {
   return lines;
 }
 
-/** Points of a polyline at or below y = top, plus where it crosses top. */
-function visiblePoints(line: readonly Point[], top: number): Point[] {
-  const out: Point[] = [];
-  line.forEach((p, i) => {
-    const prev = line[i - 1];
-    if (prev && prev.y > top !== p.y > top) {
-      const t = (top - prev.y) / (p.y - prev.y);
-      out.push({ x: prev.x + t * (p.x - prev.x), y: top });
-    }
-    if (p.y <= top) out.push(p);
-  });
-  return out;
-}
-
 export function diagramExtent(play: Play, field: FieldConfig): ExtentYd {
-  const xs = playPolylines(play).flatMap((l) => visiblePoints(l, TOP_YD).map((p) => p.x));
+  const xs = playPolylines(play).flatMap((l) => l.map((p) => p.x));
   const side = sidelineBounds(field, DEFAULT_BALL_SPOT);
   const minX = Math.max(side.minX, (xs.length ? Math.min(...xs) : 0) - CROP_PAD_YD);
   const maxX = Math.min(side.maxX, (xs.length ? Math.max(...xs) : 0) + CROP_PAD_YD);

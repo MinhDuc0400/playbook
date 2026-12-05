@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultFields } from '@/domain/field';
 import type { Action, Play, PlayerSlot } from '@/domain/types';
-import { BACK_YD, CROP_PAD_YD, diagramExtent, TOP_YD, topOverflow } from '../extent';
+import { BACK_YD, CROP_PAD_YD, diagramExtent, squeezeDeep, SQUEEZE_FROM_YD, TOP_YD } from '../extent';
 
 const field = createDefaultFields()['5v5'];
 const half = field.width / 2;
@@ -72,7 +72,7 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     });
   });
 
-  it('T-WB-37 x only counts the part of a route below LOS + 10', () => {
+  it('T-WB-37 x counts the whole route, deep part included', () => {
     const e = diagramExtent(
       play([
         slot('x', 0, -2, [
@@ -88,28 +88,63 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
       ]),
       field,
     );
-    // Crosses y = 10 at x = 6.
-    expect(e.maxX).toBe(7.5);
+    expect(e.maxX).toBe(13.5);
   });
 
-  it('T-WB-41 topOverflow: where a path leaves the top, and the depth of its first point past it', () => {
-    // Post: stem to 12, break at 12 → "12" where the stem crosses 10.
-    expect(
-      topOverflow({ x: 0, y: -1 }, [
+  it('T-WB-41 squeezeDeep: a post past 10 keeps 0–5 yd, fits the rest into 5–10, and marks the break', () => {
+    expect(SQUEEZE_FROM_YD).toBe(5);
+    const { lines, mark } = squeezeDeep([
+      [
+        { x: 0, y: -1 },
         { x: 0, y: 12 },
         { x: -6, y: 18 },
-      ]),
-    ).toEqual({ x: 0, depth: 12 });
-    // Crosses on a diagonal: x interpolated at y = 10.
-    expect(topOverflow({ x: 0, y: 4 }, [{ x: 12, y: 16 }])).toEqual({ x: 6, depth: 16 });
-    // Stays inside: none.
+      ],
+    ]);
+    const [from, brk, end] = lines[0]!;
+    expect(from).toEqual({ x: 0, y: -1 });
+    expect(brk!.x).toBe(0);
+    expect(brk!.y).toBeCloseTo(5 + (7 * 5) / 13, 9);
+    expect(end).toEqual({ x: -6, y: 10 });
+    expect(mark).toEqual({ at: brk, depth: 12, next: end });
+  });
+
+  it('T-WB-43 squeezeDeep: a go ends on the 10 with its depth; a short route is left alone', () => {
     expect(
-      topOverflow({ x: 0, y: -1 }, [
-        { x: 0, y: 10 },
-        { x: 5, y: 10 },
+      squeezeDeep([
+        [
+          { x: 0, y: -1 },
+          { x: 0, y: 15 },
+        ],
       ]),
-    ).toBeNull();
-    // Depth rounds to whole yards.
-    expect(topOverflow({ x: 0, y: -1 }, [{ x: 0, y: 14.6 }])?.depth).toBe(15);
+    ).toEqual({
+      lines: [
+        [
+          { x: 0, y: -1 },
+          { x: 0, y: 10 },
+        ],
+      ],
+      mark: { at: { x: 0, y: 10 }, depth: 15, next: null },
+    });
+    const short = [
+      [
+        { x: 0, y: -1 },
+        { x: 0, y: 6 },
+        { x: 4, y: 10 },
+      ],
+    ];
+    expect(squeezeDeep(short)).toEqual({ lines: short, mark: null });
+  });
+
+  it('T-WB-44 squeezeDeep: an option stem and its branches share one scale', () => {
+    const stemEnd = { x: 0, y: 8 };
+    const { lines, mark } = squeezeDeep([
+      [{ x: 0, y: -1 }, stemEnd],
+      [stemEnd, { x: 4, y: 15 }],
+      [stemEnd, { x: -4, y: 9 }],
+    ]);
+    expect(lines[0]![1]!.y).toBeCloseTo(6.5, 9);
+    expect(lines[1]![0]).toEqual(lines[0]![1]);
+    expect(lines[1]![1]).toEqual({ x: 4, y: 10 });
+    expect(mark?.depth).toBe(15);
   });
 });

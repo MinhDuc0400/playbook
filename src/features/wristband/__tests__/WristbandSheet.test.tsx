@@ -210,7 +210,7 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
     expect(Number(svg.getAttribute('height'))).toBeCloseTo((cellHmm - 2) * CSS_PX_PER_MM, 3);
   });
 
-  it('T-WB-42 a route past LOS + 10 is cut at the edge with its break depth, in the route colour', () => {
+  it('T-WB-42 a route past LOS + 10 is squeezed into the window, keeps its arrow, and shows its break depth', () => {
     const p = play('a', 'A', [
       slot('x', -3, [
         {
@@ -229,8 +229,16 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
     expect(depth).toHaveTextContent('12');
     expect(depth.getAttribute('fill')).toBe('#D91E2B');
     expect(screen.queryByTestId('wb-depth-Y')).toBeNull();
-    // Routes are clipped to the crop.
-    const clipped = screen.getByTestId('wb-route-X').closest('[clip-path]');
-    expect(clipped).not.toBeNull();
+    // Every point of the route stays at or below the 10-yd line (screen y ≥ that line's y).
+    const top = Math.min(...screen.getAllByTestId('wb-yard-line').map((l) => Number(l.getAttribute('y1'))));
+    const route = screen.getByTestId('wb-route-X');
+    const ys = [
+      ...route
+        .querySelector('[data-part="line"]')!
+        .getAttribute('d')!
+        .matchAll(/-?[\d.]+ (-?[\d.]+)/g),
+    ].map((m) => Number(m[1]));
+    for (const y of ys) expect(y).toBeGreaterThanOrEqual(top - 0.01);
+    expect(route.querySelector('[data-part="arrowhead"]')).not.toBeNull();
   });
 });

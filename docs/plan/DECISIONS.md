@@ -621,3 +621,12 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - The diagram fills the cell and is painted over the call number and name (the literal reading of "render đè vào
   tên play"); the text has a white halo and no box, so no route end is ever hidden.
 - Supersedes D-60 and the crop part of D-61.
+
+## D-63 Wristband: squeeze deep routes instead of cutting them (user request 2026-12-05)
+- Context: with D-62's cut at LOS + 10, deep routes (Z in Bunch Tight, Z in Trips Flood) lost their arrowhead.
+- Decision: a route (or an option stem with its branches, on one scale) that goes past LOS + 10 is squeezed into the
+  window instead: 0–5 yd stays as drawn, everything above 5 yd is scaled linearly so the deepest point lands on
+  LOS + 10; x is unchanged. The arrowhead stays. One yard number, in the player's colour with a white halo, sits
+  13 px beside the first point that was past 10 yd (the break, or the end of a straight route), on the side the
+  route does not go on to, kept inside the cell. x crop counts the whole route again.
+- Supersedes the clipping and the cut number of D-62; the fixed window and drawing-over-header stay.

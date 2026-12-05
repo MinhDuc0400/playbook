@@ -1,7 +1,7 @@
 /**
  * Wristband cell diagram (FR-IO-09, D-56, D-62, D-63): LOS − 10 to LOS + 10 yd (`diagramExtent`), a line every
  * 5 yd (LOS thicker), motion, routes (from the motion end), option stem + M / Z branches, then the players. A route
- * deeper than 10 yd is squeezed into the window and keeps its arrow; its real break depth sits beside the break, in
+ * deeper than 10 yd is squeezed into the frame and keeps its arrow; its real break depth sits beside the break, in
  * the player's colour.
  * Always light colours (`print` in the field context).
  */
@@ -22,7 +22,7 @@ import type {
   RouteAction,
 } from '@/domain/types';
 import { wristbandColors } from './colors';
-import { diagramExtent, squeezeDeep, YARD_STEP, type DepthMark } from './extent';
+import { diagramExtent, squeezeDeep, YARD_STEP, type DepthMark, type ExtentYd } from './extent';
 
 const PADDING_PX = 4;
 /** Room for the option M / Z labels: drawn 12 px past the branch end, 13 px bold (≈ 7 px half-size) + margin. */
@@ -39,6 +39,8 @@ function WristbandDiagramImpl({
   heightPx,
   scale = 1,
   colors,
+  frame,
+  labelRoom,
 }: {
   play: Play;
   field: FieldConfig;
@@ -48,12 +50,16 @@ function WristbandDiagramImpl({
   scale?: number;
   /** Letter → colour shared by the whole sheet (D-59); defaults to this play alone. */
   colors?: ReadonlyMap<string, string>;
+  /** Window shared by the whole sheet (D-65); defaults to this play alone. */
+  frame?: ExtentYd;
+  /** Leave room for option M / Z labels; the sheet sets it for all cells when any play has an option. */
+  labelRoom?: boolean;
 }): JSX.Element {
   const w = widthPx / scale;
   const h = heightPx / scale;
   const palette = useMemo(() => colors ?? wristbandColors([play]), [colors, play]);
-  const extent = useMemo(() => diagramExtent(play, field), [play, field]);
-  const hasOption = play.players.some((p) => p.actions.some((a) => a.type === 'option'));
+  const extent = useMemo(() => frame ?? diagramExtent(play, field), [frame, play, field]);
+  const hasOption = labelRoom ?? play.players.some((p) => p.actions.some((a) => a.type === 'option'));
   const padding = hasOption ? LABEL_PADDING_PX : PADDING_PX;
   const viewport = useMemo(() => fitViewport(w, h, extent, padding), [w, h, extent, padding]);
   const ctx = useMemo(
@@ -188,7 +194,7 @@ interface DrawnPaths {
   mark: DepthMark | null;
 }
 
-/** A slot's paths as drawn on the wristband: routes deeper than LOS + 10 squeezed into the window (D-63). */
+/** A slot's paths as drawn on the wristband: routes deeper than LOS + 10 squeezed into the frame (D-63). */
 function drawnPaths(slot: PlayerSlot): DrawnPaths {
   const motion = slot.actions.find((a): a is MotionAction => a.type === 'motion');
   const route = slot.actions.find((a): a is RouteAction => a.type === 'route');

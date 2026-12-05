@@ -639,3 +639,11 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   route's start (the player, or the motion end) to the break, rounded, so it matches the route-tree depth.
   A squeezed straight run (go, the vertical end of a wheel) and a break at 5 yd or less (drawn true to scale) get no
   number. Supersedes D-63's number rule; the squeeze stays.
+
+## D-65 Wristband: one layout for every cell of a sheet (user request 2026-12-05)
+- Context: each cell cropped x to its own play, so a narrow play (Bunch Tight) was drawn bigger and its LOS sat
+  elsewhere; a play with an option also got a wider label margin. The user wants every play laid out the same.
+- Decision: the sheet computes one window (`sheetExtent`): x from −r to +r, r = the farthest reach of any play on the
+  sheet (padded 1.5 yd, clamped to its sidelines), so the ball is centred; y = LOS − 10 to LOS + 10 (D-62). The
+  option-label margin is applied to every cell when any play has an option. All cells therefore share scale, LOS
+  height and ball spot. A diagram drawn on its own (no sheet) still crops to its play.

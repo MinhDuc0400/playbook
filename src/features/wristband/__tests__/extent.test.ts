@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultFields } from '@/domain/field';
 import type { Action, Play, PlayerSlot } from '@/domain/types';
-import { BACK_YD, CROP_PAD_YD, diagramExtent, squeezeDeep, SQUEEZE_FROM_YD, TOP_YD } from '../extent';
+import {
+  BACK_YD,
+  CROP_PAD_YD,
+  diagramExtent,
+  sheetExtent,
+  squeezeDeep,
+  SQUEEZE_FROM_YD,
+  TOP_YD,
+} from '../extent';
 
 const field = createDefaultFields()['5v5'];
 const half = field.width / 2;
@@ -171,5 +179,16 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     expect(lines[1]![1]).toEqual({ x: 4, y: 10 });
     expect(mark?.depth).toBe(9);
     expect(mark?.at).toEqual(lines[0]![1]);
+  });
+
+  it('T-WB-47 sheetExtent: one window for the whole sheet, centred on the ball', () => {
+    const fields = createDefaultFields();
+    const narrow = play([slot('y', 2, -1), slot('z', 5, -1)]);
+    const wide = play([slot('x', -12, -1), slot('z', 8, -1)]);
+    // Widest reach is 12 yd (left), padded 1.5, on both sides.
+    expect(sheetExtent([narrow, wide], fields)).toEqual({ minX: -13.5, maxX: 13.5, minY: -10, maxY: 10 });
+    // Clamped to the sidelines.
+    const edge = play([slot('x', -half, -1)]);
+    expect(sheetExtent([edge], fields)).toEqual({ minX: -half, maxX: half, minY: -10, maxY: 10 });
   });
 });

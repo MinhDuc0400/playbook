@@ -5,7 +5,7 @@
  * (absolute, D-08), padded by `CROP_PAD_YD`, clamped to the sidelines.
  */
 import { DEFAULT_BALL_SPOT, sidelineBounds } from '@/domain/field';
-import type { FieldConfig, Play, Point } from '@/domain/types';
+import type { FieldConfig, Format, Play, Point } from '@/domain/types';
 
 export const CROP_PAD_YD = 1.5;
 export const YARD_STEP = 5;
@@ -95,4 +95,19 @@ export function diagramExtent(play: Play, field: FieldConfig): ExtentYd {
   const minX = Math.max(side.minX, (xs.length ? Math.min(...xs) : 0) - CROP_PAD_YD);
   const maxX = Math.min(side.maxX, (xs.length ? Math.max(...xs) : 0) + CROP_PAD_YD);
   return { minX, maxX, minY: -BACK_YD, maxY: TOP_YD };
+}
+
+/**
+ * One window for every cell of a sheet (D-65), so all diagrams share scale, LOS and ball spot: x reaches the widest
+ * play's farthest point on both sides of the ball (each play padded and clamped as in `diagramExtent`), y is fixed.
+ */
+export function sheetExtent(plays: readonly Play[], fields: Record<Format, FieldConfig>): ExtentYd {
+  const reach = Math.max(
+    0,
+    ...plays.map((p) => {
+      const e = diagramExtent(p, fields[p.format]);
+      return Math.max(-e.minX, e.maxX);
+    }),
+  );
+  return { minX: -reach, maxX: reach, minY: -BACK_YD, maxY: TOP_YD };
 }

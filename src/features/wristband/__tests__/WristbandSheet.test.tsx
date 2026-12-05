@@ -243,4 +243,29 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
     for (const y of ys) expect(y).toBeGreaterThanOrEqual(top - 0.01);
     expect(route.querySelector('[data-part="arrowhead"]')).not.toBeNull();
   });
+
+  it('T-WB-46 every cell is laid out the same: same scale, same LOS, same ball spot', () => {
+    const bunch = play('a', 'Bunch', [slot('y', 2), slot('z', 4), slot('h', 3)]);
+    const wide = play('b', 'Wide', [
+      slot('x', -12),
+      slot('z', 12, [
+        {
+          type: 'option',
+          stem: [{ x: 12, y: 4 }],
+          vsMan: [{ x: 14, y: 6 }],
+          vsZone: [{ x: 9, y: 7 }],
+          decideAtStemEnd: true,
+        },
+      ]),
+    ]);
+    render(<WristbandSheet plays={[bunch, wide]} layout={DEFAULT_LAYOUT} fields={fields} />);
+    const los = screen.getAllByTestId('wb-los');
+    const geo = (l: Element): string[] => ['x1', 'x2', 'y1'].map((a) => l.getAttribute(a)!);
+    expect(geo(los[0]!)).toEqual(geo(los[1]!));
+    const yards = (i: number): string[] =>
+      Array.from(screen.getAllByTestId('wb-cell')[i]!.querySelectorAll('[data-testid="wb-yard-line"]')).map(
+        (l) => l.getAttribute('y1')!,
+      );
+    expect(yards(0)).toEqual(yards(1));
+  });
 });

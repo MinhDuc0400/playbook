@@ -14,6 +14,7 @@ import {
   type WristbandLayout,
 } from './layout';
 import { wristbandColors } from './colors';
+import { sheetExtent } from './extent';
 import { WristbandDiagram } from './WristbandDiagram';
 
 /** Number size steps (mm) for the reference cell; the header strip is 1.3 × that. */
@@ -38,6 +39,9 @@ export function WristbandSheet({
   const cells = cellRectsMm(layout);
   const pages = paginate(plays, cells.length);
   const colors = useMemo(() => wristbandColors(plays), [plays]);
+  // One frame and one label margin for every cell, so all diagrams are laid out alike (D-65).
+  const frame = useMemo(() => sheetExtent(plays, fields), [plays, fields]);
+  const labelRoom = plays.some((p) => p.players.some((s) => s.actions.some((a) => a.type === 'option')));
   // Bigger cells (big paper, few cells) scale the number and the drawing up so they stay readable.
   const k = cells[0] ? cellScale(cells[0]) : 1;
   const fontMm = NUMBER_FONT_MM[layout.numberSize] * k;
@@ -127,6 +131,8 @@ export function WristbandSheet({
                       heightPx={diagramH}
                       scale={k}
                       colors={colors}
+                      frame={frame}
+                      labelRoom={labelRoom}
                     />
                   </div>
                 )}

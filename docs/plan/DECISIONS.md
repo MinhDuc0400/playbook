@@ -595,3 +595,9 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   W pink #E0409A; other letters take the next free colour (teal #0E8A96 first), repeating only past the palette.
   Every colour has ≥ 3:1 contrast on white; no yellow or light tints (they wash out in sunlight).
 - Only the wristband is coloured this way; the editor and other views keep their theme colours.
+
+## D-60 Wristband crop: QB to LOS + 15 yd (user request 2026-12-05)
+- Context: widening the crop to whole 5-yd lines left about 5 yd of empty field above and below most plays.
+- Decision: each cell's diagram runs from 1 yd below the lowest point (the QB, usually) up to LOS + 15 yd, so every
+  cell shows the same depth. A route deeper than 15 yd raises the top to 1 yd past its end. Lines stay every 5 yd
+  from the LOS, only inside the crop. Supersedes the y part of D-56's crop; x is unchanged.

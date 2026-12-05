@@ -126,12 +126,13 @@ describe('WristbandSheet (FR-IO-09)', () => {
     }
   });
 
-  it('T-WB-15 a line every 5 yd, the LOS on its own', () => {
+  it('T-WB-15 a line every 5 yd up to 15, the LOS on its own, none below the players', () => {
     const p = play('a', 'A', [
       slot('x', -3, [{ type: 'route', path: [{ x: -3, y: 9.2 }], endBehavior: 'stop' }]),
     ]);
     render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
-    expect(screen.getAllByTestId('wb-yard-line')).toHaveLength(4);
+    // Crop y ∈ [−2, 15]: lines at 5, 10, 15 and the LOS.
+    expect(screen.getAllByTestId('wb-yard-line')).toHaveLength(3);
     expect(screen.getAllByTestId('wb-los')).toHaveLength(1);
   });
 

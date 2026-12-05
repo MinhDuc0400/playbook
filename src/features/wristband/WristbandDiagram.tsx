@@ -49,7 +49,9 @@ function WristbandDiagramImpl({
   const left = toScreen({ x: extent.minX, y: 0 }, viewport).x;
   const right = toScreen({ x: extent.maxX, y: 0 }, viewport).x;
   const lines: number[] = [];
-  for (let y = extent.minY; y <= extent.maxY + 1e-9; y += YARD_STEP) lines.push(y);
+  // 5-yd lines counted from the LOS, inside the crop.
+  for (let y = Math.ceil(extent.minY / YARD_STEP) * YARD_STEP; y <= extent.maxY + 1e-9; y += YARD_STEP)
+    lines.push(y);
 
   return (
     <FieldContext.Provider value={ctx}>

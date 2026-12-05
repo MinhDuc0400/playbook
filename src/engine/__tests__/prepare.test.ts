@@ -152,7 +152,7 @@ describe('prepareSim bindings', () => {
   it('D-29 binds a shifted preset to its shifted polygon and keeps it deep', () => {
     const offset = { x: -2, y: -6 };
     const fs = slot('fs', 'S', 'FS', -2, 8, [
-      { type: 'zone', zone: 'deep-middle', dropPoint: { x: -2, y: 8 }, offset },
+      { type: 'zone', zone: 'deep-third-M', dropPoint: { x: -2, y: 8 }, offset },
     ]);
     const { bindings } = prepareSim(inputOf({ defense: play('defense', [fs]) }));
     expect(bindings.fs).toMatchObject({
@@ -160,10 +160,10 @@ describe('prepareSim bindings', () => {
       deep: true,
       dropPoint: { x: -2, y: 8 },
       polygon: [
-        { x: -9, y: 4 },
-        { x: 5, y: 4 },
-        { x: 5, y: 24 },
-        { x: -9, y: 24 },
+        { x: -7, y: 4 },
+        { x: 3, y: 4 },
+        { x: 3, y: 24 },
+        { x: -7, y: 24 },
       ],
     });
   });
@@ -258,7 +258,8 @@ describe('T-ENG-10 missing ReceiverRef falls back to zone', () => {
     const bad = tripsOffense();
     const input = inputOf({ defense, offense: { ...bad, players: bad.players.filter((s) => s.id !== 'H') } });
     const p = prepareSim(input);
-    const hookL = zonePreset('hook-L', field);
+    // D-70: the 5v5 fallback is the shallow half of the defender's side.
+    const hookL = zonePreset('shallow-half-L', field);
     expect(p.bindings.left).toEqual({
       kind: 'zone',
       polygon: hookL.polygon,
@@ -268,14 +269,14 @@ describe('T-ENG-10 missing ReceiverRef falls back to zone', () => {
     });
     expect(p.bindings.right).toMatchObject({ kind: 'zone', fallback: true });
     const r = p.bindings.right;
-    expect(r?.kind === 'zone' && r.polygon).toEqual(zonePreset('hook-R', field).polygon);
+    expect(r?.kind === 'zone' && r.polygon).toEqual(zonePreset('shallow-half-R', field).polygon);
     const m = p.bindings.mid;
     expect(m?.kind === 'zone' && m.polygon).toEqual(zonePreset('hook-M', field).polygon);
     expect(p.warnings).toHaveLength(3);
-    expect(p.warnings.some((w) => w.includes('CB2') && w.includes('weak #2') && w.includes('hook-L'))).toBe(
-      true,
-    );
-    expect(p.warnings.some((w) => w.includes('CB1') && w.includes('hook-R'))).toBe(true);
+    expect(
+      p.warnings.some((w) => w.includes('CB2') && w.includes('weak #2') && w.includes('shallow-half-L')),
+    ).toBe(true);
+    expect(p.warnings.some((w) => w.includes('CB1') && w.includes('shallow-half-R'))).toBe(true);
     expect(p.warnings.some((w) => w.includes('LB') && w.includes('hook-M'))).toBe(true);
   });
 

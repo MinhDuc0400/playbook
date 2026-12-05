@@ -682,3 +682,15 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   asked the server for that file and got Vercel's 404.
 - Decision: `vercel.json` rewrites every path to `/index.html`; Vercel still serves real files (`/assets/...`)
   first, and React Router picks the page. Asset URLs are absolute (`/assets/...`), so nested paths load them.
+
+## D-70 Zone menu fits 5v5 flag (user request 2026-12-05)
+- Context: the zone menu listed 19 presets, some of them tackle-football roles. 5v5 NFL FLAG has 4 defenders in
+  coverage and 1 rusher on a 30-yd-wide field, so a 4-man underneath (two hooks + two flats) or a curl-flat
+  defender does not exist, and deep-middle (14 yd) nearly repeated deep-third-M (10 yd).
+- Decision: the menus (defender zone, match-rule zone) offer `ZONE_MENU_IDS`, 15 zones: deep-half-L/R, deep-third-
+  L/M/R, deep-middle, flat-L/R, hook-M, shallow-half-L/R and the four quarters (D-49). curl-flat-L/R and hook-L/R
+  are hidden, not deleted: old plays and imports keep them, and a defender that has one shows it at the top of
+  its menu. deep-middle becomes the single-high safety: the whole width, 10–30 yd, drop point (0, 14) unchanged.
+  The fallback zone (missing man target, passOff, "Chuyển sang zone") is the shallow half of the defender's side
+  (shallow-half-L / -R), hook-M in the middle, instead of hook-L / -R. Simulations that hit the fallback or use
+  deep-middle change.

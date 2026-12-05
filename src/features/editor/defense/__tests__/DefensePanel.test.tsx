@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formationsFor } from '@/domain/formations';
-import { SCHEMA_VERSION, ZONE_PRESET_IDS, type Play, type PlayerSlot, type Point } from '@/domain/types';
+import { SCHEMA_VERSION, ZONE_MENU_IDS, type Play, type PlayerSlot, type Point } from '@/domain/types';
 import { zonePreset } from '@/domain/zones';
 import { createDefaultFields } from '@/domain/field';
 import { setFeatureOverride } from '@/config/features';
@@ -184,8 +184,11 @@ describe('DefensePanel (T2.4)', () => {
   it('FR-DEF-03 zone preset select changes the zone and places it on the defender', () => {
     setup(['lb']);
     const sel = screen.getByTestId('def-zone-preset') as HTMLSelectElement;
+    // hook-R is off the 5v5 menu (D-70) but an old play still shows it as its current value.
     expect(sel.value).toBe('hook-R');
-    expect(Array.from(sel.options).filter((o) => o.value !== 'custom')).toHaveLength(ZONE_PRESET_IDS.length);
+    const values = Array.from(sel.options).map((o) => o.value);
+    expect(values).toEqual(['hook-R', ...ZONE_MENU_IDS]);
+    expect(values).not.toContain('curl-flat-L');
     fireEvent.change(sel, { target: { value: 'flat-R' } });
     const { start } = slotOf('lb');
     expect(slotOf('lb').actions[0]).toMatchObject({ type: 'zone', zone: 'flat-R', dropPoint: start });
@@ -227,11 +230,11 @@ describe('DefensePanel (T2.4)', () => {
     expect(screen.getByRole('option', { name: t.defense.zone.lane })).not.toBeDisabled();
   });
 
-  it('"Chuyển sang zone" turns a man defender into the hook zone of its side', () => {
+  it('"Chuyển sang zone" turns a man defender into the shallow half zone of its side (D-70)', () => {
     setup(['cb2']);
     fireEvent.click(screen.getByTestId('def-make-zone'));
-    expect(slotOf('cb2').actions[0]).toMatchObject({ type: 'zone', zone: 'hook-L' });
-    expect(screen.getByTestId('def-zone-preset')).toHaveValue('hook-L');
+    expect(slotOf('cb2').actions[0]).toMatchObject({ type: 'zone', zone: 'shallow-half-L' });
+    expect(screen.getByTestId('def-zone-preset')).toHaveValue('shallow-half-L');
     expect(screen.queryByTestId('def-man-target')).toBeNull();
   });
 

@@ -6,7 +6,7 @@
  * | deep-half-L | [−15, 0] | [10, 30] | (−7.5, 15) |      deep-half-R mirrored
  * | deep-third-L | [−15, −5] | [10, 30] | (−10, 15) |   deep-third-R mirrored
  * | deep-third-M | [−5, 5] | [10, 30] | (0, 16) |
- * | deep-middle | [−7, 7] | [10, 30] | (0, 14) |
+ * | deep-middle | [−15, 15] | [10, 30] | (0, 14) |   single-high safety, whole width (D-70)
  * | flat-L | [−15, −8] | [0, 7] | (−10, 5) |            flat-R mirrored
  * | hook-L | [−8, −1] | [3, 10] | (−4, 7) |             hook-R mirrored
  * | hook-M | [−4, 4] | [3, 10] | (0, 6) |
@@ -16,6 +16,7 @@
  * | quarter-mid-L | [−7.5, 0] | [0, 30] | (−3.75, 5) |   quarter-mid-R mirrored
  * Polygons are axis-aligned rectangles listed counter-clockwise from the bottom-left corner.
  */
+import { ZONE_MENU_IDS, ZONE_PRESET_IDS } from './types';
 import type { FieldConfig, LateralSide, Point, ZoneAction, ZonePresetId } from './types';
 
 export type ZoneKind = 'deep' | 'flat' | 'hook' | 'curl' | 'custom';
@@ -39,7 +40,7 @@ const SPECS: Record<ZonePresetId, PresetSpec> = {
   'deep-third-L': { x: [-15, -5], y: [10, 30], drop: { x: -10, y: 15 } },
   'deep-third-M': { x: [-5, 5], y: [10, 30], drop: { x: 0, y: 16 } },
   'deep-third-R': { x: [5, 15], y: [10, 30], drop: { x: 10, y: 15 } },
-  'deep-middle': { x: [-7, 7], y: [10, 30], drop: { x: 0, y: 14 } },
+  'deep-middle': { x: [-15, 15], y: [10, 30], drop: { x: 0, y: 14 } },
   'flat-L': { x: [-15, -8], y: [0, 7], drop: { x: -10, y: 5 } },
   'flat-R': { x: [8, 15], y: [0, 7], drop: { x: 10, y: 5 } },
   'hook-L': { x: [-8, -1], y: [3, 10], drop: { x: -4, y: 7 } },
@@ -131,10 +132,13 @@ export function isDeepZone(zone: ZoneAction['zone']): boolean {
   return zoneKind(zone) === 'deep';
 }
 
-/** §8.2.3 fallback: hook zone on the same side as x (x < −0.25 → hook-L, x > 0.25 → hook-R, else hook-M). */
+/**
+ * §8.2.3 fallback: the shallow zone on the same side as x (D-70: x < −0.25 → shallow-half-L, x > 0.25 →
+ * shallow-half-R, else hook-M), the 5v5 underneath split instead of the tackle hook-L / hook-R.
+ */
 export function hookZoneForX(x: number): ZonePresetId {
-  if (x < -0.25) return 'hook-L';
-  if (x > 0.25) return 'hook-R';
+  if (x < -0.25) return 'shallow-half-L';
+  if (x > 0.25) return 'shallow-half-R';
   return 'hook-M';
 }
 
@@ -143,4 +147,10 @@ export function zoneSide(id: ZonePresetId): LateralSide | null {
   if (id.endsWith('-L')) return 'left';
   if (id.endsWith('-R')) return 'right';
   return null;
+}
+
+/** The 5v5 zone menu (D-70), led by the current preset when an older play uses one that is off it. */
+export function zoneMenu(current: unknown): ZonePresetId[] {
+  const preset = (ZONE_PRESET_IDS as readonly unknown[]).includes(current) ? (current as ZonePresetId) : null;
+  return preset && !ZONE_MENU_IDS.includes(preset) ? [preset, ...ZONE_MENU_IDS] : [...ZONE_MENU_IDS];
 }

@@ -18,7 +18,7 @@ import {
   type ZoneAction,
   type ZonePresetId,
 } from '@/domain/types';
-import { hookZoneForX } from '@/domain/zones';
+import { hookZoneForX, zoneMenu } from '@/domain/zones';
 import { autoAlign } from '@/features/editor/defense/align';
 import { ghostFormation, ghostPlayers } from '@/features/editor/defense/ghost';
 import {
@@ -200,7 +200,7 @@ function ZoneControls({
       }}
     >
       {laneMember ? <option value="lane">{s.zone.lane}</option> : null}
-      {ZONE_PRESET_IDS.map((id) => (
+      {zoneMenu(zone).map((id) => (
         <option key={id} value={id}>
           {id}
         </option>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultFields } from '../field';
 import { pointInPolygon } from '../geometry';
-import { ZONE_PRESET_IDS, type Point, type ZonePresetId } from '../types';
+import { ZONE_MENU_IDS, ZONE_PRESET_IDS, type Point, type ZonePresetId } from '../types';
 import { hookZoneForX, isDeepZone, zoneAt, zoneKind, zonePolygon, zonePreset, zoneSide } from '../zones';
 
 const fields = createDefaultFields();
@@ -15,7 +15,7 @@ const TABLE: Record<ZonePresetId, [number, number, number, number, number, numbe
   'deep-third-L': [-15, -5, 10, 30, -10, 15],
   'deep-third-M': [-5, 5, 10, 30, 0, 16],
   'deep-third-R': [5, 15, 10, 30, 10, 15],
-  'deep-middle': [-7, 7, 10, 30, 0, 14],
+  'deep-middle': [-15, 15, 10, 30, 0, 14],
   'flat-L': [-15, -8, 0, 7, -10, 5],
   'flat-R': [8, 15, 0, 7, 10, 5],
   'shallow-half-L': [-15, 0, 3, 10, -7.5, 7],
@@ -160,11 +160,12 @@ describe('zonePolygon', () => {
 
 describe('D-29 zones follow the defender', () => {
   it('an offset shifts a preset without changing its size', () => {
-    expect(zonePolygon('deep-middle', F5, { x: -2, y: -6 })).toEqual([
-      { x: -9, y: 4 },
-      { x: 5, y: 4 },
-      { x: 5, y: 24 },
-      { x: -9, y: 24 },
+    // deep-middle now spans the width (D-70), so the narrower deep-third-M shows the shift.
+    expect(zonePolygon('deep-third-M', F5, { x: -2, y: -6 })).toEqual([
+      { x: -7, y: 4 },
+      { x: 3, y: 4 },
+      { x: 3, y: 24 },
+      { x: -7, y: 24 },
     ]);
   });
 
@@ -249,13 +250,13 @@ describe('zoneKind / isDeepZone (§8.6)', () => {
 
 describe('hookZoneForX (§8.2.3)', () => {
   it('picks the hook zone on the same side', () => {
-    expect(hookZoneForX(-10)).toBe('hook-L');
-    expect(hookZoneForX(-0.26)).toBe('hook-L');
+    expect(hookZoneForX(-10)).toBe('shallow-half-L');
+    expect(hookZoneForX(-0.26)).toBe('shallow-half-L');
     expect(hookZoneForX(-0.25)).toBe('hook-M');
     expect(hookZoneForX(0)).toBe('hook-M');
     expect(hookZoneForX(0.25)).toBe('hook-M');
-    expect(hookZoneForX(0.26)).toBe('hook-R');
-    expect(hookZoneForX(12)).toBe('hook-R');
+    expect(hookZoneForX(0.26)).toBe('shallow-half-R');
+    expect(hookZoneForX(12)).toBe('shallow-half-R');
   });
 });
 
@@ -266,5 +267,14 @@ describe('zoneSide', () => {
     expect(zoneSide('hook-M')).toBeNull();
     expect(zoneSide('deep-third-M')).toBeNull();
     expect(zoneSide('deep-middle')).toBeNull();
+  });
+});
+
+describe('5v5 zone menu (D-70)', () => {
+  it('T-ZONE-70 the menu drops the tackle-only zones and keeps the 15 that fit 5v5', () => {
+    for (const z of ['curl-flat-L', 'curl-flat-R', 'hook-L', 'hook-R'] as const)
+      expect(ZONE_MENU_IDS).not.toContain(z);
+    expect(ZONE_MENU_IDS).toHaveLength(15);
+    for (const z of ZONE_MENU_IDS) expect(ZONE_PRESET_IDS).toContain(z);
   });
 });

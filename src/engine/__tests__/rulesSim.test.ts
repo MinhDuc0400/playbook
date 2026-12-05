@@ -192,7 +192,7 @@ describe('rule defender agent outcomes', () => {
     expect(evs).toEqual([{ type: 'ruleFired', data: { ruleId: 'r', outcome: 'passOff' } }]);
   });
 
-  it('passOff on a man defender falls back to the hook zone on its side', () => {
+  it('passOff on a man defender falls back to the shallow half zone on its side (D-70)', () => {
     const agent = make(rules({ type: 'passOff' }), {
       kind: 'man',
       targetId: 'b',
@@ -202,7 +202,7 @@ describe('rule defender agent outcomes', () => {
     expect(agent.targetId).toBe('b');
     run(agent, [recv('b', 6, 8)], { x: 5, y: 7 });
     expect(agent.targetId).toBeNull();
-    expect(agent.lastAim).toEqual(hook.dropPoint);
+    expect(agent.lastAim).toEqual(zonePreset('shallow-half-R', field).dropPoint);
   });
 
   it('carry follows the receiver out of the zone; without it the receiver is released', () => {

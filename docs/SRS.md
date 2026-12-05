@@ -473,7 +473,7 @@ Editor vẽ 1 play trên sân SVG, lưu tự động vào IndexedDB. Flip trong 
 | --- | --- | --- |
 | FR-DEF-01 | **Ghost offense:** khi vẽ defense, hiện 1 formation offense tham chiếu mờ để gán kèm người. Chọn được formation (mặc định theo format). Lưu `Play.strength` = strength của ghost lúc thiết kế | P0 |
 | FR-DEF-02 | Man: tool Man, click defender rồi click receiver ghost. Lưu dạng `ReceiverRef` (ví dụ strong #1), không lưu id. Chọn technique trail/cushion | P0 |
-| FR-DEF-03 | Zone: chọn zone mẫu hoặc vẽ polygon. Kéo drop point. Zone hiển thị màu trong suốt. Zone mẫu đặt theo vị trí defender (drop point trùng defender); kéo defender thì zone và drop point đi theo (D-29) | P0 |
+| FR-DEF-03 | Zone: chọn zone mẫu hoặc vẽ polygon. Kéo drop point. Zone hiển thị màu trong suốt. Zone mẫu đặt theo vị trí defender (drop point trùng defender); kéo defender thì zone và drop point đi theo (D-29). Menu chỉ có 15 zone hợp 5v5, bỏ curl-flat-L/R và hook-L/R (vai của tackle), play cũ vẫn giữ được; deep-middle là safety đứng một mình ở sâu, phủ cả bề ngang (D-70) | P0 |
 | FR-DEF-04 | Rush: đánh dấu designated rusher (tối đa 2, giơ tay trên token), tự tạo path từ rusher tới QB, sửa được. Cảnh báo nếu vượt `maxRushers` | P0 |
 | FR-DEF-05 | Leverage inside/outside/head-up cho mỗi defender. Nút "Tự căn" đặt defender theo receiver mục tiêu + leverage + cushion | P0 |
 | FR-DEF-06 | `alignTo`: vẽ theo bóng hoặc theo strength (ảnh hưởng defenseFlip auto) | P0 |
@@ -598,7 +598,7 @@ function simulateMany(input: SimInput, runs: number): AggregateResult;  // chạ
 
 1. Áp flip cho offense. Tính strength thực tế. Nếu `defenseFlip = 'auto'` thì xét lật defense (FR-FLP-04).
 2. **Đánh số receiver:** với mỗi phía bóng, sắp xếp receiver đủ điều kiện theo |x| giảm dần, gán #1, #2, #3. RB đứng trong backfield (|x| < 3 và y < −2) không đánh số, tham chiếu bằng role RB.
-3. Map mỗi `ReceiverRef` của defense sang slot id thật. Không tìm thấy (ví dụ strong #3 không tồn tại) thì defender chuyển sang zone hook cùng phía và ghi warning.
+3. Map mỗi `ReceiverRef` của defense sang slot id thật. Không tìm thấy (ví dụ strong #3 không tồn tại) thì defender chuyển sang zone ngắn cùng phía (shallow-half-L / shallow-half-R, đứng giữa thì hook-M, D-70) và ghi warning.
 4. Resolve chỉ số (mục 7.2), áp noise.
 5. Chạy motion (t < 0). Defense thấy motion và đánh số lại receiver tại snap (P1).
 

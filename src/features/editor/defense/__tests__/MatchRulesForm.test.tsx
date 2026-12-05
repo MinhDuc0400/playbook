@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SCHEMA_VERSION, type MatchRule, type Play } from '@/domain/types';
+import { SCHEMA_VERSION, ZONE_MENU_IDS, type MatchRule, type Play } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { useEditorStore } from '@/store/editorStore';
 import { MatchRulesForm } from '../MatchRulesForm';
@@ -96,6 +96,13 @@ describe('MatchRulesForm (FR-DEF-07)', () => {
     change('rule-then-a', 'passOff');
     expect(rules()[0]?.then).toEqual({ type: 'passOff' });
     expect(screen.queryByTestId('rule-zone-a')).toBeNull();
+  });
+
+  it('T-ZONE-71 the rule zone menu lists only the 5v5 zones (D-70)', () => {
+    setup([rule('a', 0)]);
+    change('rule-then-a', 'zone');
+    const sel = screen.getByTestId('rule-zone-a') as HTMLSelectElement;
+    expect(Array.from(sel.options).map((o) => o.value)).toEqual([...ZONE_MENU_IDS]);
   });
 
   it('up/down buttons and drag-drop reorder priorities; delete removes', () => {

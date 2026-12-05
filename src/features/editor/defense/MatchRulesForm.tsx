@@ -6,6 +6,7 @@
  * (templates keep it); that rule has no card of its own in the list.
  */
 import { nanoid } from 'nanoid';
+import { zoneMenu } from '@/domain/zones';
 import { useState } from 'react';
 import { Button, IconButton, Select } from '@/components/ui';
 import {
@@ -390,7 +391,7 @@ function RuleRow({
             if (isZone(e.target.value)) setThen({ type: 'zone', zone: e.target.value });
           }}
         >
-          {ZONE_PRESET_IDS.map((z) => (
+          {zoneMenu(rule.then.zone).map((z) => (
             <option key={z} value={z}>
               {z}
             </option>

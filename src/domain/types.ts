@@ -207,6 +207,14 @@ export const ZONE_PRESET_IDS: readonly ZonePresetId[] = [
   'quarter-out-R',
 ];
 
+/**
+ * Zones offered in the menus (D-70): the ones that fit 5v5 flag (4 in coverage, 1 rusher, 30 yd wide).
+ * curl-flat-L/R and hook-L/R are tackle-football roles; they stay valid in stored plays and imports.
+ */
+export const ZONE_MENU_IDS: readonly ZonePresetId[] = ZONE_PRESET_IDS.filter(
+  (z) => z !== 'curl-flat-L' && z !== 'curl-flat-R' && z !== 'hook-L' && z !== 'hook-R',
+);
+
 /** NFL FLAG: delay must be 0. */
 export interface RushAction {
   type: 'rush';

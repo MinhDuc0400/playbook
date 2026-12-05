@@ -306,7 +306,7 @@ describe('T-ENG-10 missing man target', () => {
     const input = makeInput(off, def);
     const r = simulate(input);
     expect(r.warnings.some((w) => w.includes('CB1'))).toBe(true);
-    const drop = zonePreset('hook-L', input.field).dropPoint;
+    const drop = zonePreset('shallow-half-L', input.field).dropPoint;
     const first = (r.frames[0] as Frame).players['cb']?.pos as Point;
     const at = (r.frames[20] as Frame).players['cb'];
     expect(distance(at?.pos as Point, drop)).toBeLessThan(distance(first, drop));

@@ -25,11 +25,11 @@ export interface ExtentYd {
 export const SQUEEZE_FROM_YD = 5;
 
 export interface DepthMark {
-  /** Where the number goes: the squeezed position of the first point past `TOP_YD`. */
+  /** Where the number goes: the squeezed position of the route's break. */
   at: Point;
-  /** Its real depth (the break, or the end of a straight route), whole yards. */
+  /** The run's depth at the break: from where the route starts (the first line's first point), whole yards. */
   depth: number;
-  /** The squeezed point after it (null at the end), so the number can sit on the free side. */
+  /** The squeezed point after it (null if none), so the number can sit on the free side. */
   next: Point | null;
 }
 
@@ -37,6 +37,8 @@ export interface DepthMark {
  * Fit polylines that go past LOS + `TOP_YD` into the window (D-63): y above `SQUEEZE_FROM_YD` is scaled linearly from
  * [SQUEEZE_FROM_YD, deepest] to [SQUEEZE_FROM_YD, TOP_YD]; x is kept. One scale for all the lines given (an option
  * stem and its branches). Lines that stay inside come back as they are, with no mark.
+ * The mark (D-64) is the route's break: its first turning point deeper than `SQUEEZE_FROM_YD` (drawn off scale),
+ * not an end. An option's stem end counts as a turning point. A squeezed straight run (a go) gets no mark.
  */
 export function squeezeDeep(lines: readonly (readonly Point[])[]): {
   lines: Point[][];
@@ -47,18 +49,20 @@ export function squeezeDeep(lines: readonly (readonly Point[])[]): {
   const k = (TOP_YD - SQUEEZE_FROM_YD) / (deepest - SQUEEZE_FROM_YD);
   const fit = (p: Point): Point =>
     p.y <= SQUEEZE_FROM_YD ? p : { x: p.x, y: SQUEEZE_FROM_YD + (p.y - SQUEEZE_FROM_YD) * k };
+  // A line's last point is a turning point when another line starts there (option stem → branches).
+  const starts = lines.slice(1).map((l) => l[0]);
+  const runFrom = lines[0]?.[0]?.y ?? 0;
   let mark: DepthMark | null = null;
-  const out = lines.map((l) =>
-    l.map((p, i) => {
-      const q = fit(p);
-      if (!mark && i > 0 && p.y > TOP_YD + 1e-9) {
-        const n = l[i + 1];
-        mark = { at: q, depth: Math.round(p.y), next: n ? fit(n) : null };
-      }
-      return q;
-    }),
-  );
-  return { lines: out, mark };
+  for (const l of lines) {
+    for (let i = 1; i < l.length && !mark; i += 1) {
+      const p = l[i]!;
+      const isEnd = i === l.length - 1;
+      const next = isEnd ? lines.find((o) => o[0] === p)?.[1] : l[i + 1];
+      if ((isEnd && !starts.includes(p)) || p.y <= SQUEEZE_FROM_YD + 1e-9) continue;
+      mark = { at: fit(p), depth: Math.round(p.y - runFrom), next: next ? fit(next) : null };
+    }
+  }
+  return { lines: lines.map((l) => l.map(fit)), mark };
 }
 
 /** The polylines a play draws, each as [from, ...path]. */

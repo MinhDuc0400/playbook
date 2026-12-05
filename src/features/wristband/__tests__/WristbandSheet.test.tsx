@@ -210,7 +210,7 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
     expect(Number(svg.getAttribute('height'))).toBeCloseTo((cellHmm - 2) * CSS_PX_PER_MM, 3);
   });
 
-  it('T-WB-42 a route past LOS + 10 is squeezed into the window, keeps its arrow, and shows its break depth', () => {
+  it('T-WB-42 a route past LOS + 10 is squeezed, keeps its arrow, shows its break depth; a go shows none', () => {
     const p = play('a', 'A', [
       slot('x', -3, [
         {
@@ -222,11 +222,13 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
           endBehavior: 'continue',
         },
       ]),
-      slot('y', 4, [{ type: 'route', path: [{ x: 4, y: 6 }], endBehavior: 'stop' }]),
+      // A go to 15: squeezed, straight, so no number.
+      slot('y', 4, [{ type: 'route', path: [{ x: 4, y: 15 }], endBehavior: 'continue' }]),
     ]);
     render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
     const depth = screen.getByTestId('wb-depth-X');
-    expect(depth).toHaveTextContent('12');
+    // The run's depth: X starts at y = −1, breaks at 12.
+    expect(depth).toHaveTextContent('13');
     expect(depth.getAttribute('fill')).toBe('#D91E2B');
     expect(screen.queryByTestId('wb-depth-Y')).toBeNull();
     // Every point of the route stays at or below the 10-yd line (screen y ≥ that line's y).

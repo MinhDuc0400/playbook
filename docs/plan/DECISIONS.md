@@ -630,3 +630,12 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   13 px beside the first point that was past 10 yd (the break, or the end of a straight route), on the side the
   route does not go on to, kept inside the cell. x crop counts the whole route again.
 - Supersedes the clipping and the cut number of D-62; the fixed window and drawing-over-header stay.
+
+## D-64 Wristband depth number marks the break (user request 2026-12-05)
+- Context: D-63 numbered the first point past 10 yd, so a corner breaking at 10 showed its end depth (e.g. 16) at
+  the arrow. The user wants the number where the route is defined: a corner's "10" on its vertical, at the break.
+- Decision: a squeezed route is numbered at its first turning point deeper than 5 yd (an option's stem end
+  counts), beside that point on the side the route does not go on to. The number is the run's depth: from the
+  route's start (the player, or the motion end) to the break, rounded, so it matches the route-tree depth.
+  A squeezed straight run (go, the vertical end of a wheel) and a break at 5 yd or less (drawn true to scale) get no
+  number. Supersedes D-63's number rule; the squeeze stays.

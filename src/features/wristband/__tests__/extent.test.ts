@@ -91,7 +91,7 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     expect(e.maxX).toBe(13.5);
   });
 
-  it('T-WB-41 squeezeDeep: a post past 10 keeps 0–5 yd, fits the rest into 5–10, and marks the break', () => {
+  it('T-WB-41 squeezeDeep: a post keeps 0–5 yd, fits the rest into 5–10, and marks its break', () => {
     expect(SQUEEZE_FROM_YD).toBe(5);
     const { lines, mark } = squeezeDeep([
       [
@@ -105,10 +105,24 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     expect(brk!.x).toBe(0);
     expect(brk!.y).toBeCloseTo(5 + (7 * 5) / 13, 9);
     expect(end).toEqual({ x: -6, y: 10 });
-    expect(mark).toEqual({ at: brk, depth: 12, next: end });
+    // Depth is the run's: from the player's start (−1) to the break (12).
+    expect(mark).toEqual({ at: brk, depth: 13, next: end });
   });
 
-  it('T-WB-43 squeezeDeep: a go ends on the 10 with its depth; a short route is left alone', () => {
+  it('T-WB-43 squeezeDeep: a corner is marked at its break on the vertical, not at its end', () => {
+    const { lines, mark } = squeezeDeep([
+      [
+        { x: 0, y: -1 },
+        { x: 0, y: 10 },
+        { x: 7, y: 17 },
+      ],
+    ]);
+    expect(mark?.depth).toBe(11);
+    expect(mark?.at).toEqual(lines[0]![1]);
+    expect(mark?.at.y).toBeCloseTo(5 + (5 * 5) / 12, 9);
+  });
+
+  it('T-WB-45 squeezeDeep: a straight run (go) is squeezed with no number; a short route is left alone', () => {
     expect(
       squeezeDeep([
         [
@@ -123,8 +137,18 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
           { x: 0, y: 10 },
         ],
       ],
-      mark: { at: { x: 0, y: 10 }, depth: 15, next: null },
+      mark: null,
     });
+    // A break at 5 yd is drawn true to scale: no number either.
+    expect(
+      squeezeDeep([
+        [
+          { x: 0, y: -1 },
+          { x: 0, y: 5 },
+          { x: 6, y: 12 },
+        ],
+      ]).mark,
+    ).toBeNull();
     const short = [
       [
         { x: 0, y: -1 },
@@ -135,7 +159,7 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     expect(squeezeDeep(short)).toEqual({ lines: short, mark: null });
   });
 
-  it('T-WB-44 squeezeDeep: an option stem and its branches share one scale', () => {
+  it('T-WB-44 squeezeDeep: an option stem and its branches share one scale; the stem end is the mark', () => {
     const stemEnd = { x: 0, y: 8 };
     const { lines, mark } = squeezeDeep([
       [{ x: 0, y: -1 }, stemEnd],
@@ -145,6 +169,7 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     expect(lines[0]![1]!.y).toBeCloseTo(6.5, 9);
     expect(lines[1]![0]).toEqual(lines[0]![1]);
     expect(lines[1]![1]).toEqual({ x: 4, y: 10 });
-    expect(mark?.depth).toBe(15);
+    expect(mark?.depth).toBe(9);
+    expect(mark?.at).toEqual(lines[0]![1]);
   });
 });

@@ -601,3 +601,13 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - Decision: each cell's diagram runs from 1 yd below the lowest point (the QB, usually) up to LOS + 15 yd, so every
   cell shows the same depth. A route deeper than 15 yd raises the top to 1 yd past its end. Lines stay every 5 yd
   from the LOS, only inside the crop. Supersedes the y part of D-56's crop; x is unchanged.
+
+## D-61 Wristband: room behind the QB, header over the drawing (user request 2026-12-05)
+- Context: a back or a route behind the QB had only 1 yd below it; the header strip took drawing height from
+  every cell.
+- Decision: when any point is behind the QB (role QB), the crop runs from 5 yd behind the QB (or 1 yd past the
+  lowest point, if lower) up to LOS + 10 yd, so the depth stays about the same as D-60; a route deeper than 10 yd
+  still raises the top to 1 yd past its end. Without anything behind the QB, D-60 holds (QB − 1 yd to LOS + 15).
+- The diagram fills the whole cell; the call number and name sit on top of it, top left, on an 85 % white
+  background (user's words: "render đè vào tên play"; their answer to the clarifying question was not received,
+  so this reading is ours). A route end under the header shows faded.

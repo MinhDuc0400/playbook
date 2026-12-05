@@ -64,7 +64,8 @@ export function WristbandSheet({
             const cell = cells[ci]!;
             const n = pi * cells.length + ci + 1;
             const diagramW = (cell.w - 2 * CELL_PAD_MM) * CSS_PX_PER_MM;
-            const diagramH = (cell.h - 2 * CELL_PAD_MM - headerMm) * CSS_PX_PER_MM;
+            // The header sits on top of the diagram (D-61), so the drawing gets the whole cell.
+            const diagramH = (cell.h - 2 * CELL_PAD_MM) * CSS_PX_PER_MM;
             return (
               <div
                 key={`${play.id}-${n}`}
@@ -82,6 +83,13 @@ export function WristbandSheet({
               >
                 <div
                   style={{
+                    position: 'absolute',
+                    zIndex: 1,
+                    top: `${CELL_PAD_MM}mm`,
+                    left: `${CELL_PAD_MM}mm`,
+                    maxWidth: `${cell.w - 2 * CELL_PAD_MM}mm`,
+                    paddingRight: '1mm',
+                    background: 'rgba(255, 255, 255, 0.85)',
                     display: 'flex',
                     alignItems: 'baseline',
                     gap: '1.5mm',

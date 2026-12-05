@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createDefaultFields } from '@/domain/field';
 import type { Action, Play, PlayerSlot } from '@/domain/types';
-import { DEFAULT_LAYOUT } from '../layout';
+import { CSS_PX_PER_MM, DEFAULT_LAYOUT } from '../layout';
 import { WristbandSheet } from '../WristbandSheet';
 
 const fields = createDefaultFields();
@@ -192,5 +192,16 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
     expect(color(screen.getByTestId('wb-option-stem-Y'))).toBe(blue);
     expect(color(screen.getByText('M').closest('g'))).toBe(blue);
     expect(color(screen.getByText('Z').closest('g'))).toBe(blue);
+  });
+
+  it('T-WB-40 the diagram fills the cell; number and name sit on top of it', () => {
+    render(<WristbandSheet plays={[play('a', 'A')]} layout={DEFAULT_LAYOUT} fields={fields} />);
+    const cell = screen.getByTestId('wb-cell');
+    const header = screen.getByTestId('wb-number').parentElement!;
+    expect(header.style.position).toBe('absolute');
+    const svg = cell.querySelector('svg')!;
+    // DEFAULT_LAYOUT cell height minus 1 mm padding top and bottom, in CSS px.
+    const cellHmm = parseFloat(cell.style.height);
+    expect(Number(svg.getAttribute('height'))).toBeCloseTo((cellHmm - 2) * CSS_PX_PER_MM, 3);
   });
 });

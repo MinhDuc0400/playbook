@@ -7,7 +7,7 @@ const field = createDefaultFields()['5v5'];
 const half = field.width / 2;
 const slot = (id: string, x: number, y: number, actions: Action[] = []): PlayerSlot => ({
   id,
-  role: 'WR',
+  role: id === 'q' ? 'QB' : 'WR',
   label: id.toUpperCase(),
   start: { x, y },
   actions,
@@ -79,5 +79,39 @@ describe('wristband diagram crop (FR-IO-09)', () => {
     );
     expect(e.minY).toBe(-4);
     expect(e.maxY).toBe(23);
+  });
+
+  it('T-WB-38 something behind the QB: 5 yd behind the QB, top cut to LOS + 10 yd', () => {
+    const e = diagramExtent(
+      play([
+        slot('q', 0, -5),
+        slot('r', 2, -6),
+        slot('x', -3, -1, [{ type: 'route', path: [{ x: -3, y: 8 }], endBehavior: 'stop' }]),
+      ]),
+      field,
+    );
+    expect(e.minY).toBe(-10);
+    expect(e.maxY).toBe(10);
+  });
+
+  it('T-WB-39 behind the QB and a route past 10 yd: the top follows the route', () => {
+    const e = diagramExtent(
+      play([
+        slot('q', 0, -5, [
+          {
+            type: 'route',
+            path: [
+              { x: 3, y: -7 },
+              { x: 8, y: 0 },
+            ],
+            endBehavior: 'stop',
+          },
+        ]),
+        slot('x', -3, -1, [{ type: 'route', path: [{ x: -3, y: 13 }], endBehavior: 'stop' }]),
+      ]),
+      field,
+    );
+    expect(e.minY).toBe(-10);
+    expect(e.maxY).toBe(14);
   });
 });

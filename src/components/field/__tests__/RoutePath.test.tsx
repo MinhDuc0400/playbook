@@ -132,3 +132,26 @@ describe('RoutePath (§12.2)', () => {
     expect(screen.queryByTestId('rp')).toBeNull();
   });
 });
+
+describe('RoutePath arrowSize (wristband, D-68)', () => {
+  const nums = (s: string): number[] => s.split(/[\s,]+/).map(Number);
+  it('T-WB-52 a set arrowSize draws that long a head and stops the line inside it, so no stub pokes past the tip', () => {
+    renderPath({ arrowSize: 6 });
+    const g = screen.getByTestId('rp');
+    const [tx, ty, ax, ay, bx, by] = nums(
+      g.querySelector('[data-part="arrowhead"]')!.getAttribute('points')!,
+    );
+    const tip = { x: tx!, y: ty! };
+    const base = { x: (ax! + bx!) / 2, y: (ay! + by!) / 2 };
+    expect(Math.hypot(tip.x - base.x, tip.y - base.y)).toBeCloseTo(6, 1);
+    const d = line().getAttribute('d')!;
+    const end = nums(d.replace(/[MLQ]/g, ' ').trim()).slice(-2);
+    const back = Math.hypot(tip.x - end[0]!, tip.y - end[1]!);
+    expect(back).toBeGreaterThan(2);
+    expect(back).toBeLessThan(6);
+    // Same tip as without arrowSize.
+    const want = toScreen(path[path.length - 1]!, viewport);
+    expect(tip.x).toBeCloseTo(want.x, 1);
+    expect(tip.y).toBeCloseTo(want.y, 1);
+  });
+});

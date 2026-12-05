@@ -666,3 +666,13 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   since a tight cell has no spare top. The sheet window is at least 10 yd each side of the ball, so an empty or
   narrow sheet keeps a sensible shape.
 - Example: A6 landscape, the four sample plays: 3 columns → 2 rows (6), 4 columns → 3 rows (12, was 8 at 4 × 2).
+
+## D-68 Wristband: small arrowheads, depth number tight to its break (user request 2026-12-05)
+- Context: the route line ran to the arrow tip, so its square end poked out past the narrow tip; the heads were
+  large for a small cell. The depth number sat a fixed 13 px left or right of the break, which in a bunch put it
+  against a neighbour's route.
+- Decision: wristband route arrowheads are 6 px long (was 9) and the line stops 0.6 of a head back from the tip,
+  inside the head, so nothing pokes past it (`RoutePath` `arrowSize`; the editor is unchanged). The depth number is
+  9 px (was 11) and is placed by `placeDepthLabel`: 16 directions around the break, from just clear of the point
+  out to 10 px further; the spot with the most room from every drawn line, arrowhead and token wins (up to 3 px
+  counts as fully open), then the one closest to the break; always inside the drawing.

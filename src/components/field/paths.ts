@@ -100,9 +100,13 @@ export function zigzagD(
 }
 
 /** Triangle arrowhead at the end of the last non-zero segment of pts, as an SVG `points` string. */
-export function arrowHeadPoints(pts: readonly ScreenPoint[], size: number = DEFAULT_ARROW_SIZE): string {
+/** Tip and the two base corners of the arrowhead at the end of pts, or null for a zero-length path. */
+export function arrowHead(
+  pts: readonly ScreenPoint[],
+  size: number = DEFAULT_ARROW_SIZE,
+): [ScreenPoint, ScreenPoint, ScreenPoint] | null {
   const tip = pts[pts.length - 1];
-  if (!tip) return '';
+  if (!tip) return null;
   for (let i = pts.length - 1; i >= 1; i -= 1) {
     const a = pts[i - 1];
     const b = pts[i];
@@ -114,9 +118,24 @@ export function arrowHeadPoints(pts: readonly ScreenPoint[], size: number = DEFA
     const bx = tip.x - ux * size;
     const by = tip.y - uy * size;
     const hw = size * 0.5;
-    const p1 = { x: bx - uy * hw, y: by + ux * hw };
-    const p2 = { x: bx + uy * hw, y: by - ux * hw };
-    return `${xy(tip)} ${xy(p1)} ${xy(p2)}`;
+    return [tip, { x: bx - uy * hw, y: by + ux * hw }, { x: bx + uy * hw, y: by - ux * hw }];
   }
-  return '';
+  return null;
+}
+
+export function arrowHeadPoints(pts: readonly ScreenPoint[], size: number = DEFAULT_ARROW_SIZE): string {
+  const h = arrowHead(pts, size);
+  return h ? h.map(xy).join(' ') : '';
+}
+
+/** pts with the last point pulled back `by` px along the last segment (kept short of that segment's start). */
+export function trimEnd(pts: readonly ScreenPoint[], by: number): ScreenPoint[] {
+  const n = pts.length;
+  const a = pts[n - 2];
+  const b = pts[n - 1];
+  if (!a || !b) return [...pts];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len < EPS) return [...pts];
+  const t = Math.min(by, len * 0.9) / len;
+  return [...pts.slice(0, -1), { x: b.x - (b.x - a.x) * t, y: b.y - (b.y - a.y) * t }];
 }

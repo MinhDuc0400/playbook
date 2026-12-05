@@ -6,7 +6,7 @@
 import type { ID, Leverage, Point, Preset, Side } from '@/domain/types';
 import { useFieldContext } from './FieldContext';
 import { printClass } from './printClasses';
-import { toScreen, yardsToPx } from './viewport';
+import { toScreen, yardsToPx, type Viewport } from './viewport';
 
 export interface PlayerTokenProps {
   id: ID;
@@ -49,6 +49,11 @@ const HIGHLIGHT = '#f59e0b';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
+/** Token body radius in px at this viewport. */
+export function tokenRadiusPx(viewport: Viewport): number {
+  return clamp(yardsToPx(TOKEN_RADIUS_YD, viewport), 6, 22);
+}
+
 export function PlayerToken({
   id,
   side,
@@ -68,7 +73,7 @@ export function PlayerToken({
   const { viewport, print } = useFieldContext();
   const pc = (cls: string): string | undefined => printClass(cls, print);
   const c = toScreen(pos, viewport);
-  const r = clamp(yardsToPx(TOKEN_RADIUS_YD, viewport), 6, 22);
+  const r = tokenRadiusPx(viewport);
   const fontSize = clamp(yardsToPx(LABEL_FONT_YD, viewport), 9, 16);
   const isOffense = side === 'offense';
 

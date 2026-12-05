@@ -7,7 +7,7 @@
 import type { Point } from '@/domain/types';
 import { useFieldContext } from './FieldContext';
 import { printClass } from './printClasses';
-import { arrowHeadPoints, routePathD, zigzagD } from './paths';
+import { arrowHeadPoints, routePathD, trimEnd, zigzagD } from './paths';
 import { toScreen, type ScreenPoint } from './viewport';
 
 export type PathVariant =
@@ -23,6 +23,11 @@ export interface RoutePathProps {
   block?: boolean;
   /** Fixed colour (wristband, D-59) instead of the variant's theme colour. */
   color?: string;
+  /**
+   * Arrowhead length in px (wristband, D-68). When set, the line stops inside the head so its square end
+   * never pokes past the tip.
+   */
+  arrowSize?: number;
   selected?: boolean;
   /** Show draggable handles on each path point (editor). */
   showHandles?: boolean;
@@ -59,6 +64,8 @@ const STYLES: Record<PathVariant, Style> = {
 };
 
 const PRIMARY_WIDTH = 3.5;
+/** Where the trimmed line stops, as a share of the head length back from the tip: the head is wider than the line there. */
+const HEAD_TRIM = 0.6;
 const BLOCK_BAR_HALF = 6;
 const HIT_WIDTH = 10;
 const HANDLE_RADIUS = 5;
@@ -85,6 +92,7 @@ export function RoutePath({
   primary = false,
   block = false,
   color,
+  arrowSize,
   selected = false,
   showHandles = false,
   slotId,
@@ -98,7 +106,10 @@ export function RoutePath({
   const sm = smooth ?? [];
   const style = STYLES[variant];
   const width = primary && variant === 'route' ? PRIMARY_WIDTH : style.width;
-  const d = variant === 'motion' ? zigzagD(pts) : routePathD(pts, sm);
+  const headSize = arrowSize ?? 6 + width * 1.5;
+  const trim = arrowSize !== undefined && style.arrow && !block;
+  const linePts = trim ? trimEnd(pts, headSize * HEAD_TRIM) : pts;
+  const d = variant === 'motion' ? zigzagD(linePts) : routePathD(linePts, sm);
   const optionLabel = OPTION_LABEL[variant];
   const end = pts[pts.length - 1];
   const dir = endDirection(pts);
@@ -157,7 +168,7 @@ export function RoutePath({
       {style.arrow && !block && (
         <polygon
           data-part="arrowhead"
-          points={arrowHeadPoints(pts, 6 + width * 1.5)}
+          points={arrowHeadPoints(pts, headSize)}
           fill="currentColor"
           fillOpacity={style.opacity}
           pointerEvents="none"

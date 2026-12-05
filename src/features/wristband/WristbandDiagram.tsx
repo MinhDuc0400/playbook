@@ -8,9 +8,10 @@
 import { isBlockRoute } from '@/domain/routeTree';
 import { memo, useMemo } from 'react';
 import { FieldContext } from '@/components/field/FieldContext';
-import { PlayerToken } from '@/components/field/PlayerToken';
+import { arrowHead } from '@/components/field/paths';
+import { PlayerToken, tokenRadiusPx } from '@/components/field/PlayerToken';
 import { RoutePath } from '@/components/field/RoutePath';
-import { fitViewport, toScreen } from '@/components/field/viewport';
+import { fitViewport, toScreen, type ScreenPoint, type Viewport } from '@/components/field/viewport';
 import { DEFAULT_BALL_SPOT } from '@/domain/field';
 import type {
   FieldConfig,
@@ -22,13 +23,14 @@ import type {
   RouteAction,
 } from '@/domain/types';
 import { wristbandColors } from './colors';
+import { placeDepthLabel, type LabelObstacles } from './depthLabel';
 import { DRAW_PAD_PX, LABEL_PAD_PX } from './layout';
 import { diagramExtent, squeezeDeep, YARD_STEP, type DepthMark, type ExtentYd } from './extent';
 
-/** Yard number at a cut: bold, white halo so it reads over lines. */
-const DEPTH_FONT_PX = 11;
-/** Clears the arrowhead, whose wings reach about 10 px back from the tip on a diagonal. */
-const DEPTH_GAP_PX = 13;
+/** Yard number at a break: bold, small, white halo so it reads over lines (D-68). */
+const DEPTH_FONT_PX = 9;
+/** Route arrowhead length (D-68): smaller than the editor's, the line stops inside it. */
+const WB_ARROW_PX = 6;
 
 function WristbandDiagramImpl({
   play,
@@ -69,6 +71,7 @@ function WristbandDiagramImpl({
     () => ({ viewport, field, ballSpot: DEFAULT_BALL_SPOT, print: true }),
     [viewport, field],
   );
+  const obstacles = useMemo(() => drawnObstacles(play, viewport), [play, viewport]);
   const left = toScreen({ x: extent.minX, y: 0 }, viewport).x;
   const right = toScreen({ x: extent.maxX, y: 0 }, viewport).x;
   const lines: number[] = [];
@@ -117,6 +120,7 @@ function WristbandDiagramImpl({
                   variant="route"
                   block={d.route.block}
                   color={color}
+                  arrowSize={WB_ARROW_PX}
                   testId={`wb-route-${slot.label}`}
                 />
               )}
@@ -127,6 +131,7 @@ function WristbandDiagramImpl({
                     path={d.option.stem}
                     variant="route"
                     color={color}
+                    arrowSize={WB_ARROW_PX}
                     testId={`wb-option-stem-${slot.label}`}
                   />
                   <RoutePath
@@ -149,27 +154,25 @@ function WristbandDiagramImpl({
         {play.players.map((slot) => {
           const mark = drawnPaths(slot).mark;
           if (!mark) return null;
-          const c = toScreen(mark.at, viewport);
-          // Beside the point, on the side the route does not go on to; clear of the arrowhead; inside the cell.
-          const goesRight = mark.next ? mark.next.x > mark.at.x : false;
-          const roomRight = c.x + DEPTH_GAP_PX + 2 * DEPTH_FONT_PX < w;
-          const flip = mark.next ? goesRight || !roomRight : !roomRight;
+          const text = String(mark.depth);
+          // Right beside the break, in the most open spot around it (D-68).
+          const c = placeDepthLabel(toScreen(mark.at, viewport), text, DEPTH_FONT_PX, obstacles, { w, h });
           return (
             <text
               key={`d-${slot.id}`}
               data-testid={`wb-depth-${slot.label}`}
-              x={flip ? c.x - DEPTH_GAP_PX : c.x + DEPTH_GAP_PX}
-              y={Math.max(c.y, DEPTH_FONT_PX / 2 + 1)}
-              textAnchor={flip ? 'end' : 'start'}
+              x={c.x}
+              y={c.y}
+              textAnchor="middle"
               dominantBaseline="central"
               fontSize={DEPTH_FONT_PX}
               fontWeight={800}
               fill={palette.get(slot.label)}
               stroke="#fff"
-              strokeWidth={3}
+              strokeWidth={2.5}
               paintOrder="stroke"
             >
-              {mark.depth}
+              {text}
             </text>
           );
         })}
@@ -225,6 +228,30 @@ function drawnPaths(slot: PlayerSlot): DrawnPaths {
     out.mark = mark;
   }
   return out;
+}
+
+/** Every drawn line, arrowhead and token of the cell, in screen px, for placing depth numbers. */
+function drawnObstacles(play: Play, vp: Viewport): LabelObstacles {
+  const segments: { a: ScreenPoint; b: ScreenPoint }[] = [];
+  const add = (from: Point, path: readonly Point[] | undefined, arrow: boolean): void => {
+    if (!path || path.length === 0) return;
+    const pts = [from, ...path].map((p) => toScreen(p, vp));
+    for (let i = 1; i < pts.length; i += 1) segments.push({ a: pts[i - 1]!, b: pts[i]! });
+    const head = arrow ? arrowHead(pts, WB_ARROW_PX) : null;
+    if (head) for (let i = 0; i < 3; i += 1) segments.push({ a: head[i]!, b: head[(i + 1) % 3]! });
+  };
+  for (const slot of play.players) {
+    const d = drawnPaths(slot);
+    add(slot.start, d.motion, false);
+    if (d.route) add(d.from, d.route.path, !d.route.block);
+    if (d.option) {
+      add(d.from, d.option.stem, true);
+      add(d.option.stemEnd, d.option.vsMan, false);
+      add(d.option.stemEnd, d.option.vsZone, false);
+    }
+  }
+  const r = tokenRadiusPx(vp);
+  return { segments, circles: play.players.map((p) => ({ c: toScreen(p.start, vp), r })) };
 }
 
 export const WristbandDiagram = memo(WristbandDiagramImpl);

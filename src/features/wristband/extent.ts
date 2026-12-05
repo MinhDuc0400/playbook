@@ -1,6 +1,7 @@
 /**
  * Wristband diagram crop (FR-IO-09, D-56, D-62). Pure.
- * y: the same window for every play, LOS − `BACK_YD` to LOS + `TOP_YD`. Deeper paths are squeezed into it and
+ * y: LOS + `TOP_YD` at the top; at the bottom the 5-yd line behind the LOS (or the deepest player, if deeper) plus
+ * `Y_PAD_YD` for a token on it (D-66). Deeper paths are squeezed into it and
  * marked with their real depth (`squeezeDeep`, D-63). x: every slot's start, motion, route, option stem and branches
  * (absolute, D-08), padded by `CROP_PAD_YD`, clamped to the sidelines.
  */
@@ -11,8 +12,16 @@ export const CROP_PAD_YD = 1.5;
 export const YARD_STEP = 5;
 /** Yards shown past the LOS; deeper paths are squeezed under this line. */
 export const TOP_YD = 10;
-/** Yards shown behind the LOS. */
-export const BACK_YD = 10;
+/** The line behind the LOS that is always shown (the QB's usual spot). */
+export const BACK_LINE_YD = 5;
+/** Room below the deepest player, so a token on that line is not cut. */
+export const Y_PAD_YD = 1;
+
+/** Bottom of the crop for these plays: LOS − 5 or the deepest point, whichever is lower, minus `Y_PAD_YD`. */
+function bottomY(plays: readonly Play[]): number {
+  const ys = plays.flatMap((p) => playPolylines(p).flatMap((l) => l.map((q) => q.y)));
+  return Math.min(-BACK_LINE_YD, ...ys) - Y_PAD_YD;
+}
 
 export interface ExtentYd {
   minX: number;
@@ -94,12 +103,13 @@ export function diagramExtent(play: Play, field: FieldConfig): ExtentYd {
   const side = sidelineBounds(field, DEFAULT_BALL_SPOT);
   const minX = Math.max(side.minX, (xs.length ? Math.min(...xs) : 0) - CROP_PAD_YD);
   const maxX = Math.min(side.maxX, (xs.length ? Math.max(...xs) : 0) + CROP_PAD_YD);
-  return { minX, maxX, minY: -BACK_YD, maxY: TOP_YD };
+  return { minX, maxX, minY: bottomY([play]), maxY: TOP_YD };
 }
 
 /**
  * One window for every cell of a sheet (D-65), so all diagrams share scale, LOS and ball spot: x reaches the widest
- * play's farthest point on both sides of the ball (each play padded and clamped as in `diagramExtent`), y is fixed.
+ * play's farthest point on both sides of the ball (each play padded and clamped as in `diagramExtent`); the bottom
+ * fits the deepest play on the sheet.
  */
 export function sheetExtent(plays: readonly Play[], fields: Record<Format, FieldConfig>): ExtentYd {
   const reach = Math.max(
@@ -109,5 +119,5 @@ export function sheetExtent(plays: readonly Play[], fields: Record<Format, Field
       return Math.max(-e.minX, e.maxX);
     }),
   );
-  return { minX: -reach, maxX: reach, minY: -BACK_YD, maxY: TOP_YD };
+  return { minX: -reach, maxX: reach, minY: bottomY(plays), maxY: TOP_YD };
 }

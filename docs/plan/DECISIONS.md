@@ -647,3 +647,10 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   sheet (padded 1.5 yd, clamped to its sidelines), so the ball is centred; y = LOS − 10 to LOS + 10 (D-62). The
   option-label margin is applied to every cell when any play has an option. All cells therefore share scale, LOS
   height and ball spot. A diagram drawn on its own (no sheet) still crops to its play.
+
+## D-66 Wristband: no field below LOS − 5, drawing on the cell bottom (user request 2026-12-05)
+- Context: the 5 yd between LOS − 5 and LOS − 10 were empty on most plays.
+- Decision: the crop's bottom is LOS − 5, or the deepest player / path point on the sheet if deeper, minus 1 yd so a
+  token on that line is not cut (QB on −5 → bottom −6). The top stays LOS + 10. All cells still share this window
+  (D-65). The drawing sits on the bottom of the cell; any spare height goes to the top, under the number and name,
+  so routes rarely meet the header. Supersedes the LOS − 10 bottom of D-62.

@@ -126,13 +126,13 @@ describe('WristbandSheet (FR-IO-09)', () => {
     }
   });
 
-  it('T-WB-15 a line every 5 yd from LOS − 10 to LOS + 10, the LOS on its own', () => {
+  it('T-WB-15 a line every 5 yd from LOS − 5 to LOS + 10, the LOS on its own', () => {
     const p = play('a', 'A', [
       slot('x', -3, [{ type: 'route', path: [{ x: -3, y: 9.2 }], endBehavior: 'stop' }]),
     ]);
     render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
-    // Crop y ∈ [−10, 10]: lines at −10, −5, 5, 10 and the LOS.
-    expect(screen.getAllByTestId('wb-yard-line')).toHaveLength(4);
+    // Crop y ∈ [−6, 10]: lines at −5, 5, 10 and the LOS.
+    expect(screen.getAllByTestId('wb-yard-line')).toHaveLength(3);
     expect(screen.getAllByTestId('wb-los')).toHaveLength(1);
   });
 
@@ -267,5 +267,22 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
         (l) => l.getAttribute('y1')!,
       );
     expect(yards(0)).toEqual(yards(1));
+  });
+
+  it('T-WB-48 the drawing sits on the bottom of the cell; spare height goes to the top, under the name', () => {
+    render(
+      <WristbandSheet
+        plays={[play('a', 'A', [slot('x', -12), slot('z', 12)])]}
+        layout={DEFAULT_LAYOUT}
+        fields={fields}
+      />,
+    );
+    const svg = screen.getByTestId('wb-cell').querySelector('svg')!;
+    const vbH = Number(svg.getAttribute('viewBox')!.split(' ')[3]);
+    const los = Number(screen.getByTestId('wb-los').getAttribute('y1'));
+    const back = Math.max(...screen.getAllByTestId('wb-yard-line').map((l) => Number(l.getAttribute('y1'))));
+    const perYd = (back - los) / 5;
+    // Crop bottom = LOS − 6 lands 4 px (the padding) above the cell bottom.
+    expect(back + perYd).toBeCloseTo(vbH - 4, 3);
   });
 });

@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultFields } from '@/domain/field';
 import type { Action, Play, PlayerSlot } from '@/domain/types';
 import {
-  BACK_YD,
+  BACK_LINE_YD,
   CROP_PAD_YD,
   diagramExtent,
   sheetExtent,
   squeezeDeep,
   SQUEEZE_FROM_YD,
   TOP_YD,
+  Y_PAD_YD,
 } from '../extent';
 
 const field = createDefaultFields()['5v5'];
@@ -35,10 +36,11 @@ const play = (players: PlayerSlot[]): Play => ({
 });
 
 describe('wristband diagram crop (FR-IO-09, D-62)', () => {
-  it('T-WB-06 every play shows LOS − 10 to LOS + 10 yd; x padded', () => {
+  it('T-WB-06 every play shows LOS − 6 to LOS + 10 yd; x padded', () => {
     expect(CROP_PAD_YD).toBe(1.5);
     expect(TOP_YD).toBe(10);
-    expect(BACK_YD).toBe(10);
+    expect(BACK_LINE_YD).toBe(5);
+    expect(Y_PAD_YD).toBe(1);
     const e = diagramExtent(
       play([
         slot('x', -3, -1, [{ type: 'route', path: [{ x: -3, y: 9.2 }], endBehavior: 'stop' }]),
@@ -46,7 +48,8 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
       ]),
       field,
     );
-    expect(e).toEqual({ minX: -4.5, maxX: 5.5, minY: -10, maxY: 10 });
+    // The 5-yd line behind the LOS stays, plus 1 yd for a token on it.
+    expect(e).toEqual({ minX: -4.5, maxX: 5.5, minY: -6, maxY: 10 });
   });
 
   it('T-WB-07 motion and option branches extend the box; x clamped to the sidelines', () => {
@@ -69,13 +72,13 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     expect(e.maxX).toBe(7.5);
   });
 
-  it('T-WB-08 the same window with nothing drawn, or with a back behind the QB', () => {
+  it('T-WB-08 a QB on the 5-yd line gets 1 yd below; a back deeper pulls the bottom down', () => {
     expect(diagramExtent(play([slot('q', 0, -5), slot('c', 0, -0.5)]), field)).toMatchObject({
-      minY: -10,
+      minY: -6,
       maxY: 10,
     });
     expect(diagramExtent(play([slot('q', 0, -5), slot('r', 2, -7)]), field)).toMatchObject({
-      minY: -10,
+      minY: -8,
       maxY: 10,
     });
   });
@@ -186,9 +189,12 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     const narrow = play([slot('y', 2, -1), slot('z', 5, -1)]);
     const wide = play([slot('x', -12, -1), slot('z', 8, -1)]);
     // Widest reach is 12 yd (left), padded 1.5, on both sides.
-    expect(sheetExtent([narrow, wide], fields)).toEqual({ minX: -13.5, maxX: 13.5, minY: -10, maxY: 10 });
+    expect(sheetExtent([narrow, wide], fields)).toEqual({ minX: -13.5, maxX: 13.5, minY: -6, maxY: 10 });
+    // The bottom follows the deepest play on the sheet.
+    const back = play([slot('q', 0, -5), slot('r', 2, -7)]);
+    expect(sheetExtent([narrow, back], fields).minY).toBe(-8);
     // Clamped to the sidelines.
     const edge = play([slot('x', -half, -1)]);
-    expect(sheetExtent([edge], fields)).toEqual({ minX: -half, maxX: half, minY: -10, maxY: 10 });
+    expect(sheetExtent([edge], fields)).toEqual({ minX: -half, maxX: half, minY: -6, maxY: 10 });
   });
 });

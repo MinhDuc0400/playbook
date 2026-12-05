@@ -61,7 +61,12 @@ function WristbandDiagramImpl({
   const extent = useMemo(() => frame ?? diagramExtent(play, field), [frame, play, field]);
   const hasOption = labelRoom ?? play.players.some((p) => p.actions.some((a) => a.type === 'option'));
   const padding = hasOption ? LABEL_PADDING_PX : PADDING_PX;
-  const viewport = useMemo(() => fitViewport(w, h, extent, padding), [w, h, extent, padding]);
+  const viewport = useMemo(() => {
+    const vp = fitViewport(w, h, extent, padding);
+    // Sit on the bottom of the cell (D-66): spare height goes to the top, where the number and name are.
+    const cy = extent.minY + (h / 2 - padding) / vp.scale;
+    return { ...vp, center: { x: vp.center.x, y: cy } };
+  }, [w, h, extent, padding]);
   const ctx = useMemo(
     () => ({ viewport, field, ballSpot: DEFAULT_BALL_SPOT, print: true }),
     [viewport, field],

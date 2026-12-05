@@ -21,6 +21,8 @@ export interface RoutePathProps {
   primary?: boolean;
   /** Block route (D-58): a T bar across the end instead of the arrowhead. */
   block?: boolean;
+  /** Fixed colour (wristband, D-59) instead of the variant's theme colour. */
+  color?: string;
   selected?: boolean;
   /** Show draggable handles on each path point (editor). */
   showHandles?: boolean;
@@ -82,6 +84,7 @@ export function RoutePath({
   variant,
   primary = false,
   block = false,
+  color,
   selected = false,
   showHandles = false,
   slotId,
@@ -106,7 +109,8 @@ export function RoutePath({
       data-slot-id={slotId}
       data-variant={variant}
       data-selected={selected ? 'true' : undefined}
-      className={printClass(style.className, print)}
+      className={color ? undefined : printClass(style.className, print)}
+      style={color ? { color } : undefined}
       onPointerDown={onPointerDown}
     >
       {selected && (

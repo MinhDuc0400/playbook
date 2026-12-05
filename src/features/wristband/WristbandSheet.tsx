@@ -2,6 +2,7 @@
  * Wristband sheet (FR-IO-09, D-56): pages of the chosen paper laid out in real millimetres, equal cells, each with
  * the call number, the play name and the cropped diagram. Numbers continue across pages. Always light.
  */
+import { useMemo } from 'react';
 import type { FieldConfig, Format, Play } from '@/domain/types';
 import {
   cellRectsMm,
@@ -12,6 +13,7 @@ import {
   type NumberSize,
   type WristbandLayout,
 } from './layout';
+import { wristbandColors } from './colors';
 import { WristbandDiagram } from './WristbandDiagram';
 
 /** Number size steps (mm) for the reference cell; the header strip is 1.3 × that. */
@@ -34,6 +36,7 @@ export function WristbandSheet({
   const page = pageSizeMm(layout.paper, layout.orientation);
   const cells = cellRectsMm(layout);
   const pages = paginate(plays, cells.length);
+  const colors = useMemo(() => wristbandColors(plays), [plays]);
   // Bigger cells (big paper, few cells) scale the number and the drawing up so they stay readable.
   const k = cells[0] ? cellScale(cells[0]) : 1;
   const fontMm = NUMBER_FONT_MM[layout.numberSize] * k;
@@ -112,6 +115,7 @@ export function WristbandSheet({
                     widthPx={diagramW}
                     heightPx={diagramH}
                     scale={k}
+                    colors={colors}
                   />
                 )}
               </div>

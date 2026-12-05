@@ -161,3 +161,35 @@ describe('WristbandSheet (FR-IO-09)', () => {
     expect(Number(svg.getAttribute('width')) / vbW).toBeGreaterThan(3);
   });
 });
+
+describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
+  it('T-WB-36 a player’s route, motion, option and token share the player’s colour', () => {
+    const p = play('a', 'A', [
+      slot('x', -3, [
+        { type: 'motion', path: [{ x: 1, y: -1 }], duration: 1 },
+        { type: 'route', path: [{ x: 1, y: 6 }], endBehavior: 'stop' },
+      ]),
+      slot('y', 5, [
+        {
+          type: 'option',
+          stem: [{ x: 5, y: 4 }],
+          vsMan: [{ x: 8, y: 6 }],
+          vsZone: [{ x: 2, y: 7 }],
+          decideAtStemEnd: true,
+        },
+      ]),
+    ]);
+    render(<WristbandSheet plays={[p]} layout={DEFAULT_LAYOUT} fields={fields} />);
+    const color = (el: Element | null): string | undefined => (el as SVGElement | null)?.style.color;
+    const red = 'rgb(217, 30, 43)';
+    expect(color(screen.getByTestId('wb-route-X'))).toBe(red);
+    expect(color(screen.getByTestId('wb-motion-X'))).toBe(red);
+    expect(screen.getByTestId('token-X').querySelector('[data-part="body"]')!.getAttribute('fill')).toBe(
+      '#D91E2B',
+    );
+    const blue = 'rgb(31, 79, 214)';
+    expect(color(screen.getByTestId('wb-option-stem-Y'))).toBe(blue);
+    expect(color(screen.getByText('M').closest('g'))).toBe(blue);
+    expect(color(screen.getByText('Z').closest('g'))).toBe(blue);
+  });
+});

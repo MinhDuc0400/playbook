@@ -11,6 +11,7 @@ import { RoutePath } from '@/components/field/RoutePath';
 import { fitViewport, toScreen } from '@/components/field/viewport';
 import { DEFAULT_BALL_SPOT } from '@/domain/field';
 import type { FieldConfig, MotionAction, OptionRouteAction, Play, RouteAction } from '@/domain/types';
+import { wristbandColors } from './colors';
 import { diagramExtent, YARD_STEP } from './extent';
 
 const PADDING_PX = 4;
@@ -23,6 +24,7 @@ function WristbandDiagramImpl({
   widthPx,
   heightPx,
   scale = 1,
+  colors,
 }: {
   play: Play;
   field: FieldConfig;
@@ -30,9 +32,12 @@ function WristbandDiagramImpl({
   heightPx: number;
   /** Draw at 1 / scale size and let the SVG grow it, so lines, tokens and labels grow with the cell. */
   scale?: number;
+  /** Letter → colour shared by the whole sheet (D-59); defaults to this play alone. */
+  colors?: ReadonlyMap<string, string>;
 }): JSX.Element {
   const w = widthPx / scale;
   const h = heightPx / scale;
+  const palette = useMemo(() => colors ?? wristbandColors([play]), [colors, play]);
   const extent = useMemo(() => diagramExtent(play, field), [play, field]);
   const hasOption = play.players.some((p) => p.actions.some((a) => a.type === 'option'));
   const padding = hasOption ? LABEL_PADDING_PX : PADDING_PX;
@@ -72,6 +77,7 @@ function WristbandDiagramImpl({
           const option = slot.actions.find((a): a is OptionRouteAction => a.type === 'option');
           const from = motion?.path[motion.path.length - 1] ?? slot.start;
           const stemEnd = option?.stem[option.stem.length - 1] ?? from;
+          const color = palette.get(slot.label);
           return (
             <g key={slot.id}>
               {motion && (
@@ -79,6 +85,7 @@ function WristbandDiagramImpl({
                   from={slot.start}
                   path={motion.path}
                   variant="motion"
+                  color={color}
                   testId={`wb-motion-${slot.label}`}
                 />
               )}
@@ -89,6 +96,7 @@ function WristbandDiagramImpl({
                   smooth={route.smooth}
                   variant="route"
                   block={isBlockRoute(route)}
+                  color={color}
                   testId={`wb-route-${slot.label}`}
                 />
               )}
@@ -98,17 +106,25 @@ function WristbandDiagramImpl({
                     from={from}
                     path={option.stem}
                     variant="route"
+                    color={color}
                     testId={`wb-option-stem-${slot.label}`}
                   />
-                  <RoutePath from={stemEnd} path={option.vsMan} variant="option-man" />
-                  <RoutePath from={stemEnd} path={option.vsZone} variant="option-zone" />
+                  <RoutePath from={stemEnd} path={option.vsMan} variant="option-man" color={color} />
+                  <RoutePath from={stemEnd} path={option.vsZone} variant="option-zone" color={color} />
                 </>
               )}
             </g>
           );
         })}
         {play.players.map((p) => (
-          <PlayerToken key={p.id} id={p.id} side={play.side} label={p.label} pos={p.start} />
+          <PlayerToken
+            key={p.id}
+            id={p.id}
+            side={play.side}
+            label={p.label}
+            pos={p.start}
+            color={palette.get(p.label)}
+          />
         ))}
       </svg>
     </FieldContext.Provider>

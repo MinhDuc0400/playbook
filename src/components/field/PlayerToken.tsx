@@ -26,6 +26,8 @@ export interface PlayerTokenProps {
   /** Progression order badge 1, 2, 3… (FR-OFF-04). */
   progressionIndex?: number;
   dimmed?: boolean;
+  /** Fixed body colour (wristband, D-59) instead of the side's theme colour. */
+  color?: string;
   onPointerDown?: (e: React.PointerEvent<SVGGElement>) => void;
 }
 
@@ -60,6 +62,7 @@ export function PlayerToken({
   ghost = false,
   progressionIndex,
   dimmed = false,
+  color,
   onPointerDown,
 }: PlayerTokenProps): JSX.Element {
   const { viewport, print } = useFieldContext();
@@ -74,7 +77,10 @@ export function PlayerToken({
     'data-part': 'body',
     stroke: ringColor ?? 'none',
     strokeWidth: selected ? RING_WIDTH_SELECTED : RING_WIDTH,
-    className: pc(isOffense ? 'fill-blue-600 dark:fill-blue-500' : 'fill-rose-700 dark:fill-rose-600'),
+    fill: color,
+    className: color
+      ? undefined
+      : pc(isOffense ? 'fill-blue-600 dark:fill-blue-500' : 'fill-rose-700 dark:fill-rose-600'),
   };
 
   // Defense triangle points toward the offense (screen down).

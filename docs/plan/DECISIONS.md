@@ -585,3 +585,13 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - Sim (user's choice): drawing only. The player runs to the end and stays a receiver the QB may throw to; no
   blocking contact. The defense's route guess (route priors) leaves `block` out: it is not a pass route, and with it
   the guess drifted toward a 1.5 yd stop (T-ENG-07 failed).
+
+## D-59 Wristband colours per player (user request 2026-12-05)
+- Context: on a wristband seen from a distance, players should find their route by colour alone; colours must stay
+  readable in bright sunlight and never be confused with each other.
+- Decision (user's choice): one colour per player letter, the same on every cell of the sheet; the player's token,
+  route, motion and option branches all take it (dash patterns and M / Z labels unchanged). Fixed colours: X red
+  #D91E2B, Y blue #1F4FD6, Z green #0A8A3C, C orange #E36A00, H purple #7B2CC9, Q black #111111, F brown #8A4B14,
+  W pink #E0409A; other letters take the next free colour (teal #0E8A96 first), repeating only past the palette.
+  Every colour has ≥ 3:1 contrast on white; no yellow or light tints (they wash out in sunlight).
+- Only the wristband is coloured this way; the editor and other views keep their theme colours.

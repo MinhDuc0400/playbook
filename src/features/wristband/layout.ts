@@ -1,5 +1,5 @@
 /** Wristband sheet math (FR-IO-09, D-56): paper sizes, equal cells inside a margin, pages, export pixel ratio. Pure. */
-import type { Paper, WristbandLayout } from '@/domain/types';
+import type { NumberSize, Paper, WristbandLayout } from '@/domain/types';
 
 export type { NumberSize, Paper, WristbandLayout } from '@/domain/types';
 
@@ -94,4 +94,44 @@ const clampInt = (v: number, lo: number, hi: number): number =>
 
 export function clampLayout(l: WristbandLayout): WristbandLayout {
   return { ...l, cols: clampInt(l.cols, 1, MAX_COLS), rows: clampInt(l.rows, 1, MAX_ROWS) };
+}
+
+/** Number size steps (mm) for the reference cell; the header strip is `HEADER_LINE` × that. */
+export const NUMBER_FONT_MM: Record<NumberSize, number> = { sm: 4, md: 6, lg: 9 };
+export const HEADER_LINE = 1.3;
+export const CELL_PAD_MM = 1;
+/** Drawing margin (diagram units) around the field window; wider when option M / Z labels must fit. */
+export const DRAW_PAD_PX = 4;
+export const LABEL_PAD_PX = 20;
+
+export interface SheetGrid {
+  cells: RectMm[];
+  /** How much the number and the drawing's lines / tokens grow (≥ 1). */
+  scale: number;
+  headerMm: number;
+}
+
+/**
+ * Cells for a sheet (D-67): the user's columns; each cell exactly as tall as its header strip plus the drawing at
+ * full cell width (`aspect` = window height / width), capped at the page; then as many rows as fit. Rows touch, the
+ * rest of the page stays blank at the bottom.
+ */
+export function sheetGrid(layout: WristbandLayout, aspect: number, labelRoom: boolean): SheetGrid {
+  const { cols } = clampLayout(layout);
+  const page = pageSizeMm(layout.paper, layout.orientation);
+  const availW = page.w - 2 * PAGE_MARGIN_MM;
+  const availH = page.h - 2 * PAGE_MARGIN_MM;
+  const w = availW / cols;
+  const scale = Math.max(1, w / REF_CELL_MM.w);
+  const headerMm = NUMBER_FONT_MM[layout.numberSize] * scale * HEADER_LINE;
+  const pad = labelRoom ? LABEL_PAD_PX : DRAW_PAD_PX;
+  const drawWu = ((w - 2 * CELL_PAD_MM) * CSS_PX_PER_MM) / scale;
+  const drawHmm = (((drawWu - 2 * pad) * aspect + 2 * pad) * scale) / CSS_PX_PER_MM;
+  const h = Math.min(availH, 2 * CELL_PAD_MM + headerMm + drawHmm);
+  const rows = Math.max(1, Math.floor(availH / h + 1e-9));
+  const cells: RectMm[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) cells.push({ x: PAGE_MARGIN_MM + c * w, y: PAGE_MARGIN_MM + r * h, w, h });
+  }
+  return { cells, scale, headerMm };
 }

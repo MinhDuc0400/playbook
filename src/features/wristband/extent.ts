@@ -106,6 +106,9 @@ export function diagramExtent(play: Play, field: FieldConfig): ExtentYd {
   return { minX, maxX, minY: bottomY([play]), maxY: TOP_YD };
 }
 
+/** Narrowest half-width of a sheet window, so a sheet of narrow plays (or none) keeps a sensible cell shape. */
+export const MIN_REACH_YD = 10;
+
 /**
  * One window for every cell of a sheet (D-65), so all diagrams share scale, LOS and ball spot: x reaches the widest
  * play's farthest point on both sides of the ball (each play padded and clamped as in `diagramExtent`); the bottom
@@ -113,7 +116,7 @@ export function diagramExtent(play: Play, field: FieldConfig): ExtentYd {
  */
 export function sheetExtent(plays: readonly Play[], fields: Record<Format, FieldConfig>): ExtentYd {
   const reach = Math.max(
-    0,
+    MIN_REACH_YD,
     ...plays.map((p) => {
       const e = diagramExtent(p, fields[p.format]);
       return Math.max(-e.minX, e.maxX);

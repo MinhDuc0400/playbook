@@ -8,6 +8,7 @@ import {
   paginate,
   PAGE_MARGIN_MM,
   pixelRatioFor,
+  sheetGrid,
 } from '../layout';
 
 const PX_PER_MM = 96 / 25.4;
@@ -54,5 +55,27 @@ describe('wristband layout math (FR-IO-09)', () => {
     expect(cellScale({ x: 0, y: 0, w: 30, h: 20 })).toBe(1);
     expect(cellScale({ x: 0, y: 0, w: 92, h: 95 })).toBe(2);
     expect(cellScale({ x: 0, y: 0, w: 184, h: 40 })).toBe(1); // limited by the short side
+  });
+
+  it('T-WB-49 sheetGrid: cells as tall as header + drawing at full width; as many rows as fit', () => {
+    // A6 landscape, 4 columns, a 27 × 16 yd frame, no option labels.
+    const g = sheetGrid({ ...DEFAULT_LAYOUT, cols: 4 }, 16 / 27, false);
+    const w = (148 - 10) / 4; // 34.5 mm, below the reference width: scale 1
+    expect(g.scale).toBe(1);
+    expect(g.headerMm).toBeCloseTo(6 * 1.3, 9);
+    const drawWu = (w - 2) * PX_PER_MM;
+    const drawHmm = ((drawWu - 8) * (16 / 27) + 8) / PX_PER_MM;
+    const h = 2 + 6 * 1.3 + drawHmm;
+    expect(g.cells).toHaveLength(4 * Math.floor(95 / h)); // 3 rows → 12
+    expect(g.cells).toHaveLength(12);
+    expect(g.cells[0]).toEqual({ x: 5, y: 5, w, h: expect.closeTo(h, 9) as number });
+    // Rows touch: no stretching.
+    expect(g.cells[4]!.y).toBeCloseTo(5 + h, 9);
+  });
+
+  it('T-WB-50 sheetGrid: a drawing taller than the page is held to one row of page height', () => {
+    const g = sheetGrid({ ...DEFAULT_LAYOUT, cols: 1 }, 2, true);
+    expect(g.cells).toHaveLength(1);
+    expect(g.cells[0]!.h).toBeCloseTo(95, 9);
   });
 });

@@ -22,11 +22,9 @@ import type {
   RouteAction,
 } from '@/domain/types';
 import { wristbandColors } from './colors';
+import { DRAW_PAD_PX, LABEL_PAD_PX } from './layout';
 import { diagramExtent, squeezeDeep, YARD_STEP, type DepthMark, type ExtentYd } from './extent';
 
-const PADDING_PX = 4;
-/** Room for the option M / Z labels: drawn 12 px past the branch end, 13 px bold (≈ 7 px half-size) + margin. */
-const LABEL_PADDING_PX = 20;
 /** Yard number at a cut: bold, white halo so it reads over lines. */
 const DEPTH_FONT_PX = 11;
 /** Clears the arrowhead, whose wings reach about 10 px back from the tip on a diagonal. */
@@ -60,7 +58,7 @@ function WristbandDiagramImpl({
   const palette = useMemo(() => colors ?? wristbandColors([play]), [colors, play]);
   const extent = useMemo(() => frame ?? diagramExtent(play, field), [frame, play, field]);
   const hasOption = labelRoom ?? play.players.some((p) => p.actions.some((a) => a.type === 'option'));
-  const padding = hasOption ? LABEL_PADDING_PX : PADDING_PX;
+  const padding = hasOption ? LABEL_PAD_PX : DRAW_PAD_PX;
   const viewport = useMemo(() => {
     const vp = fitViewport(w, h, extent, padding);
     // Sit on the bottom of the cell (D-66): spare height goes to the top, where the number and name are.

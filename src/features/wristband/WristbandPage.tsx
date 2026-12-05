@@ -11,16 +11,15 @@ import { facets, filterPlays } from '@/features/playbook/filterPlays';
 import { t } from '@/i18n/vi';
 import { exportWristbandPdf } from '@/lib/export/wristbandPdf';
 import {
-  cellRectsMm,
   clampLayout,
   CSS_PX_PER_MM,
   MAX_COLS,
-  MAX_ROWS,
   pageSizeMm,
   PAPERS,
   type NumberSize,
   type WristbandLayout,
 } from './layout';
+import { sheetLayout } from './WristbandSheet';
 import { useWristband } from './useWristband';
 import { WristbandSheet } from './WristbandSheet';
 
@@ -90,7 +89,9 @@ export default function WristbandPage(): JSX.Element {
   const pickAll = (): void =>
     setPicksSaved([...picks, ...visible.map((p) => p.id).filter((id) => !picks.includes(id))]);
 
-  const perPage = cellRectsMm(layout).length;
+  // Rows follow the drawing (D-67): the same grid the sheet draws.
+  const perPage = sheetLayout(picked, layout, settings.fields).grid.cells.length;
+  const rows = Math.ceil(perPage / Math.min(clampLayout(layout).cols, perPage));
   const pageCount = Math.ceil(picked.length / perPage);
   const onExport = async (): Promise<void> => {
     setExporting(true);
@@ -226,7 +227,7 @@ export default function WristbandPage(): JSX.Element {
             </ol>
           </section>
 
-          <LayoutPanel layout={layout} onChange={setLayout} />
+          <LayoutPanel layout={layout} rows={rows} onChange={setLayout} />
         </fieldset>
       </aside>
 
@@ -271,9 +272,12 @@ export default function WristbandPage(): JSX.Element {
 
 function LayoutPanel({
   layout,
+  rows,
   onChange,
 }: {
   layout: WristbandLayout;
+  /** Computed from the columns and the drawing (D-67); shown, not set. */
+  rows: number;
   onChange: (l: WristbandLayout) => void;
 }): JSX.Element {
   const set = <K extends keyof WristbandLayout>(k: K, v: WristbandLayout[K]): void =>
@@ -310,13 +314,12 @@ function LayoutPanel({
           onCommit={(n) => set('cols', n)}
           testId="wb-cols"
         />
-        <CountInput
-          label={tw.rows}
-          max={MAX_ROWS}
-          value={layout.rows}
-          onCommit={(n) => set('rows', n)}
-          testId="wb-rows"
-        />
+        <div className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">{tw.rows}</span>
+          <output data-testid="wb-rows" className="min-h-10 py-2 lg:min-h-0 lg:py-1">
+            {tw.rowsAuto(rows)}
+          </output>
+        </div>
         <Select
           label={tw.numberSize}
           value={layout.numberSize}

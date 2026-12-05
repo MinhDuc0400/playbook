@@ -22,6 +22,7 @@ export const wristband = {
   landscape: 'Ngang',
   cols: 'Số cột',
   rows: 'Số hàng',
+  rowsAuto: (n: number) => `${n} (tự động, vừa khít sơ đồ)`,
   numberSize: 'Cỡ số gọi',
   sizes: { sm: 'Nhỏ', md: 'Vừa', lg: 'Lớn' },
   showName: 'Hiện tên play',

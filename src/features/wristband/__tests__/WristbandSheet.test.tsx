@@ -194,20 +194,15 @@ describe('WristbandSheet colours (FR-IO-09, D-59)', () => {
     expect(color(screen.getByText('Z').closest('g'))).toBe(blue);
   });
 
-  it('T-WB-40 the diagram fills the cell and is drawn over the number and name', () => {
+  it('T-WB-40 the number and name sit in a strip above the diagram; the diagram takes the rest of the cell', () => {
     render(<WristbandSheet plays={[play('a', 'A')]} layout={DEFAULT_LAYOUT} fields={fields} />);
     const cell = screen.getByTestId('wb-cell');
     const header = screen.getByTestId('wb-number').parentElement!;
-    expect(header.style.position).toBe('absolute');
-    // The drawing is painted over the header, not under it.
-    const drawing = cell.querySelector('svg')!.parentElement!;
-    expect(Number(drawing.style.zIndex)).toBeGreaterThan(Number(header.style.zIndex));
-    expect(drawing.style.position).toBe('relative');
-    expect(cell.querySelector('svg > rect[fill="#fff"]')).toBeNull();
+    expect(header.style.position).toBe('');
+    const headerMm = parseFloat(header.style.height);
     const svg = cell.querySelector('svg')!;
-    // DEFAULT_LAYOUT cell height minus 1 mm padding top and bottom, in CSS px.
     const cellHmm = parseFloat(cell.style.height);
-    expect(Number(svg.getAttribute('height'))).toBeCloseTo((cellHmm - 2) * CSS_PX_PER_MM, 3);
+    expect(Number(svg.getAttribute('height'))).toBeCloseTo((cellHmm - 2 - headerMm) * CSS_PX_PER_MM, 3);
   });
 
   it('T-WB-42 a route past LOS + 10 is squeezed, keeps its arrow, shows its break depth; a go shows none', () => {

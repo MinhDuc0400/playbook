@@ -654,3 +654,15 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   token on that line is not cut (QB on −5 → bottom −6). The top stays LOS + 10. All cells still share this window
   (D-65). The drawing sits on the bottom of the cell; any spare height goes to the top, under the number and name,
   so routes rarely meet the header. Supersedes the LOS − 10 bottom of D-62.
+
+## D-67 Wristband: cells fit the drawing, rows automatic (user request 2026-12-05)
+- Context: cells split the page evenly by the user's rows, so a wide drawing left empty space between the name and
+  the play. The user wants the wristband to save space and hold as many plays as possible.
+- Decision: the user chooses paper, orientation and columns; each cell is exactly as tall as its header strip (call
+  number, name) plus the drawing at full cell width for the sheet's shared window (D-65, D-66), capped at the page;
+  rows = as many as fit, shown on the page as read-only ("N (tự động, vừa khít sơ đồ)"). Rows touch; any leftover
+  height stays blank at the page bottom. The stored `rows` field is ignored. The number / drawing scale now follows
+  the cell width only (≥ 1 × the A6 3-column reference). The header is a strip again (not overlaid, D-61/D-62),
+  since a tight cell has no spare top. The sheet window is at least 10 yd each side of the ball, so an empty or
+  narrow sheet keeps a sensible shape.
+- Example: A6 landscape, the four sample plays: 3 columns → 2 rows (6), 4 columns → 3 rows (12, was 8 at 4 × 2).

@@ -197,4 +197,10 @@ describe('wristband diagram crop (FR-IO-09, D-62)', () => {
     const edge = play([slot('x', -half, -1)]);
     expect(sheetExtent([edge], fields)).toEqual({ minX: -half, maxX: half, minY: -6, maxY: 10 });
   });
+
+  it('T-WB-51 sheetExtent: at least 10 yd each side, so an empty or narrow sheet keeps a sensible shape', () => {
+    const fields = createDefaultFields();
+    expect(sheetExtent([], fields)).toMatchObject({ minX: -10, maxX: 10 });
+    expect(sheetExtent([play([slot('y', 2, -1)])], fields)).toMatchObject({ minX: -10, maxX: 10 });
+  });
 });

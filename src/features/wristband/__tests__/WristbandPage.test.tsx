@@ -75,7 +75,9 @@ describe('WristbandPage (FR-IO-09)', () => {
     await open();
     fireEvent.click(screen.getByTestId('wb-pick-all'));
     expect(screen.getAllByTestId('wb-page')).toHaveLength(2); // 10 plays, A6 3×2
-    fireEvent.change(screen.getByTestId('wb-rows'), { target: { value: '4' } });
+    // Rows follow the drawing (D-67): these plays fit a 20 × 16 yd window; 6 columns → 3 rows, 18 a page.
+    fireEvent.change(screen.getByTestId('wb-cols'), { target: { value: '6' } });
+    expect(screen.getByTestId('wb-rows')).toHaveTextContent('3');
     expect(screen.getAllByTestId('wb-page')).toHaveLength(1);
     fireEvent.change(screen.getByTestId('wb-paper'), { target: { value: 'a4' } });
     fireEvent.change(screen.getByTestId('wb-orientation'), { target: { value: 'portrait' } });

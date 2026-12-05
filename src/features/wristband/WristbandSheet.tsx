@@ -1,27 +1,38 @@
 /**
- * Wristband sheet (FR-IO-09, D-56): pages of the chosen paper laid out in real millimetres, equal cells, each with
- * the call number, the play name and the cropped diagram. Numbers continue across pages. Always light.
+ * Wristband sheet (FR-IO-09, D-56, D-67): pages of the chosen paper laid out in real millimetres; equal cells sized
+ * to their content (`sheetGrid`), each with a header strip (call number, play name) over the diagram. Numbers
+ * continue across pages. Always light.
  */
 import { useMemo } from 'react';
 import type { FieldConfig, Format, Play } from '@/domain/types';
 import {
-  cellRectsMm,
-  cellScale,
+  CELL_PAD_MM,
   CSS_PX_PER_MM,
+  HEADER_LINE,
   pageSizeMm,
   paginate,
-  type NumberSize,
+  sheetGrid,
+  type RectMm,
+  type SheetGrid,
   type WristbandLayout,
 } from './layout';
 import { wristbandColors } from './colors';
-import { sheetExtent } from './extent';
+import { sheetExtent, type ExtentYd } from './extent';
 import { WristbandDiagram } from './WristbandDiagram';
 
-/** Number size steps (mm) for the reference cell; the header strip is 1.3 × that. */
-export const NUMBER_FONT_MM: Record<NumberSize, number> = { sm: 4, md: 6, lg: 9 };
-const CELL_PAD_MM = 1;
 const CUT = '0.2mm dashed #94a3b8';
-const HALO = '0 0 1.5px #fff, 0 0 1.5px #fff, 0 0 3px #fff, 0 0 3px #fff';
+
+/** One window, label margin and grid for the whole sheet (D-65, D-67). */
+export function sheetLayout(
+  plays: readonly Play[],
+  layout: WristbandLayout,
+  fields: Record<Format, FieldConfig>,
+): { frame: ExtentYd; labelRoom: boolean; grid: SheetGrid } {
+  const frame = sheetExtent(plays, fields);
+  const labelRoom = plays.some((p) => p.players.some((s) => s.actions.some((a) => a.type === 'option')));
+  const aspect = (frame.maxY - frame.minY) / Math.max(frame.maxX - frame.minX, 1e-6);
+  return { frame, labelRoom, grid: sheetGrid(layout, aspect, labelRoom) };
+}
 
 export function WristbandSheet({
   plays,
@@ -36,16 +47,15 @@ export function WristbandSheet({
   onPageRef?: (index: number, el: HTMLDivElement | null) => void;
 }): JSX.Element {
   const page = pageSizeMm(layout.paper, layout.orientation);
-  const cells = cellRectsMm(layout);
-  const pages = paginate(plays, cells.length);
   const colors = useMemo(() => wristbandColors(plays), [plays]);
-  // One frame and one label margin for every cell, so all diagrams are laid out alike (D-65).
-  const frame = useMemo(() => sheetExtent(plays, fields), [plays, fields]);
-  const labelRoom = plays.some((p) => p.players.some((s) => s.actions.some((a) => a.type === 'option')));
-  // Bigger cells (big paper, few cells) scale the number and the drawing up so they stay readable.
-  const k = cells[0] ? cellScale(cells[0]) : 1;
-  const fontMm = NUMBER_FONT_MM[layout.numberSize] * k;
-  const headerMm = fontMm * 1.3;
+  // Every cell shares one window, label margin and size, so all diagrams are laid out alike.
+  const { frame, labelRoom, grid } = useMemo(
+    () => sheetLayout(plays, layout, fields),
+    [plays, layout, fields],
+  );
+  const { cells, scale: k, headerMm } = grid;
+  const pages = paginate(plays, cells.length);
+  const fontMm = headerMm / HEADER_LINE;
 
   return (
     <div className="flex flex-col items-start gap-4">
@@ -69,8 +79,7 @@ export function WristbandSheet({
             const cell = cells[ci]!;
             const n = pi * cells.length + ci + 1;
             const diagramW = (cell.w - 2 * CELL_PAD_MM) * CSS_PX_PER_MM;
-            // The drawing gets the whole cell and is painted over the number and name (D-61, D-62).
-            const diagramH = (cell.h - 2 * CELL_PAD_MM) * CSS_PX_PER_MM;
+            const diagramH = (cell.h - 2 * CELL_PAD_MM - headerMm) * CSS_PX_PER_MM;
             return (
               <div
                 key={`${play.id}-${n}`}
@@ -88,14 +97,6 @@ export function WristbandSheet({
               >
                 <div
                   style={{
-                    position: 'absolute',
-                    zIndex: 0,
-                    top: `${CELL_PAD_MM}mm`,
-                    left: `${CELL_PAD_MM}mm`,
-                    maxWidth: `${cell.w - 2 * CELL_PAD_MM}mm`,
-                    // Under the drawing; a white halo keeps the text apart from the yard lines.
-                    textShadow: HALO,
-                    pointerEvents: 'none',
                     display: 'flex',
                     alignItems: 'baseline',
                     gap: '1.5mm',
@@ -123,23 +124,21 @@ export function WristbandSheet({
                   )}
                 </div>
                 {diagramW > 0 && diagramH > 0 && (
-                  <div style={{ position: 'relative', zIndex: 1 }}>
-                    <WristbandDiagram
-                      play={play}
-                      field={fields[play.format]}
-                      widthPx={diagramW}
-                      heightPx={diagramH}
-                      scale={k}
-                      colors={colors}
-                      frame={frame}
-                      labelRoom={labelRoom}
-                    />
-                  </div>
+                  <WristbandDiagram
+                    play={play}
+                    field={fields[play.format]}
+                    widthPx={diagramW}
+                    heightPx={diagramH}
+                    scale={k}
+                    colors={colors}
+                    frame={frame}
+                    labelRoom={labelRoom}
+                  />
                 )}
               </div>
             );
           })}
-          {layout.cutLines && <CutLines layout={layout} />}
+          {layout.cutLines && <CutLines cells={cells} cols={layout.cols} />}
         </div>
       ))}
     </div>
@@ -147,16 +146,17 @@ export function WristbandSheet({
 }
 
 /** Dashed lines along the inner cell borders and the margin edge. */
-function CutLines({ layout }: { layout: WristbandLayout }): JSX.Element {
-  const cells = cellRectsMm(layout);
+function CutLines({ cells, cols: wanted }: { cells: readonly RectMm[]; cols: number }): JSX.Element {
+  const cols = Math.min(wanted, cells.length);
+  const rows = Math.ceil(cells.length / cols);
   const first = cells[0]!;
   const last = cells[cells.length - 1]!;
   const x0 = first.x;
   const y0 = first.y;
   const x1 = last.x + last.w;
   const y1 = last.y + last.h;
-  const xs = Array.from({ length: layout.cols + 1 }, (_, i) => x0 + i * first.w);
-  const ys = Array.from({ length: layout.rows + 1 }, (_, i) => y0 + i * first.h);
+  const xs = Array.from({ length: cols + 1 }, (_, i) => x0 + i * first.w);
+  const ys = Array.from({ length: rows + 1 }, (_, i) => y0 + i * first.h);
   const line = (key: string, style: React.CSSProperties): JSX.Element => (
     <div
       key={key}

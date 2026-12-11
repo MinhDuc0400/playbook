@@ -5,6 +5,12 @@
  * invite 410, accepting twice changes nothing. `state.spaces` is the signed-in user's view (with role); team
  * write rights on push go through `canWriteRecord` with that role. Delete of an unknown record with a null base is reported as accepted with `version: 0` (accepted, nothing stored; no version is issued). Skips: Zod data validation (`invalid` is never returned) and
  * schemaVersion gating. References: matchups must point at existing, live plays in the same space.
+ *
+ * Shares (Task 14.24, the share backend rules): create needs a space I belong to (else 404), a title of 1–100
+ * characters after trimming, at least one id (`install`: exactly one), every id a live record of the right kind
+ * (else 400) in that space (a record of another space 403); it returns 201 with `url = https://flagbook.test/s/<id>`.
+ * `myShares` lists my non-revoked shares in spaces I still belong to, newest first. Revoke: creator or space owner,
+ * idempotent; another member 403; non-member or unknown id 404. Deleting a team revokes its shares.
  */
 import type {
   InviteInfo,
@@ -17,12 +23,13 @@ import type {
   PullResponse,
   ServerRecord,
   SessionUser,
+  ShareInfo,
   SpaceInfo,
   SpaceRole,
 } from '@/api/contract';
 import { canWriteRecord } from '@/api/permissions';
 import { API } from '@/api/routes';
-import { ApiHttpError, type AppApi } from '../apiClient';
+import { ApiHttpError, type AppApi, type CreateShareInput } from '../apiClient';
 
 export interface FakeTeam {
   id: string;
@@ -41,6 +48,10 @@ export interface FakeInvite {
   uses: number;
 }
 
+export interface FakeShare extends ShareInfo {
+  revoked: boolean;
+}
+
 export interface FakeServerState {
   user: SessionUser | null;
   spaces: SpaceInfo[];
@@ -50,6 +61,8 @@ export interface FakeServerState {
   /** Team details (members of every user). A team in `spaces` without an entry gets one on first use. */
   teams: Map<string, FakeTeam>;
   invites: FakeInvite[];
+  /** Every share of every user, in creation order. */
+  shares: FakeShare[];
   now: () => number;
 }
 
@@ -80,7 +93,13 @@ export type FakeApi = AppApi & {
   fetch: typeof fetch;
   seedTeam(t: SeedTeam): FakeTeam;
   seedInvite(spaceId: string, over?: Partial<FakeInvite>): FakeInvite;
+  /** A server record as a push would leave it (version from the counter, created by me unless given). */
+  seedRecord(r: Pick<ServerRecord, 'id' | 'kind' | 'spaceId'> & Partial<ServerRecord>): ServerRecord;
+  /** A share in any space, by anyone (no checks); defaults: kind 'plays', created now by me. */
+  seedShare(over: Pick<FakeShare, 'spaceId'> & Partial<FakeShare>): FakeShare;
 };
+
+const SHARE_TITLE_MAX = 100;
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const JOINED_AT = '2026-12-01T00:00:00.000Z';
@@ -95,6 +114,7 @@ export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
     pageSize: opts.pageSize ?? 500,
     teams: new Map(),
     invites: [],
+    shares: [],
     now: opts.now ?? Date.now,
   };
   let seq = 0;
@@ -176,6 +196,51 @@ export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
   }
 
   const isMember = (spaceId: string): boolean => state.spaces.some((s) => s.id === spaceId);
+
+  function seedShare(over: Pick<FakeShare, 'spaceId'> & Partial<FakeShare>): FakeShare {
+    const id = over.id ?? `shr-${++seq}`;
+    const share: FakeShare = {
+      id,
+      title: 'Share',
+      kind: 'plays',
+      recordIds: [],
+      createdBy: state.user?.id ?? user.id,
+      createdAt: new Date(state.now()).toISOString(),
+      url: `https://flagbook.test/s/${id}`,
+      revoked: false,
+      ...over,
+    };
+    state.shares.push(share);
+    return share;
+  }
+
+  const publicInfo = ({ revoked: _r, ...info }: FakeShare): ShareInfo => ({
+    ...info,
+    recordIds: [...info.recordIds],
+  });
+
+  /** Checks a create body as the server does (400 / 403 / 404); returns the trimmed title. */
+  function checkShare(b: CreateShareInput): string {
+    signedIn();
+    const title = typeof b.title === 'string' ? b.title.trim() : '';
+    if (title.length < 1 || title.length > SHARE_TITLE_MAX) throw new ApiHttpError(400, 'bad-request');
+    const ids = Array.isArray(b.recordIds) ? b.recordIds : [];
+    if (ids.length === 0 || ids.some((id) => typeof id !== 'string'))
+      throw new ApiHttpError(400, 'bad-request');
+    if (b.kind !== 'plays' && b.kind !== 'install') throw new ApiHttpError(400, 'bad-request');
+    if (b.kind === 'install' && ids.length !== 1) throw new ApiHttpError(400, 'bad-request');
+    const space = state.spaces.find((s) => s.id === b.spaceId);
+    const team = space?.kind === 'team' ? teamOf(space) : undefined;
+    if (!space || team?.deleted) throw new ApiHttpError(404, 'not-found');
+    const want: RecordKind = b.kind === 'install' ? 'install' : 'play';
+    for (const id of ids) {
+      const r = state.records.get(id);
+      if (!r || r.deleted) throw new ApiHttpError(400, 'bad-request');
+      if (r.spaceId !== b.spaceId) throw new ApiHttpError(403, 'forbidden');
+      if (r.kind !== want) throw new ApiHttpError(400, 'bad-request');
+    }
+    return title;
+  }
 
   /** Every reference of a put: [target id, expected kind]. Settings reference nothing. */
   function refsOf(c: PushChange): [string, RecordKind][] {
@@ -267,6 +332,48 @@ export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
       return team;
     },
     seedInvite,
+    seedShare,
+    seedRecord(r): ServerRecord {
+      const rec: ServerRecord = {
+        data: {},
+        schemaVersion: 1,
+        originId: null,
+        createdBy: state.user?.id ?? user.id,
+        deleted: false,
+        ...r,
+        version: r.version ?? ++state.counter,
+      };
+      state.records.set(rec.id, rec);
+      return rec;
+    },
+    async createShare(b: CreateShareInput): Promise<ShareInfo> {
+      const title = checkShare(b);
+      return publicInfo(
+        seedShare({
+          spaceId: b.spaceId,
+          kind: b.kind,
+          recordIds: [...b.recordIds],
+          title,
+          createdBy: signedIn().id,
+        }),
+      );
+    },
+    async myShares(): Promise<ShareInfo[]> {
+      const me = signedIn();
+      return state.shares
+        .filter((sh) => sh.createdBy === me.id && !sh.revoked && isMember(sh.spaceId))
+        .reverse()
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(publicInfo);
+    },
+    async revokeShare(id: string): Promise<void> {
+      const me = signedIn();
+      const share = state.shares.find((sh) => sh.id === id);
+      const space = share ? state.spaces.find((s) => s.id === share.spaceId) : undefined;
+      if (!share || !space) throw new ApiHttpError(404, 'not-found');
+      if (share.createdBy !== me.id && space.role !== 'owner') throw new ApiHttpError(403, 'forbidden');
+      share.revoked = true;
+    },
     async createTeam(name: string): Promise<SpaceInfo> {
       const me = signedIn();
       const n = validName(name);
@@ -286,6 +393,7 @@ export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
       const { team } = ownerTeam(spaceId);
       team.deleted = true;
       for (const i of state.invites) if (i.spaceId === spaceId) i.revoked = true;
+      for (const sh of state.shares) if (sh.spaceId === spaceId) sh.revoked = true;
       state.spaces = state.spaces.filter((s) => s.id !== spaceId);
     },
     async members(spaceId: string): Promise<MemberInfo[]> {
@@ -388,6 +496,7 @@ export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
 const STATUS: Record<string, number> = {
   createTeam: 201,
   createInvite: 201,
+  createShare: 201,
 };
 
 /** `fetch` over the fake: matches `METHOD /path/:param` routes of `API`, calls the method with params + body. */
@@ -464,6 +573,12 @@ function fakeFetch(api: Omit<FakeApi, 'fetch'>): typeof fetch {
             return api.previewInvite(p.token ?? '');
           case 'acceptInvite':
             return api.acceptInvite(p.token ?? '');
+          case 'createShare':
+            return api.createShare(body as unknown as CreateShareInput);
+          case 'myShares':
+            return api.myShares();
+          case 'revokeShare':
+            return api.revokeShare(id);
           default:
             throw new ApiHttpError(404, 'not-found');
         }

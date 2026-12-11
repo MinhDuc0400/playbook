@@ -1,4 +1,8 @@
-/** Playbook home (FR-PB-01, FR-PB-02): filterable play grid + Matchup tab. Filter state lives in the URL. */
+/**
+ * Playbook home (FR-PB-01, FR-PB-02): filterable play grid + Matchup tab. Filter state lives in the URL.
+ * Select mode (FR-PB-06, FR-SHR-01): "Export đã chọn" (Advanced) and "Chia sẻ link" (signed in, or Advanced so the
+ * disabled button explains why). Signed out in Simple mode there is nothing to do with a selection, so no toggle.
+ */
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Select, TextInput } from '@/components/ui';
@@ -11,28 +15,34 @@ import { useIsDesktop } from '@/lib/useMediaQuery';
 import { exportPlays } from '@/lib/export/selective';
 import { serializeExport } from '@/lib/io/exportData';
 import { facets, filterPlays, type PlayFilter } from './filterPlays';
+import { ShareButton } from '@/features/share/ShareDialog';
+import { playsShareTitle } from '@/features/share/shareActions';
 import { CopySpacesProvider } from '@/features/team/copySpaces';
+import type { ShareApi } from '@/sync/apiClient';
+import { useSession } from '@/sync/session';
 import { MatchupList } from './MatchupList';
 import { PlayCard } from './PlayCard';
 
 const FORMATS: Format[] = ['5v5', '7v7', 'custom'];
 
 /** One spaces query for every card and matchup row's copy actions (FR-TEAM-03, FR-TEAM-04). */
-export default function PlaybookPage(): JSX.Element {
+export default function PlaybookPage({ api }: { api?: ShareApi } = {}): JSX.Element {
   return (
     <CopySpacesProvider>
-      <Playbook />
+      <Playbook api={api} />
     </CopySpacesProvider>
   );
 }
 
-function Playbook(): JSX.Element {
+function Playbook({ api }: { api?: ShareApi }): JSX.Element {
   const [params, setParams] = useSearchParams();
   const plays = usePlays();
   const settings = useSettings();
   const counts = useMatchupCountByPlay();
   const isDesktop = useIsDesktop();
   const { advanced } = useFeatures();
+  const signedIn = useSession().status === 'signed-in';
+  const canSelect = advanced || signedIn;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<ID>>(new Set());
@@ -77,6 +87,8 @@ function Playbook(): JSX.Element {
   };
 
   const allPlays = useMemo(() => plays ?? [], [plays]);
+  /** Selected plays that still exist, in list order. */
+  const selectedPlays = useMemo(() => allPlays.filter((p) => selected.has(p.id)), [allPlays, selected]);
   const { formations, tags } = useMemo(() => facets(allPlays), [allPlays]);
   const visible = useMemo(
     () => filterPlays(allPlays, filter),
@@ -210,7 +222,7 @@ function Playbook(): JSX.Element {
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {advanced && tab === 'plays' ? (
+          {canSelect && tab === 'plays' ? (
             <Button
               data-testid="pb-select-mode"
               aria-pressed={selectMode}
@@ -231,6 +243,15 @@ function Playbook(): JSX.Element {
             >
               {t.exportx.select.exportSelected} ({selected.size})
             </Button>
+          ) : null}
+          {canSelect && tab === 'plays' && selectMode ? (
+            <ShareButton
+              api={api}
+              kind="plays"
+              recordIds={selectedPlays.map((p) => p.id)}
+              defaultTitle={playsShareTitle(selectedPlays.map((p) => p.name))}
+              data-testid="pb-share-selected"
+            />
           ) : null}
           <Link
             to="/freestyle"
@@ -293,7 +314,7 @@ function Playbook(): JSX.Element {
             >
               {visible.map((play) => (
                 <div key={play.id} className="relative">
-                  {advanced && selectMode ? (
+                  {canSelect && selectMode ? (
                     <input
                       type="checkbox"
                       data-testid={`pb-select-${play.id}`}

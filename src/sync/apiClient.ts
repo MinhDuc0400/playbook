@@ -5,6 +5,7 @@ import {
   InviteInfoSchema,
   InvitePreviewSchema,
   MemberInfoSchema,
+  ShareInfoSchema,
   SpaceInfoSchema,
   type ApiErrorCode,
   type InviteInfo,
@@ -15,6 +16,8 @@ import {
   type PullResponse,
   type PushRequest,
   type PushResponse,
+  type ShareInfo,
+  type ShareKind,
   type SpaceInfo,
 } from '@/api/contract';
 import { API } from '@/api/routes';
@@ -49,7 +52,24 @@ export interface TeamApi {
   acceptInvite(token: string): Promise<SpaceInfo>;
 }
 
-export type AppApi = ApiClient & TeamApi;
+/** Body of `createShare`: `kind 'install'` takes exactly one install id; the title is 1–100 characters. */
+export interface CreateShareInput {
+  spaceId: string;
+  kind: ShareKind;
+  recordIds: string[];
+  title: string;
+}
+
+/** Share links (FR-SHR-01, FR-SHR-02). The public read (`publicShare`) is the viewer's, not here. */
+export interface ShareApi {
+  createShare(b: CreateShareInput): Promise<ShareInfo>;
+  /** My non-revoked shares in live spaces I still belong to, newest first. */
+  myShares(): Promise<ShareInfo[]>;
+  /** Creator or space owner; a second revoke is fine. */
+  revokeShare(id: string): Promise<void>;
+}
+
+export type AppApi = ApiClient & TeamApi & ShareApi;
 
 export class ApiHttpError extends Error {
   status: number;
@@ -217,5 +237,8 @@ export function createApiClient(
     revokeInvite: (id, inviteId) => send(fill(API.revokeInvite, { id, inviteId })),
     previewInvite: (token) => parsed(InvitePreviewSchema, fill(API.previewInvite, { token })),
     acceptInvite: (token) => parsed(SpaceInfoSchema, fill(API.acceptInvite, { token })),
+    createShare: (b) => parsed(ShareInfoSchema, API.createShare, b),
+    myShares: () => parsed(z.array(ShareInfoSchema), API.myShares),
+    revokeShare: (id) => send(fill(API.revokeShare, { id })),
   };
 }

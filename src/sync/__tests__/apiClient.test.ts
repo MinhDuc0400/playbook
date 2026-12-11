@@ -138,6 +138,36 @@ describe('createApiClient: teams and invites (FR-TEAM-01, FR-TEAM-02)', () => {
     await expect(bad.acceptInvite('tok')).rejects.toBeInstanceOf(ApiParseError);
   });
 
+  it('shares (FR-SHR-01): create posts JSON, list is a GET, revoke is a DELETE with a JSON body', async () => {
+    const share = {
+      id: 's1',
+      spaceId: 'sp',
+      title: 'T',
+      kind: 'plays',
+      recordIds: ['p1'],
+      createdBy: 'u1',
+      createdAt: '2026-12-11T00:00:00.000Z',
+      url: 'https://x.test/s/s1',
+    };
+    const f = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      return init?.method === 'POST' ? json(share, 201) : json([share]);
+    });
+    const api = createApiClient(f as unknown as typeof fetch);
+    const body = { spaceId: 'sp', kind: 'plays' as const, recordIds: ['p1'], title: 'T' };
+    expect(await api.createShare(body)).toEqual(share);
+    expect(await api.myShares()).toEqual([share]);
+    await api.revokeShare('s/1');
+    expect(calls(f)).toEqual([
+      { route: 'POST /api/shares', type: 'application/json', body: JSON.stringify(body) },
+      { route: 'GET /api/shares', type: null, body: undefined },
+      { route: 'DELETE /api/shares/s%2F1', type: 'application/json', body: '{}' },
+    ]);
+    const bad = createApiClient(async () => json([{ id: 1 }]));
+    await expect(bad.myShares()).rejects.toBeInstanceOf(ApiParseError);
+    await expect(bad.createShare(body)).rejects.toBeInstanceOf(ApiParseError);
+  });
+
   it('a 410 is ApiHttpError gone; offline is OfflineError', async () => {
     const gone = createApiClient(async () => json({ error: 'gone' }, 410));
     await expect(gone.acceptInvite('tok')).rejects.toMatchObject({ status: 410, code: 'gone' });

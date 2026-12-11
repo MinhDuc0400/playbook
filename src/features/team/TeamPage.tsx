@@ -2,14 +2,17 @@
  * Team page `/team/:id` (FR-TEAM-01, FR-TEAM-02). Everyone: name and members (avatar, name, role). Owner: "Tạo
  * link mời" (the URL is shown once, with copy), active links with expiry, uses and revoke, remove member, rename,
  * delete (type the team name). Member: "Rời đội". Role comes from the session's spaces (`me().spaces[].role`); the server
- * re-checks every call. My shares: placeholder until Task 14.24.
+ * re-checks every call. "Link chia sẻ của tôi" (FR-SHR-01): my shares in this team, with revoke. The server only lists
+ * the caller's own shares (`myShares`), so the owner sees only theirs here too.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { MemberInfo, SpaceInfo } from '@/api/contract';
 import { Button, Dialog, TextInput } from '@/components/ui';
 import { useSpaces } from '@/db/hooks';
+import { MySharesList } from '@/features/share/MySharesList';
 import { t } from '@/i18n/vi';
+import { copyText } from '@/lib/copyText';
 import { createApiClient, type AppApi, type ListedInvite } from '@/sync/apiClient';
 import { refreshSession, useSession } from '@/sync/session';
 import {
@@ -199,14 +202,7 @@ function Invites({ api, spaceId }: { api: AppApi; spaceId: string }): JSX.Elemen
 
   const copyUrl = async (): Promise<void> => {
     if (!created) return;
-    try {
-      await navigator.clipboard.writeText(created.url);
-      setCopy('copied');
-    } catch {
-      urlRef.current?.focus();
-      urlRef.current?.select();
-      setCopy('fallback');
-    }
+    setCopy(await copyText(created.url, urlRef.current));
   };
 
   return (
@@ -402,7 +398,7 @@ export default function TeamPage({ api: injected }: { api?: AppApi } = {}): JSX.
       {owner ? <Invites api={api} spaceId={space.id} /> : null}
       <section className={sectionClass}>
         <h2 className="text-lg font-semibold">{t.team.page.shares}</h2>
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t.team.page.sharesPlaceholder}</p>
+        <MySharesList api={api} spaceId={space.id} />
       </section>
       <section className={sectionClass}>
         <h2 className="text-lg font-semibold">{t.team.page.settings}</h2>

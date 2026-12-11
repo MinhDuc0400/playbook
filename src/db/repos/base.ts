@@ -39,7 +39,7 @@ export function inSpace<T>(rec: Stored<T> | undefined, spaceId: SpaceId): Stored
  * Stored form of `rec` for a local write: its own spaceId if it carries one, else `spaceId`.
  * `version` belongs to sync: it is the stored row's (same record, same space) or absent, never the caller's
  * (a record loaded before a pull would otherwise roll it back). `createdBy` of a stored row is kept;
- * `originId` is the caller's, else the stored row's.
+ * `originId` is the caller's, else the stored row's. `syncError` is dropped: a local edit is a new attempt.
  */
 export function stampRecord<T extends { id: ID }>(
   rec: T,
@@ -47,7 +47,7 @@ export function stampRecord<T extends { id: ID }>(
   spaceId: SpaceId,
 ): Stored<T> {
   const own = rec as T & Partial<RecordMeta>;
-  const { version: _ignored, ...rest } = own;
+  const { version: _ignored, syncError: _cleared, ...rest } = own;
   const out = { ...rest, spaceId: own.spaceId ?? spaceId } as Stored<T>;
   const same = prev && prev.spaceId === out.spaceId ? prev : undefined;
   if (same?.version !== undefined) out.version = same.version;

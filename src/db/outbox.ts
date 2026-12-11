@@ -1,7 +1,8 @@
 /**
  * Outbox of local changes waiting to be pushed (FR-SYNC-02). One row per record (`&recordId`):
  * - a later change replaces `op` and keeps the earlier `baseVersion` (and `seq`, so push order is stable);
- * - deleting a record whose row is a never-pushed `put` (`baseVersion: null`) drops the row instead.
+ * - deleting a record whose row is a never-pushed `put` (`baseVersion: null`) drops the row instead;
+ * - `queuedAt` of a coalesced row always moves forward, so the sync engine can tell a row changed mid-push.
  * Writes happen inside the caller's transaction, so a record and its outbox row commit or abort together.
  */
 import type { Transaction } from 'dexie';
@@ -35,7 +36,8 @@ export async function queueChange(tx: Transaction, e: Omit<OutboxEntry, 'seq' | 
     await outbox.delete(prev.seq as number);
     return;
   }
-  await outbox.put({ ...prev, kind: e.kind, spaceId: e.spaceId, op: e.op, queuedAt: now });
+  const queuedAt = Math.max(now, prev.queuedAt + 1);
+  await outbox.put({ ...prev, kind: e.kind, spaceId: e.spaceId, op: e.op, queuedAt });
 }
 
 /** Rows in queue order (seq), optionally for one space. */

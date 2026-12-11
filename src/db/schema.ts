@@ -41,8 +41,8 @@ export const STORES_V5 = {
   syncMeta: 'key',
 } as const;
 
-/** The synced part of the settings, per space (readers switch to it in Task 14.7). */
-export type SpaceSettingsRow = { spaceId: SpaceId } & Partial<
+/** The synced part of the settings, per space. `version` belongs to sync (set by pull), never by callers. */
+export type SpaceSettingsRow = { spaceId: SpaceId; version?: number } & Partial<
   Pick<Settings, 'fields' | 'defaultFormat' | 'presets' | 'tuning' | 'routePriors'>
 >;
 

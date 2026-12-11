@@ -395,6 +395,8 @@ export interface Settings {
     advanced?: boolean;
     /** FR-IO-09: wristband picks (offense play ids, in call order) and layout. */
     wristband?: { playIds: ID[]; layout: WristbandLayout };
+    /** Wristband picks per space (device preference, key = space id). Legacy `wristband` is the `local` entry. */
+    wristbandBySpace?: Record<string, { playIds: ID[]; layout: WristbandLayout }>;
   };
   lastExportAt?: number; // ms epoch, FR-IO-05
   /** D-42: version of the built-in sample content written to this DB. Missing = 1. */

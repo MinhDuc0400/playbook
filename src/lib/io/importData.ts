@@ -4,7 +4,8 @@ import { nanoid } from 'nanoid';
 import { migrateRecord, type TableName } from '@/domain/recordMigrations';
 import { getActiveSpaceId } from '@/db/activeSpace';
 import { withDbErrors } from '@/db/errors';
-import { getDb } from '@/db/schema';
+import { SPACE_SETTING_KEYS } from '@/db/repos/settings';
+import { getDb, type SpaceSettingsRow } from '@/db/schema';
 import { normalizeSettings } from '@/domain/defaults';
 import { SCHEMA_VERSION, type ExportFile, type ID, type Settings } from '@/domain/types';
 import { ExportFileSchema } from './schemas';
@@ -171,7 +172,8 @@ export async function importData(
 ): Promise<ImportReport> {
   return withDbErrors(async () => {
     const db = getDb();
-    const file = stampFile(parsed, getActiveSpaceId());
+    const spaceId = getActiveSpaceId();
+    const file = stampFile(parsed, spaceId);
     const d = file.data;
     const report: ImportReport = {
       plays: emptyReport(),
@@ -181,7 +183,15 @@ export async function importData(
       installs: emptyReport(),
       settings: emptyReport(),
     };
-    const tables = [db.plays, db.athletes, db.lineups, db.matchups, db.installs, db.settings];
+    const tables = [
+      db.plays,
+      db.athletes,
+      db.lineups,
+      db.matchups,
+      db.installs,
+      db.settings,
+      db.spaceSettings,
+    ];
 
     await db.transaction('rw', tables, async () => {
       const tbl: Record<RecordTable, Table<Rec, ID>> = {
@@ -212,7 +222,15 @@ export async function importData(
         if (!stored) report.settings.added = 1;
         else if (JSON.stringify(stored) !== JSON.stringify(d.settings)) report.settings.updated = 1;
         else report.settings.skipped = 1;
-        if (report.settings.added || report.settings.updated) await db.settings.put(d.settings);
+        if (report.settings.added || report.settings.updated) {
+          await db.settings.put(d.settings);
+          // the space part of the file lands in the active space (FR-SYNC-03)
+          const prev = await db.spaceSettings.get(spaceId);
+          const row: SpaceSettingsRow = { spaceId };
+          for (const k of SPACE_SETTING_KEYS) (row as Record<string, unknown>)[k] = d.settings[k];
+          if (prev?.version !== undefined) row.version = prev.version;
+          await db.spaceSettings.put(row); // outbox: Task 14.10 moves import onto the repositories
+        }
       }
     });
     return report;

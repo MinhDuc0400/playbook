@@ -1,10 +1,10 @@
 /** Read helpers combining tables (FR-DAT-03, §7.2 DbSnapshot). */
-import { createDefaultSettings, normalizeSettings } from '@/domain/defaults';
 import type { Athlete, DbSnapshot, ID, Lineup, Matchup, Play } from '@/domain/types';
 import { getActiveSpaceId } from '../activeSpace';
 import { withDbErrors } from '../errors';
 import { getDb } from '../schema';
 import { inSpace, listInSpace } from './base';
+import { settingsRepo } from './settings';
 
 export type MatchupBundle =
   | { status: 'ok'; matchup: Matchup; offense: Play; defense: Play }
@@ -47,7 +47,7 @@ export async function loadDbSnapshot(): Promise<DbSnapshot> {
     const db = getDb();
     const spaceId = getActiveSpaceId();
     const [settings, lineups, athletes] = await Promise.all([
-      db.settings.get('app'),
+      settingsRepo.getOrDefault(),
       listInSpace(db.lineups, spaceId),
       listInSpace(db.athletes, spaceId),
     ]);
@@ -56,7 +56,7 @@ export async function loadDbSnapshot(): Promise<DbSnapshot> {
     const athletesById: Record<ID, Athlete> = {};
     for (const a of athletes) athletesById[a.id] = a;
     return {
-      settings: settings ? normalizeSettings(settings) : createDefaultSettings(),
+      settings,
       lineups: lineupsById,
       athletes: athletesById,
     };

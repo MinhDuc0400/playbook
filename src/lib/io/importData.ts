@@ -1,7 +1,7 @@
 /** Import (FR-IO-02, FR-IO-03). */
 import type { Table } from 'dexie';
 import { nanoid } from 'nanoid';
-import { migrateRecord, type TableName } from '@/db/migrations';
+import { migrateRecord, type TableName } from '@/domain/recordMigrations';
 import { withDbErrors } from '@/db/errors';
 import { getDb } from '@/db/schema';
 import { normalizeSettings } from '@/domain/defaults';

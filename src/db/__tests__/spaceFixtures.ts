@@ -2,6 +2,7 @@
 import type { SessionUser, SpaceInfo } from '@/api/contract';
 import type { RecordMeta } from '@/domain/spaces';
 import type { Install, Matchup, Play } from '@/domain/types';
+import { vi } from 'vitest';
 import { getDb, resetDb } from '../schema';
 
 /** Fresh empty DB holding these `spaces` rows. */
@@ -49,4 +50,13 @@ export async function putStored(rows: {
 /** Number of queued outbox rows (all spaces). */
 export async function outboxCount(): Promise<number> {
   return getDb().outbox.count();
+}
+
+/**
+ * Counts full reads of the `spaces` table, which only `listSessionSpaces` (the `useSpaces` query) does in the UI.
+ * Call after freshDb (it spies on the current DB instance). Returns the counter and a reset.
+ */
+export function countSessionSpacesReads(): { count: () => number; reset: () => void } {
+  const spy = vi.spyOn(getDb().spaces, 'toArray');
+  return { count: () => spy.mock.calls.length, reset: () => spy.mockClear() };
 }

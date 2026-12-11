@@ -14,7 +14,7 @@ import { checkCopy, copyRecord, type BlockedRecord } from '@/db/repos/copy';
 import type { RecordRef } from '@/domain/copy';
 import type { ID } from '@/domain/types';
 import { t } from '@/i18n/vi';
-import { pathOf, useCopySpaces } from './copySpaces';
+import { CopySpacesProvider, pathOf, useCopySpaces } from './copySpaces';
 
 type Step =
   | { kind: 'pick' }
@@ -29,6 +29,8 @@ type Step =
       blocked: BlockedRecord[];
     }
   | { kind: 'failed' };
+
+const noop = (): void => undefined;
 
 export interface CopyToTeamDialogProps {
   root: RecordRef;
@@ -70,8 +72,13 @@ export function CopyToTeamDialog({ root, from, teams, onClose, before }: CopyToT
   };
 
   const notice = 'rounded-md border px-3 py-2 text-sm';
+  // a copy in flight is not cancelable: Escape and the backdrop do nothing until it ends
   return (
-    <Dialog open onClose={onClose} title={step.kind === 'ask' ? s.askTitle : s.title}>
+    <Dialog
+      open
+      onClose={step.kind === 'working' ? noop : onClose}
+      title={step.kind === 'ask' ? s.askTitle : s.title}
+    >
       <div className="flex flex-col gap-3" data-testid="copy-dialog">
         {step.kind === 'pick' ? (
           <>
@@ -173,8 +180,19 @@ export interface CopyToTeamButtonProps {
   before?: () => Promise<void>;
 }
 
-/** The "Đưa vào đội" button and its dialog; renders nothing outside the personal space or without a team. */
-export function CopyToTeamButton({
+/**
+ * The "Đưa vào đội" button and its dialog; renders nothing outside the personal space or without a team. Reads the
+ * spaces from the page's CopySpacesProvider, or its own when there is none.
+ */
+export function CopyToTeamButton(props: CopyToTeamButtonProps): JSX.Element {
+  return (
+    <CopySpacesProvider>
+      <CopyToTeam {...props} />
+    </CopySpacesProvider>
+  );
+}
+
+function CopyToTeam({
   root,
   'data-testid': testId = 'btn-copy-in',
   size = 'sm',

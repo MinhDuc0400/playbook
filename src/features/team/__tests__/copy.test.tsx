@@ -1,8 +1,8 @@
 /** "Đưa vào đội" and "Nhân bản về của tôi" in the UI (FR-TEAM-05, FR-TEAM-06, spec "Copy rules"). */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_SPACE_ID, type SpaceInfo } from '@/api/contract';
 import { makeInstall, makeMatchup, makePlay } from '@/db/__tests__/fixtures';
 import { freshDb, putStored, setSessionSnapshot } from '@/db/__tests__/spaceFixtures';
@@ -18,6 +18,20 @@ import { PlayCard } from '@/features/playbook/PlayCard';
 import { t } from '@/i18n/vi';
 import { createFakeApi } from '@/sync/__tests__/fakeApi';
 import { useEditorStore } from '@/store/editorStore';
+import { CopySpacesProvider, useCopySpaces } from '../copySpaces';
+
+/** While `hold` is set, checkCopy waits on it (keeps the dialog in its working step). */
+const gate = vi.hoisted(() => ({ hold: null as Promise<void> | null }));
+vi.mock('@/db/repos/copy', async (orig) => {
+  const real = await orig<typeof import('@/db/repos/copy')>();
+  return {
+    ...real,
+    checkCopy: async (...a: Parameters<typeof real.checkCopy>) => {
+      if (gate.hold) await gate.hold;
+      return real.checkCopy(...a);
+    },
+  };
+});
 
 const ME = { id: 'u1', name: 'Coach', email: 'coach@example.com' };
 const MINE = 'sp-u1';
@@ -57,13 +71,28 @@ function mount(element: JSX.Element, path = '/') {
 const card = (play: Play) => <PlayCard play={play} field={settings.fields['5v5']} matchupCount={0} />;
 const where = () => screen.getByTestId('where').textContent;
 
+/** Positive "spaces loaded" signal, read from the same provider as the buttons beside it. */
+function SpacesProbe(): JSX.Element | null {
+  const { loading, personal } = useCopySpaces();
+  return loading ? null : <i data-testid="spaces-loaded" data-personal={personal?.id ?? ''} />;
+}
+const probed = (el: JSX.Element) => (
+  <CopySpacesProvider>
+    <SpacesProbe />
+    {el}
+  </CopySpacesProvider>
+);
+
 beforeEach(async () => {
   await freshDb();
   await setSessionSnapshot(ME, [personal, member]);
   setActiveSpaceId(MINE);
 });
 
-afterEach(() => setActiveSpaceId(LOCAL_SPACE_ID));
+afterEach(() => {
+  gate.hold = null;
+  setActiveSpaceId(LOCAL_SPACE_ID);
+});
 
 /** Opens "Đưa vào đội" behind `testId` and picks the team. */
 async function copyIn(user: ReturnType<typeof userEvent.setup>, testId: string): Promise<HTMLElement> {
@@ -202,21 +231,42 @@ describe('Đưa vào đội', () => {
     const play = makePlay('p1');
     await putStored({ plays: [inMine(play)] });
     await setSessionSnapshot(ME, [personal]);
-    const view = mount(card(play));
-    await screen.findByTestId('card-p1');
-    // spaces have loaded (the personal row is there) and still nothing
-    await new Promise((r) => setTimeout(r, 50));
+    const view = mount(probed(card(play)));
+    // the personal row has loaded, and still nothing
+    expect(await screen.findByTestId('spaces-loaded')).toHaveAttribute('data-personal', MINE);
+    expect(screen.getByTestId('card-p1')).toBeInTheDocument();
     expect(screen.queryByTestId('card-copy-in-p1')).toBeNull();
     expect(screen.queryByTestId('card-copy-out-p1')).toBeNull();
     view.unmount();
 
     await freshDb();
     setActiveSpaceId(LOCAL_SPACE_ID);
-    mount(card(play));
-    await screen.findByTestId('card-p1');
-    await new Promise((r) => setTimeout(r, 50));
+    mount(probed(card(play)));
+    expect(await screen.findByTestId('spaces-loaded')).toHaveAttribute('data-personal', '');
+    expect(screen.getByTestId('card-p1')).toBeInTheDocument();
     expect(screen.queryByTestId('card-copy-in-p1')).toBeNull();
     expect(screen.queryByTestId('card-copy-out-p1')).toBeNull();
+  });
+
+  it('Escape and a backdrop click do not close the dialog while the copy runs', async () => {
+    const play = makePlay('p1');
+    await putStored({ plays: [inMine(play)] });
+    let release = (): void => undefined;
+    gate.hold = new Promise<void>((r) => {
+      release = r;
+    });
+    const user = userEvent.setup();
+    mount(card(play));
+    const dialog = await copyIn(user, 'card-copy-in-p1');
+    expect(within(dialog).getByText(s.working)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    fireEvent.mouseDown(screen.getByTestId('dialog-backdrop'));
+    expect(screen.getByRole('dialog')).toBe(dialog);
+
+    release();
+    expect(await within(dialog).findByTestId('copy-done')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 

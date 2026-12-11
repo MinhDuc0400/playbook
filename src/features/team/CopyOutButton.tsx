@@ -10,7 +10,7 @@ import { setActiveSpaceId } from '@/db/activeSpace';
 import { copyRecord } from '@/db/repos/copy';
 import type { RecordRef } from '@/domain/copy';
 import { t } from '@/i18n/vi';
-import { pathOf, useCopySpaces } from './copySpaces';
+import { CopySpacesProvider, pathOf, useCopySpaces } from './copySpaces';
 
 export interface CopyOutButtonProps {
   root: RecordRef;
@@ -22,7 +22,16 @@ export interface CopyOutButtonProps {
   showWhileLoading?: boolean;
 }
 
-export function CopyOutButton({
+/** Reads the spaces from the page's CopySpacesProvider, or its own when there is none. */
+export function CopyOutButton(props: CopyOutButtonProps): JSX.Element {
+  return (
+    <CopySpacesProvider>
+      <CopyOut {...props} />
+    </CopySpacesProvider>
+  );
+}
+
+function CopyOut({
   root,
   'data-testid': testId = 'btn-copy-out',
   size = 'sm',

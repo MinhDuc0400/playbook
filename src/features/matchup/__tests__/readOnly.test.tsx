@@ -1,10 +1,12 @@
 /** Read-only team matchup (FR-TEAM-04): playback works, nothing that would save the matchup is enabled. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_SPACE_ID, type SpaceInfo } from '@/api/contract';
 import { freshDb, outboxCount, putStored, setSessionSnapshot } from '@/db/__tests__/spaceFixtures';
-import { setActiveSpaceId } from '@/db/activeSpace';
+import { getActiveSpaceId, setActiveSpaceId } from '@/db/activeSpace';
+import { loadSpaceRecords } from '@/db/repos/copy';
 import { matchupsRepo } from '@/db/repos/matchups';
 import { createSamplePlays, SEED_IDS } from '@/db/seed/samplePlays';
 import { t } from '@/i18n/vi';
@@ -40,9 +42,16 @@ async function seed(createdBy: string): Promise<void> {
   });
 }
 
+const personal: SpaceInfo = { id: 'sp-u1', kind: 'personal', name: 'Coach', role: 'owner', ownerId: 'u1' };
+
+function Where(): JSX.Element {
+  return <div data-testid="where">{useLocation().pathname}</div>;
+}
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/matchup/mu1']}>
+      <Where />
       <Routes>
         <Route path="/matchup/:id" element={<MatchupPage />} />
       </Routes>
@@ -101,5 +110,22 @@ describe('matchup in a team', () => {
     await waitFor(async () => expect((await matchupsRepo.get('mu1'))?.name).toBe('Renamed'), {
       timeout: 3000,
     });
+  });
+
+  it('a read-only team matchup offers "Nhân bản về của tôi", which opens the personal copy', async () => {
+    await setSessionSnapshot(ME, [personal, team('member')]);
+    await seed('u2');
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByTestId('matchup-readonly');
+    await user.click(await screen.findByTestId('matchup-copy-out'));
+    await waitFor(() => expect(getActiveSpaceId()).toBe('sp-u1'));
+    const mine = await loadSpaceRecords('sp-u1');
+    expect(mine.matchups.map((m) => [m.originId, m.name])).toEqual([['mu1', 'Mesh vs C1']]);
+    expect(mine.plays).toHaveLength(2);
+    await waitFor(() =>
+      expect(screen.getByTestId('where')).toHaveTextContent(`/matchup/${mine.matchups[0]?.id}`),
+    );
+    await waitFor(() => expect(screen.queryByTestId('matchup-readonly')).toBeNull());
   });
 });

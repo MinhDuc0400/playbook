@@ -11,6 +11,7 @@ import { deleteMatchup } from '@/db/repos/cascade';
 import { applyMatchupFlips } from '@/domain/matchupFlip';
 import { CopyOutButton } from '@/features/team/CopyOutButton';
 import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
+import { CopySpacesProvider } from '@/features/team/copySpaces';
 import type { Matchup, Play, Settings } from '@/domain/types';
 import { t } from '@/i18n/vi';
 
@@ -22,7 +23,16 @@ export interface MatchupListProps {
 const THUMB_W = 200;
 const THUMB_H = 133;
 
-export function MatchupList({ plays, settings }: MatchupListProps): JSX.Element {
+/** One spaces query for every row's copy actions (reuses the page's when there is one). */
+export function MatchupList(props: MatchupListProps): JSX.Element {
+  return (
+    <CopySpacesProvider>
+      <Matchups {...props} />
+    </CopySpacesProvider>
+  );
+}
+
+function Matchups({ plays, settings }: MatchupListProps): JSX.Element {
   const s = t.playbookActions.matchupList;
   const matchups = useMatchups();
   const [offenseId, setOffenseId] = useState('');

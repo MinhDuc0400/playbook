@@ -21,6 +21,7 @@ import { PanelTabs } from '@/components/ui/PanelTabs';
 import type { MembersApi } from '@/features/team/memberName';
 import { CopyOutButton } from '@/features/team/CopyOutButton';
 import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
+import { CopySpacesProvider } from '@/features/team/copySpaces';
 import { createApiClient } from '@/sync/apiClient';
 import { useEditorStore } from '@/store/editorStore';
 import { DefensePanel } from './defense/DefensePanel';
@@ -251,5 +252,10 @@ export default function EditorPage({ api: injected }: { api?: MembersApi } = {})
   const { id } = useParams();
   const api = useMemo(() => injected ?? createApiClient(), [injected]);
   if (id === undefined) return <NewPlayEntry />;
-  return <PlayEditor key={id} id={id} api={api} />;
+  // one spaces query for the copy actions in the top bar and the banner
+  return (
+    <CopySpacesProvider>
+      <PlayEditor key={id} id={id} api={api} />
+    </CopySpacesProvider>
+  );
 }

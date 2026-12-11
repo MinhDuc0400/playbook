@@ -3,6 +3,7 @@
  * play back, save). FR-MU-01..04, FR-MU-08, FR-DAT-03, FR-DAT-04.
  * FR-TEAM-04: another member's team matchup is read-only (playback, QB mode and overlays work; auto-save is off
  * and every control that changes the matchup is disabled). While the rights load the page shows "loading".
+ * FR-TEAM-06: "Nhân bản về của tôi" in the header on any team matchup.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -15,6 +16,7 @@ import { useFeatures } from '@/config/features';
 import { useDbSnapshot, useMatchupBundle } from '@/db/hooks';
 import { useCanWrite } from '@/db/permissions';
 import { AddToInstallButton } from '@/features/install/AddToInstallButton';
+import { CopyOutButton } from '@/features/team/CopyOutButton';
 import { matchupsRepo } from '@/db/repos/matchups';
 import type { DbSnapshot, Matchup, Play, SimEventType } from '@/domain/types';
 import { t } from '@/i18n/vi';
@@ -385,6 +387,14 @@ function MatchupEditor({
       />
     </label>
   );
+  // FR-TEAM-06: on any team matchup (read-only or not); renders nothing outside a team
+  const copyOut = (
+    <CopyOutButton
+      root={{ kind: 'matchup', id: working.id }}
+      data-testid="matchup-copy-out"
+      before={autosave.flush}
+    />
+  );
   const readOnlyNote = readOnly ? (
     <p
       role="status"
@@ -440,6 +450,7 @@ function MatchupEditor({
               {t.common.saveStatus[autosave.status]}
             </span>
           )}
+          {copyOut}
         </div>
         <div
           data-testid="matchup-field-area"
@@ -575,6 +586,7 @@ function MatchupEditor({
           </span>
         )}
         <AddToInstallButton matchupId={working.id} />
+        {copyOut}
       </div>
 
       <div className="relative min-w-0 overflow-hidden">

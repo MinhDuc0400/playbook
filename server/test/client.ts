@@ -3,6 +3,7 @@ import type { Db } from '../db/client';
 import { createTestAuthPort } from '../auth/testAuth';
 import { createApp } from '../http/app';
 import type { AppDeps } from '../http/app';
+import '../http/routeModules';
 import { readEnv } from '../env';
 import { createTestDb } from './testDb';
 

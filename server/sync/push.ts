@@ -1,0 +1,211 @@
+/**
+ * Sync push (FR-SYNC-05): apply each queued client change with membership, id, permission, validation,
+ * reference and version checks. One transaction per change, in request order: a rejected change never undoes
+ * an accepted one, and a record can reference one created earlier in the same request.
+ */
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type {
+  PushChange,
+  PushRequest,
+  PushResponse,
+  RejectReason,
+  ServerRecord,
+  SessionUser,
+} from '@/api/contract';
+import { canWriteRecord } from '@/api/permissions';
+import { SCHEMA_VERSION } from '@/domain/types';
+import type { Db } from '../db/client';
+import { nextVersion } from '../db/client';
+import { memberships, records, spaces } from '../db/schema';
+import { MAX_RECORD_BYTES, refsOf, validateRecord } from './validate';
+
+type RecordRow = typeof records.$inferSelect;
+
+type Outcome = { ok: true; version: number } | { ok: false; reason: RejectReason; current?: ServerRecord };
+
+const SETTINGS_PREFIX = 'settings:';
+
+/** A stored row in the shared contract shape. */
+export function toServerRecord(row: RecordRow): ServerRecord {
+  return {
+    id: row.id,
+    kind: row.kind,
+    spaceId: row.spaceId,
+    data: row.data,
+    schemaVersion: row.schemaVersion,
+    originId: row.originId,
+    createdBy: row.createdBy,
+    version: row.version,
+    deleted: row.deleted,
+  };
+}
+
+const reject = (reason: RejectReason, current?: RecordRow): Outcome =>
+  current ? { ok: false, reason, current: toServerRecord(current) } : { ok: false, reason };
+
+/** Thrown inside a change's transaction when a concurrent insert took the id first; the change is retried. */
+class InsertRace extends Error {}
+
+const MAX_ATTEMPTS = 3;
+
+export async function pushChanges(db: Db, user: SessionUser, body: PushRequest): Promise<PushResponse> {
+  const out: PushResponse = { accepted: [], rejected: [] };
+  for (const change of body.changes) {
+    const result = await applyWithRetry(db, user, change, body.schemaVersion);
+    if (result.ok) out.accepted.push({ id: change.id, version: result.version });
+    else
+      out.rejected.push(
+        result.current
+          ? { id: change.id, reason: result.reason, current: result.current }
+          : { id: change.id, reason: result.reason },
+      );
+  }
+  return out;
+}
+
+async function applyWithRetry(
+  db: Db,
+  user: SessionUser,
+  change: PushChange,
+  schemaVersion: number,
+): Promise<Outcome> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction((tx) => applyChange(tx as unknown as Db, user, change, schemaVersion));
+    } catch (err) {
+      if (!(err instanceof InsertRace) || attempt >= MAX_ATTEMPTS) throw err;
+    }
+  }
+}
+
+function byteLength(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value) ?? '').byteLength;
+}
+
+/** Ids reserved for one kind: `settings:<spaceId>` is the space's settings record and nothing else. */
+function idFitsKind(change: PushChange): boolean {
+  if (change.kind === 'settings') return change.id === `${SETTINGS_PREFIX}${change.spaceId}`;
+  return !change.id.startsWith(SETTINGS_PREFIX);
+}
+
+async function applyChange(
+  tx: Db,
+  user: SessionUser,
+  change: PushChange,
+  schemaVersion: number,
+): Promise<Outcome> {
+  const [space] = await tx
+    .select({ kind: spaces.kind, role: memberships.role })
+    .from(memberships)
+    .innerJoin(spaces, eq(spaces.id, memberships.spaceId))
+    .where(
+      and(eq(memberships.spaceId, change.spaceId), eq(memberships.userId, user.id), isNull(spaces.deletedAt)),
+    );
+  if (!space) return reject('not-member');
+
+  const [existing] = await tx.select().from(records).where(eq(records.id, change.id)).for('update');
+  if (existing && existing.spaceId !== change.spaceId) return reject('id-taken');
+
+  const allowed = canWriteRecord({
+    spaceKind: space.kind,
+    role: space.role,
+    userId: user.id,
+    kind: existing?.kind ?? change.kind,
+    createdBy: existing?.createdBy,
+  });
+  if (!allowed) return reject('forbidden');
+
+  if (change.op === 'delete') return applyDelete(tx, user, change, existing);
+
+  if (!idFitsKind(change) || (existing && existing.kind !== change.kind)) return reject('invalid');
+  if (byteLength(change.data) > MAX_RECORD_BYTES) return reject('invalid');
+  const valid = validateRecord(change.kind, change.data, schemaVersion);
+  if (!valid.ok) return reject('invalid');
+  if (change.kind !== 'settings' && (valid.data as { id?: unknown }).id !== change.id)
+    return reject('invalid');
+
+  const refs = refsOf(change.kind, valid.data);
+  if (refs.length > 0) {
+    const found = await tx
+      .select({ id: records.id })
+      .from(records)
+      .where(and(inArray(records.id, refs), eq(records.spaceId, change.spaceId), eq(records.deleted, false)))
+      .for('share');
+    if (found.length !== refs.length) return reject('missing-ref');
+  }
+
+  if (existing?.deleted) return reject('deleted', existing);
+  if (existing && existing.version !== change.baseVersion) return reject('stale', existing);
+
+  const version = await nextVersion(tx);
+  if (existing) {
+    await tx
+      .update(records)
+      .set({
+        data: valid.data,
+        schemaVersion: SCHEMA_VERSION,
+        updatedBy: user.id,
+        updatedAt: sql`now()`,
+        version,
+      })
+      .where(eq(records.id, change.id));
+  } else {
+    const inserted = await tx
+      .insert(records)
+      .values({
+        id: change.id,
+        spaceId: change.spaceId,
+        kind: change.kind,
+        data: valid.data,
+        schemaVersion: SCHEMA_VERSION,
+        originId: change.originId ?? null,
+        createdBy: user.id,
+        updatedBy: user.id,
+        version,
+      })
+      .onConflictDoNothing()
+      .returning({ id: records.id });
+    if (inserted.length === 0) throw new InsertRace();
+  }
+  return { ok: true, version };
+}
+
+async function applyDelete(
+  tx: Db,
+  user: SessionUser,
+  change: PushChange,
+  existing: RecordRow | undefined,
+): Promise<Outcome> {
+  // the settings record is never deleted (its id would stay reserved as a tombstone)
+  if (change.kind === 'settings' || !idFitsKind(change)) return reject('invalid');
+  if (existing?.deleted) return { ok: true, version: existing.version };
+  if (existing && existing.version !== change.baseVersion) return reject('stale', existing);
+
+  const version = await nextVersion(tx);
+  if (existing) {
+    await tx
+      .update(records)
+      .set({ deleted: true, updatedBy: user.id, updatedAt: sql`now()`, version })
+      .where(eq(records.id, change.id));
+  } else {
+    // never seen by the server: keep the id reserved as a tombstone, like any delete
+    const inserted = await tx
+      .insert(records)
+      .values({
+        id: change.id,
+        spaceId: change.spaceId,
+        kind: change.kind,
+        data: {},
+        schemaVersion: SCHEMA_VERSION,
+        originId: change.originId ?? null,
+        createdBy: user.id,
+        updatedBy: user.id,
+        deleted: true,
+        version,
+      })
+      .onConflictDoNothing()
+      .returning({ id: records.id });
+    if (inserted.length === 0) throw new InsertRace();
+  }
+  return { ok: true, version };
+}

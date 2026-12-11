@@ -28,7 +28,8 @@ describe('route registry', () => {
 
   it('a route without its implementation answers 501, not 404', async () => {
     const { app } = await createTestApp();
-    const res = await call(app, 'POST', '/api/sync/push', { user: ALICE, body: {} });
+    // pull stays a 501 stub until its task lands; pick another pending route then
+    const res = await call(app, 'POST', '/api/sync/pull', { user: ALICE, body: {} });
     expect(res.status).toBe(501);
     expect(res.headers.get('content-type')).toBe('application/json');
   });

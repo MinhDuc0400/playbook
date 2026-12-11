@@ -2,6 +2,7 @@ import type { RecordKind, SpaceKind, SpaceRole } from '../../src/api/contract';
 import {
   bigint,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -138,6 +139,20 @@ export const records = pgTable(
     version: bigint('version', { mode: 'number' }).notNull(),
   },
   (t) => [index('records_space_version').on(t.spaceId, t.version)],
+);
+
+/**
+ * One-row counter for record versions (FR-SYNC-05). `nextVersion` bumps it with UPDATE ... RETURNING inside the
+ * writing transaction; the row lock is held until commit, so versions commit in increasing order and a pull cursor
+ * never skips a version that commits later. Replaces the `record_version` sequence (migration 0002).
+ */
+export const recordVersionCounter = pgTable(
+  'record_version_counter',
+  {
+    id: integer('id').primaryKey(),
+    v: bigint('v', { mode: 'number' }).notNull(),
+  },
+  (t) => [check('record_version_counter_single_row', sql`${t.id} = 1`)],
 );
 
 export const shares = pgTable('shares', {

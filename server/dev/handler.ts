@@ -7,6 +7,7 @@ import { createNeonDb, createPgliteDb } from '../db/client';
 import type { Db } from '../db/client';
 import { readEnv } from '../env';
 import { createApp } from '../http/app';
+import '../http/routeModules';
 
 export type ApiHandler = (req: Request) => Promise<Response>;
 type EnvSource = Record<string, string | undefined>;

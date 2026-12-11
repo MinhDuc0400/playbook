@@ -1,10 +1,11 @@
-// Entry bundled into api/_bundle/app.mjs. Every route module must be imported here so the
-// bundle contains it (modules register themselves through registerRoutes).
+// Entry bundled into api/_bundle/app.mjs. Route modules register themselves through registerRoutes;
+// ./routeModules imports all of them so the bundle contains them.
 import { createAuthPort } from '../auth/port';
 import { createNeonDb, createPgliteDb } from '../db/client';
 import type { Db } from '../db/client';
 import { readEnv } from '../env';
 import { createApp } from './app';
+import './routeModules';
 
 type Handler = (req: Request) => Promise<Response>;
 

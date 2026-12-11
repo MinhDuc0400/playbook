@@ -1,6 +1,6 @@
 import { Pool, neonConfig } from '@neondatabase/serverless';
 import { PGlite } from '@electric-sql/pglite';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
@@ -38,10 +38,18 @@ export function rowsOf<T>(res: unknown): T[] {
   return (Array.isArray(res) ? res : (res as { rows: T[] }).rows) as T[];
 }
 
-/** Next value of the global record version sequence. */
+/**
+ * Next record version (FR-SYNC-05). Call it inside the writing transaction, as the last step before the write:
+ * UPDATE ... RETURNING locks the single counter row until commit, so concurrent writers serialize here and
+ * versions commit in increasing order (a pull cursor never passes a version that commits later). A rolled back
+ * transaction gives its version back.
+ */
 export async function nextVersion(tx: Db): Promise<number> {
-  const res = await tx.execute(sql`select nextval('record_version')::text as v`);
-  const row = rowsOf<{ v: string }>(res)[0];
-  if (!row) throw new Error('record_version returned no row');
+  const [row] = await tx
+    .update(schema.recordVersionCounter)
+    .set({ v: sql`${schema.recordVersionCounter.v} + 1` })
+    .where(eq(schema.recordVersionCounter.id, 1))
+    .returning({ v: schema.recordVersionCounter.v });
+  if (!row) throw new Error('record_version_counter has no row');
   return Number(row.v);
 }

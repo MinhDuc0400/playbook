@@ -168,28 +168,71 @@ Live tracker. Status: todo / in progress / review / done.
   - T14.I3 fix round 1: FR-TEAM tags in code comments now match SRS §16 (see D-74 "Requirement tags"); D-74 gains
     the removal-notice and T-SRV-05 timeout notes and an exact auto-save statement.
   - Next: phase 4 (share links).
+- Phase 4 (share links) done. BE track T14.23 (create, list, revoke, public view through the allow-list
+  `toPublicShare`) and FE track T14.24–T14.25 ("Chia sẻ link" dialog, my-links lists, public viewer at `/s/<id>`)
+  merged before T14.I4. T14.I4 adds e2e `24-share`: a member shares an install whose matchup uses a lineup of
+  athletes with distinctive names; a fresh browser context (no cookies, no storage) opens the link: the slide
+  plays, no sign-in prompt or app chrome, no `flagbook` IndexedDB, no service worker registration, and neither the
+  page HTML nor the `/api/shares/<id>` body holds an athlete name, the lineup name or id, `overrides` or `stats`;
+  the owner revokes and the reload shows "Link không còn hiệu lực"; `/s/` and `/s/a/b` show the same; the owner
+  shares two plays in Simple mode (D-26 amendment, no "Xuất JSON") and revokes from Settings. One product fix: the
+  plays viewer printed "<n> play" twice under the default title. `vercel.json` sends `X-Robots-Tag: noindex` on
+  `/s/(.*)` (T-SRV-22). Share rules as built: D-75. Tests: unit 2260 passed (218 files); e2e 91 passed, 11
+  skipped, 2 failed (only the known `05-player-level` "weak CB1", chromium and webkit, failing since 2026-12-04).
+  - Known: the API function bundle (`api/_bundle/app.mjs`, 2.4 MB) imports `@electric-sql/pglite` statically (as
+    an external, from `server/db/client.ts` and `drizzle-orm/pglite`). Vercel's file tracing will likely pack
+    PGlite's runtime (about 16 MB: wasm, data, JS) into the production function, unused there. A dynamic import
+    alone does not help (esbuild hoists external imports; tracing follows literal dynamic imports); moving the
+    PGlite path out of the production entry is a later cleanup.
 
-### Checklist phía người dùng (Phase 14, agent không chạy)
+| Requirement | Status | Covering tests |
+| --- | --- | --- |
+| FR-ACC-01..03 | done | `session.test.ts`, `AccountMenu.test.tsx`, `firstSignIn.test.ts`, `app.test.ts`, E2E 21, 22 |
+| FR-TEAM-01..06 | done | `teams.test.ts`, `invites.test.ts`, `pushTeam.test.ts`, `SpaceSwitcher.test.tsx`, `team.test.tsx`, `copy.test.tsx`, `teamReadOnly.test.tsx`, `realServerTeams.test.ts`, E2E 23 |
+| FR-SYNC-01..08 | done | `push.test.ts`, `pull.test.ts`, `versionOrder.test.ts`, `engine.test.ts`, `scheduler.test.ts`, `spaces.test.ts`, `importSpaces.test.ts`, `realServer.test.ts`, E2E 22 |
+| FR-SHR-01..04 | done | `shares.test.ts`, `publicShare.test.ts`, `shareDialog.test.tsx`, `sharePage.test.tsx`, `publicBundle.test.ts`, `fakeApiShares.test.ts`, `vercel.test.ts`, E2E 24 |
+| NFR-OFF-01 | done | `pwa.test.ts`, `pwaFlow.test.ts`, E2E 20 |
 
-Làm một lần trước khi bật sign-in trên bản deploy. `<domain>` là domain production của app trên Vercel.
+### Checklist deploy (Phase 14, người dùng tự chạy, agent không chạy)
 
-1. Tạo database: Vercel dashboard → project Flagbook → **Storage** → **Marketplace** → **Neon** → Create, rồi
+Làm một lần trước khi bật sign-in, đội, sync và share link trên bản deploy. `<domain>` là domain production của
+app trên Vercel. Không bao giờ dán giá trị secret vào repo hay vào chat.
+
+1. **Database Neon.** Vercel dashboard → project Flagbook → **Storage** → **Marketplace** → **Neon** → Create, rồi
    **Connect** vào project cho Production và Preview. Vercel tự thêm `DATABASE_URL` (dùng connection string
    pooled).
-2. Tạo Google OAuth client: Google Cloud Console → APIs & Services → **OAuth consent screen** (External, điền tên
+2. **Google OAuth client.** Google Cloud Console → APIs & Services → **OAuth consent screen** (External, điền tên
    app và email), rồi **Credentials** → Create credentials → **OAuth client ID** → loại **Web application**.
    - Authorized JavaScript origins: `https://<domain>`
    - Authorized redirect URIs: `https://<domain>/api/auth/callback/google`
    - Lưu lại Client ID và Client secret.
-3. Set env vars trong Vercel (Settings → Environment Variables, cho Production và Preview):
+3. **Env vars trong Vercel** (Settings → Environment Variables, cho Production và Preview). Code đọc đúng các tên
+   này (`server/env.ts`):
    - `DATABASE_URL` (đã có từ bước 1)
-   - `BETTER_AUTH_SECRET`: chuỗi ngẫu nhiên, ví dụ `openssl rand -base64 32`
+   - `BETTER_AUTH_SECRET`: chuỗi ngẫu nhiên, ví dụ tạo bằng `openssl rand -base64 32`
    - `BETTER_AUTH_URL`: `https://<domain>`
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: từ bước 2
-   - Không set `FLAGBOOK_TEST_AUTH` hay `FLAGBOOK_PGLITE` trên Vercel (chỉ dùng cho test local).
-4. Chạy migration vào Neon từ máy: `DATABASE_URL='<connection string của Neon>' pnpm db:migrate`. Kết quả mong đợi:
-   `migrations applied`. Chạy lại mỗi khi có migration mới trong `server/db/migrations/`.
-5. Redeploy, rồi mở `https://<domain>/api/me`: phải trả `401` với `{"error":"unauthorized"}` (API và database đã nối).
+   - Không set `FLAGBOOK_TEST_AUTH` hay `FLAGBOOK_PGLITE` trên Vercel (chỉ dùng cho test local; test sign-in tự tắt
+     khi `NODE_ENV=production` hoặc `VERCEL_ENV` là `production` / `preview`). `NODE_ENV` và `VERCEL_ENV` do Vercel
+     tự đặt.
+4. **Migration vào Neon** từ máy, trên master mới nhất:
+   `DATABASE_URL='<connection string của Neon>' pnpm db:migrate`. Kết quả mong đợi: `migrations applied`. Lệnh này
+   chạy mọi file trong `server/db/migrations/` chưa chạy: `0000_big_multiple_man` (bảng của Better Auth, `spaces`,
+   `memberships`, `invites`, `records`, `shares`), `0001_record_version_seq`, `0002_record_version_counter`. Kiểm
+   tra trong Neon SQL editor: `select count(*) from shares;` trả 0 (bảng có rồi). Chạy lại mỗi khi có migration
+   mới.
+5. **Push master** (`git push origin master`); đợi Vercel deploy xong.
+6. **Kiểm tra API:** mở `https://<domain>/api/me` → `401` với `{"error":"unauthorized"}` (API và database đã nối).
+   Mở `https://<domain>/s/abc` → trang "Link không còn hiệu lực"; response headers có `X-Robots-Tag: noindex`.
+7. **Thử trên production** (hai tài khoản Google A và B):
+   1. A: mở `https://<domain>`, "Đăng nhập" bằng Google. Play mẫu chuyển vào "Của tôi"; trạng thái "Đã đồng bộ".
+   2. A: switcher → "+ Tạo đội", đặt tên. Trang đội → "Tạo link mời", sao chép link.
+   3. B (trình duyệt hoặc profile khác): mở link mời, đăng nhập Google, "Tham gia". Trang đội của A thấy B (tải lại
+      trang).
+   4. A hoặc B: Playbook → "Chọn" → tích một play → "Chia sẻ link" → "Tạo link" → sao chép.
+   5. Mở link trong cửa sổ ẩn danh (private window): thấy play, không có nút đăng nhập, không hỏi gì.
+   6. Người tạo: Cài đặt → "Link chia sẻ của tôi" → "Thu hồi" → "Thu hồi link". Tải lại cửa sổ ẩn danh: "Link không
+      còn hiệu lực".
 
 ## Open questions / blockers
 

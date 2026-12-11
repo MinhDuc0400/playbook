@@ -717,3 +717,40 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   records on the server.
 - File `ui` no longer overwrites this device's wristband picks, except for the active space on replace.
 - Code: `src/lib/io/` (T14.10). SRS FR-IO-02 notes this decision.
+
+## D-73 Sync rules as built (Phase 14, T14.11–T14.16, checked end to end in T14.I2)
+- Context: D-71 and the spec describe the sync plan. This records what was built and tested against the real
+  server (unit tests over the in-process server app, e2e `22-sync` with two browser contexts of one account).
+- **No last write wins.** Every push carries `baseVersion`; the server writes only when it still equals the stored
+  version. A stale edit (or an edit of a record deleted elsewhere) is kept on the client as a new record named
+  `<name> (xung đột)` in the same space and pushed as new; the original id takes the server copy. A stale delete
+  is dropped and the record comes back on pull. A stale put whose `current` already holds exactly the local data
+  (our own push whose response was lost) counts as accepted, not as a conflict; the comparison ignores key order
+  and undefined members (jsonb reorders keys). FR-SYNC-04 ("last write wins") is superseded by this rule.
+- **Delete of an unknown record** with `baseVersion: null` (created and deleted before it ever reached the server)
+  is accepted with `version: 0`: nothing is stored, no tombstone, so a delete can never reserve an id. With a
+  non-null base it is `stale`.
+- **Schema versions per request.** An older client gets 426 `update-required`; a newer client than the deployment
+  gets 409 `conflict` with message `server-outdated`. Nothing in either request is processed; the client keeps its
+  outbox and shows "Lỗi đồng bộ" until a later run succeeds. Pulled records with a newer `schemaVersion` are
+  skipped with the "Có bản mới, tải lại để đồng bộ" notice, and the space's saved cursor is held below them.
+- **Versions** come from a single counter row (`record_version_counter`, bumped with `UPDATE … RETURNING` in the
+  writing transaction), so versions commit in order and a pull cursor never skips a later-committing write.
+- **Tombstones** keep the row with `deleted = true` and `data = null`; pull sends them with `data: null`.
+- **Cursors are per user and per space** (`syncMeta` key `cursors:<userId>`, one number per space). Every space of
+  the user is sent on each pull; a space with no cursor yet is sent as 0 and gets all its records.
+- **A space the pull no longer lists** (left, removed, deleted) is removed from the device, but only if this user
+  had pulled it before. Records with a pending put are first copied into the personal space as
+  `<name> (bản của tôi)` and queued; then the space's records, settings, outbox rows and wristband picks go.
+- **Triggers** (FR-SYNC-07): app start, sign-in, `online`, 3 s after the last local write, every 5 min while
+  visible, and window focus only when the last attempt (successful or not, `lastAttemptAt`) is over 60 s old. One
+  run at a time per tab and across tabs (Web Lock `flagbook-sync`); triggers during a run collapse into one
+  follow-up.
+- **Request timeout** 30 s: a hung request is aborted and treated as offline, so it never holds the lock.
+- **Sign-out** pushes first; if changes are still unpushed it asks before dropping them. Then it deletes this
+  user's synced spaces from the device and returns to `local`.
+- **First sign-in on a device** moves the `local` playbook into the personal space when the account is empty
+  (samples included, seed ids re-keyed). When the account already has data, a dialog asks: "Gộp dữ liệu trên máy
+  này vào tài khoản" (unchanged samples skipped, the rest re-keyed and pushed) or "Bỏ dữ liệu trên máy này" (the
+  account is used as is; `local` stays on the device). Done once per user and device.
+- Code: `server/sync/`, `src/sync/`. SRS §16 points here.

@@ -134,6 +134,16 @@ Live tracker. Status: todo / in progress / review / done.
   `vite dev` / `vite preview` (`server/dev/vitePlugin.ts`), adds e2e `20-offline-shell` and `21-api-wiring`, and
   a route-registry check (every `API` key has a handler; later routes answer 501 until they land). Next: phase 2
   (sync).
+- Phase 2 (sync) done. BE track T14.11–T14.12 (push with version checks, pull with per-space cursors) and FE track
+  T14.13–T14.16 (API client and session, sync engine with "(xung đột)" copies, triggers and status indicator,
+  first sign-in migration and sign-out) merged in T14.I2. T14.I2 adds e2e `22-sync` (two browser contexts of one
+  test account against the local API: first sign-in moves the samples into "Của tôi", the second device drops its
+  own, rename shows after focus, offline edit waits as "Offline · 1 thay đổi chờ", concurrent offline edits end
+  as one "(xung đột)" copy with no edit lost) and `src/sync/__tests__/realServer.test.ts` (engine against the
+  in-process server: push/pull round-trip is deep-equal, lost-response dedupe, settings validation, per-space
+  cursors). No product fix was needed. Sync rules as built: D-73. Tests: unit 2038 passed (194 files); e2e 83
+  passed, 11 skipped, 2 failed (the known `05-player-level` "weak CB1" failure, chromium and webkit, failing since
+  2026-12-04, unrelated). Next: phase 3 (teams).
 
 ### Checklist phía người dùng (Phase 14, agent không chạy)
 

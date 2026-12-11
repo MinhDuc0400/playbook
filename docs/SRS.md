@@ -1156,6 +1156,8 @@ Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-11-teams-sync-design.
 | FR-SHR-04 | Link của install xem được cả matchup playback |
 | NFR-OFF-01 | Mở được khi offline sau lần tải đầu trên thiết bị đó (PWA cài được) |
 
+Luật sync đã làm (version check thay cho last write wins ở FR-SYNC-04, bản "(xung đột)", cursor, trigger, đăng nhập lần đầu, đăng xuất): xem D-73.
+
 ## 17. Câu hỏi mở
 
 Cần chốt trước phase 0. Chưa chốt thì dùng giá trị mặc định đã ghi trong tài liệu.

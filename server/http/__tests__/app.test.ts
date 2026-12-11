@@ -9,7 +9,7 @@ import { readEnv } from '../../env';
 import { spaces } from '../../db/schema';
 import { call, createTestApp } from '../../test/client';
 import type { TestApp } from '../../test/client';
-import { createApp, registerRoutes } from '../app';
+import { createApp, registerRoutes, registeredRoutes } from '../app';
 
 const alice: SessionUser = { id: 'u-alice', name: 'Alice', email: 'alice@example.com' };
 
@@ -132,11 +132,19 @@ describe('server http app', () => {
 
   it('a throwing handler returns 500 and resolves', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // the route table is module state: put the real handler back so later tests see it
+    const original = registeredRoutes().myShares;
     registerRoutes({ myShares: () => Promise.reject(new Error('boom')) });
-    const res = await call(t.app, 'GET', '/api/shares', { user: alice });
-    expect(res.status).toBe(500);
-    expect(spy).toHaveBeenCalled();
-    spy.mockRestore();
+    try {
+      const res = await call(t.app, 'GET', '/api/shares', { user: alice });
+      expect(res.status).toBe(500);
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      registerRoutes({ myShares: original });
+      spy.mockRestore();
+    }
+    const after = await call(t.app, 'GET', '/api/shares', { user: alice });
+    expect(after.status).toBe(200);
   });
 
   it('malformed test cookie is treated as signed out', async () => {

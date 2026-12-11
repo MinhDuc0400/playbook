@@ -206,3 +206,22 @@ export class Notices {
     this.byKind.clear();
   }
 }
+
+/**
+ * Delete everything the device holds for these synced spaces: records, space settings, outbox rows, `spaces` rows
+ * and the device's wristband picks for them. Never touches `local`. Callers decide which spaces may go.
+ */
+export async function deleteSpaces(db: SyncDb, spaceIds: Iterable<SpaceId>): Promise<void> {
+  const ids = [...new Set(spaceIds)].filter((id) => id !== 'local');
+  if (ids.length === 0) return;
+  for (const t of WRITE_ORDER) await db[t].where('spaceId').anyOf(ids).delete();
+  await db.spaceSettings.bulkDelete(ids);
+  await db.outbox.where('spaceId').anyOf(ids).delete();
+  await db.spaces.bulkDelete(ids);
+  const app = await db.settings.get('app');
+  const picks = app?.ui.wristbandBySpace;
+  if (app && picks && ids.some((id) => id in picks)) {
+    const rest = Object.fromEntries(Object.entries(picks).filter(([id]) => !ids.includes(id)));
+    await db.settings.put({ ...app, ui: { ...app.ui, wristbandBySpace: rest } });
+  }
+}

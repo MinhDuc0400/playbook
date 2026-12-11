@@ -1,7 +1,8 @@
 /** First-open seeding (FR-DAT-05, FR-DAT-04) and versioned sample content (D-42). */
 import { LOCAL_SPACE_ID } from '@/api/contract';
 import { createDefaultSettings, normalizeSettings } from '@/domain/defaults';
-import type { Stored } from '@/domain/spaces';
+import { META_KEYS, type Stored } from '@/domain/spaces';
+import type { ID } from '@/domain/types';
 import { withDbErrors } from '../errors';
 import { getDb } from '../schema';
 import { BANGKOK_IDS, createBangkokContent, SPY_ZONE_V2, spyZone, upgradeToPairRead } from './bangkok';
@@ -93,4 +94,46 @@ export async function ensureSeeded(now: number = Date.now()): Promise<{ seeded: 
       return { seeded: false };
     });
   });
+}
+
+/** Current seed content by id (timestamps 0, default fields), built once. */
+let currentSeed: Map<ID, object> | null = null;
+function seedById(): Map<ID, object> {
+  if (!currentSeed) {
+    const v2 = createBangkokContent(0, createDefaultSettings().fields['5v5']);
+    const all: { id: ID }[] = [...createSamplePlays(0), ...v2.plays, ...v2.matchups, v2.install];
+    currentSeed = new Map(all.map((r) => [r.id, r]));
+  }
+  return currentSeed;
+}
+
+const IGNORED = new Set<string>([...META_KEYS, 'createdAt', 'updatedAt']);
+
+/** Deep equality of JSON-like values; key order and undefined-valued keys do not matter. */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  const ka = Object.keys(ra).filter((k) => ra[k] !== undefined);
+  const kb = Object.keys(rb).filter((k) => rb[k] !== undefined);
+  return ka.length === kb.length && ka.every((k) => k in rb && deepEqual(ra[k], rb[k]));
+}
+
+function content(rec: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rec)) if (!IGNORED.has(k)) out[k] = v;
+  return out;
+}
+
+/**
+ * A built-in sample the user never changed (spec "First sign-in on a device", step 1): its id is a seed id and its
+ * content equals the current seed set's record of that id (sample plays, Bangkok content with the default field),
+ * ignoring sync meta and `createdAt` / `updatedAt`. A sample from an older seed version or built on a customised
+ * field counts as changed, so it is kept rather than dropped.
+ */
+export function isUnchangedSample(rec: { id: ID }): boolean {
+  const seed = seedById().get(rec.id);
+  return seed !== undefined && deepEqual(content(rec), content(seed));
 }

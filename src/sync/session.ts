@@ -105,15 +105,25 @@ export async function signIn(): Promise<void> {
   }
 }
 
-export async function signOut(): Promise<void> {
+/** Make every refreshSession already in flight a no-op (sign-out has started deleting the session's data). */
+export function cancelPendingRefresh(): void {
+  generation++;
+}
+
+/**
+ * Last step of a sign-out (the data handling is in signOut.ts): better-auth sign-out (a failure only warns),
+ * snapshot cleared, state signed-out, active space `local`. Cancels refreshes in flight before and after the
+ * server call, so none of them can bring the session back.
+ */
+export async function endSession(): Promise<void> {
   generation++;
   try {
     await authClient().signOut();
   } catch (e) {
     console.warn('signOut: server call failed, clearing the local session anyway', e);
   }
+  generation++;
   await getDb().syncMeta.delete(SESSION_KEY);
   setSession({ status: 'signed-out' });
   setActiveSpaceId(LOCAL_SPACE_ID);
-  // TODO(spec "First sign-in on a device (migration)", last paragraph): push the outbox, then delete synced spaces locally.
 }

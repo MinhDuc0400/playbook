@@ -12,7 +12,8 @@ import { lineupsRepo } from './repos/lineups';
 import { matchupsRepo } from './repos/matchups';
 import { playsRepo } from './repos/plays';
 import { settingsRepo } from './repos/settings';
-import { getSpaceKind, type SpaceKindOrLocal } from './spaces';
+import type { SpaceInfo } from '@/api/contract';
+import { getSpaceKind, listSessionSpaces, type SpaceKindOrLocal } from './spaces';
 
 export function usePlays(): Play[] | undefined {
   const space = useActiveSpaceId();
@@ -81,4 +82,8 @@ export function useDbSnapshot(): DbSnapshot | undefined {
 export function useActiveSpaceKind(): SpaceKindOrLocal | undefined {
   const space = useActiveSpaceId();
   return useLiveQuery(() => getSpaceKind(space), [space]);
+}
+/** Synced spaces of the current session (never another account's leftovers); undefined while loading. */
+export function useSpaces(): SpaceInfo[] | undefined {
+  return useLiveQuery(() => listSessionSpaces(), []);
 }

@@ -3,7 +3,7 @@ import { getActiveSpaceId, setActiveSpaceId } from '@/db/activeSpace';
 import type { RecordKind, SessionUser } from '@/api/contract';
 import { getDb, resetDb } from '@/db/schema';
 import { ApiHttpError, OfflineError, createApiClient, type ApiClient } from '../apiClient';
-import { getSession, refreshSession, signOut } from '../session';
+import { endSession, getSession, refreshSession } from '../session';
 import { createFakeApi } from './fakeApi';
 
 const signOutMock = vi.hoisted(() => vi.fn(async () => undefined));
@@ -129,7 +129,7 @@ describe('session', () => {
     expect(getActiveSpaceId()).toBe('local');
   });
 
-  it('a refresh in flight when signOut runs cannot undo it', async () => {
+  it('a refresh in flight when endSession runs cannot undo it', async () => {
     const api = createFakeApi({ user: USER });
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
@@ -138,7 +138,7 @@ describe('session', () => {
       return api.me();
     });
     const pending = refreshSession(slow);
-    await signOut();
+    await endSession();
     release();
     await pending;
     expect(getSession()).toEqual({ status: 'signed-out' });
@@ -146,12 +146,12 @@ describe('session', () => {
     expect(await getDb().spaces.count()).toBe(0);
   });
 
-  it('signOut clears state and snapshot, sets space local, survives a failing server call', async () => {
+  it('endSession clears state and snapshot, sets space local, survives a failing server call', async () => {
     await refreshSession(createFakeApi({ user: USER }));
     setActiveSpaceId('sp-u1');
     signOutMock.mockRejectedValueOnce(new Error('offline'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    await signOut();
+    await endSession();
     warn.mockRestore();
     expect(signOutMock).toHaveBeenCalled();
     expect(getSession()).toEqual({ status: 'signed-out' });

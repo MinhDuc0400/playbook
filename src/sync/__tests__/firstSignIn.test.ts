@@ -328,6 +328,20 @@ describe('first sign-in on a device', () => {
     expect(await afterSignIn(api)).toEqual({ personalSpaceId: ME, result: 'already' });
     expect(await getDb().plays.get('p-later')).toMatchObject({ spaceId: 'local' });
   });
+
+  it('T-ACC-28 signing in again on a migrated device leaves `local` for the personal space', async () => {
+    const { api } = setup();
+    await refreshSession(api);
+    expect(await afterSignIn(api)).toEqual({ personalSpaceId: ME, result: 'nothing' });
+    setActiveSpaceId('local'); // e.g. the session ended and the user signed in again
+    expect(await afterSignIn(api)).toEqual({ personalSpaceId: ME, result: 'already' });
+    expect(getActiveSpaceId()).toBe(ME);
+
+    // a team space the user picked stays picked
+    setActiveSpaceId('team1');
+    expect(await afterSignIn(api)).toEqual({ personalSpaceId: ME, result: 'already' });
+    expect(getActiveSpaceId()).toBe('team1');
+  });
 });
 
 describe('seeding', () => {

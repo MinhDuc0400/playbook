@@ -141,6 +141,19 @@ describe('session', () => {
     expect(getActiveSpaceId()).toBe('local');
   });
 
+  it('T-ACC-17 401 forgets that this user migrated `local`, so the next sign-in offers the merge again', async () => {
+    await refreshSession(createFakeApi({ user: USER }));
+    const db = getDb();
+    await db.syncMeta.bulkPut([
+      { key: 'migrated:u1', value: { at: 1, result: 'moved' } },
+      { key: 'migrated:other', value: { at: 1, result: 'moved' } },
+    ]);
+    await refreshSession(stub(async () => null));
+    expect(await db.syncMeta.get('migrated:u1')).toBeUndefined();
+    expect(await db.syncMeta.get('migrated:other')).toBeDefined();
+    expect(await db.syncMeta.get('session')).toBeUndefined();
+  });
+
   it('a refresh in flight when endSession runs cannot undo it', async () => {
     const api = createFakeApi({ user: USER });
     let release!: () => void;

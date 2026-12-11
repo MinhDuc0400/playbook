@@ -55,7 +55,8 @@ async function fallbackToSnapshot(): Promise<SessionState> {
 }
 
 /**
- * Asks the server who we are. Never deletes records or outbox rows. Only a 401 signs the user out; offline,
+ * Asks the server who we are. Never deletes records or outbox rows. Only a 401 signs the user out (and clears the
+ * user's `migrated:<userId>` flag, so the next sign-in migrates `local` again); offline,
  * 5xx, other 4xx and unparseable bodies fall back to the saved snapshot (T-ACC-12). `spaces` rows are upserted
  * when the server answered signed-in, never deleted.
  */
@@ -73,7 +74,13 @@ export async function refreshSession(api: ApiClient): Promise<SessionState> {
   }
   if (gen !== generation) return getSession();
   if (!me) {
-    await db.syncMeta.delete(SESSION_KEY);
+    // The server ended the session. Also forget that this user's `local` playbook was migrated: what was drawn in
+    // `local` while signed out is offered to the account again on the next sign-in (firstSignIn.ts).
+    await db.transaction('rw', db.syncMeta, async () => {
+      const snap = await readSnapshot();
+      await db.syncMeta.delete(SESSION_KEY);
+      if (snap) await db.syncMeta.delete(`migrated:${snap.user.id}`);
+    });
     setActiveSpaceId(LOCAL_SPACE_ID);
     return setSession({ status: 'signed-out' });
   }

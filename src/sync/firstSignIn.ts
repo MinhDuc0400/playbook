@@ -7,7 +7,7 @@
 import type { Table, Transaction } from 'dexie';
 import { nanoid } from 'nanoid';
 import { LOCAL_SPACE_ID } from '@/api/contract';
-import { isSyncedSpace, setActiveSpaceId } from '@/db/activeSpace';
+import { getActiveSpaceId, isSyncedSpace, setActiveSpaceId } from '@/db/activeSpace';
 import { putRecords } from '@/db/repos/base';
 import { SPACE_SETTING_KEYS } from '@/db/repos/settings';
 import { queueChange } from '@/db/outbox';
@@ -295,7 +295,8 @@ export async function forgetOtherAccounts(userId: string): Promise<void> {
 
 /**
  * What App runs when the session is signed in (online): clear other accounts' leftovers, then migrate if this user
- * has not on this device. Returns null when signed out or no personal space is known yet.
+ * has not on this device; if it already has, an active `local` space switches to the personal space. Returns null
+ * when signed out or no personal space is known yet.
  */
 export async function afterSignIn(
   api: ApiClient,
@@ -309,7 +310,11 @@ export async function afterSignIn(
     snap.spaces.find((s) => s.kind === 'personal' && s.ownerId === userId)?.id ??
     (await storedPersonalSpaceId(db, userId));
   if (!personal) return null;
-  if (await isMigrated(userId)) return { personalSpaceId: personal, result: 'already' };
+  if (await isMigrated(userId)) {
+    // signed in again on a device that already migrated: `local` is never the place to work while signed in
+    if (getActiveSpaceId() === LOCAL_SPACE_ID) setActiveSpaceId(personal);
+    return { personalSpaceId: personal, result: 'already' };
+  }
   return {
     personalSpaceId: personal,
     result: await migrateLocalToPersonal({ api, personalSpaceId: personal }),

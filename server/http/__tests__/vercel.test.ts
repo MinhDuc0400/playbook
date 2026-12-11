@@ -36,6 +36,11 @@ describe('vercel function entry', () => {
     for (const p of ['/', '/play/x', '/api/shares/abc', '/settings']) expect(noindex(p)).toBe(false);
   });
 
+  it('T-SRV-24 package.json requires Node >= 22 (the Neon pool uses the global WebSocket)', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { engines?: { node?: string } };
+    expect(pkg.engines?.node).toBe('>=22');
+  });
+
   // Built once for both bundle tests (esbuild takes a few seconds).
   let bundle: string | undefined;
   function buildBundle(): string {

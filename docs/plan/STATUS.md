@@ -128,6 +128,34 @@ Live tracker. Status: todo / in progress / review / done.
 ## 2026-12-11 Teams & sync (D-71, Phase 14)
 - T14.1 done: backend dependencies (drizzle, Neon driver, Better Auth, PWA plugin, PGlite), `server/` lint boundary,
   `.env.example`, SRS §16, D-71. `build` does not yet run the server bundle step (added in T14.5).
+- Phase 14 progress: phase 1 done. T14.1–T14.2 (contract), BE track T14.3–T14.5 (Postgres schema, HTTP app,
+  sign-in, `/api/me`, Vercel function), FE track T14.6–T14.10 (spaces + outbox in Dexie v5, settings split, PWA
+  shell, copy domain, import into the active space, D-72) merged in T14.I1. T14.I1 also serves `/api/*` from
+  `vite dev` / `vite preview` (`server/dev/vitePlugin.ts`), adds e2e `20-offline-shell` and `21-api-wiring`, and
+  a route-registry check (every `API` key has a handler; later routes answer 501 until they land). Next: phase 2
+  (sync).
+
+### Checklist phía người dùng (Phase 14, agent không chạy)
+
+Làm một lần trước khi bật sign-in trên bản deploy. `<domain>` là domain production của app trên Vercel.
+
+1. Tạo database: Vercel dashboard → project Flagbook → **Storage** → **Marketplace** → **Neon** → Create, rồi
+   **Connect** vào project cho Production và Preview. Vercel tự thêm `DATABASE_URL` (dùng connection string
+   pooled).
+2. Tạo Google OAuth client: Google Cloud Console → APIs & Services → **OAuth consent screen** (External, điền tên
+   app và email), rồi **Credentials** → Create credentials → **OAuth client ID** → loại **Web application**.
+   - Authorized JavaScript origins: `https://<domain>`
+   - Authorized redirect URIs: `https://<domain>/api/auth/callback/google`
+   - Lưu lại Client ID và Client secret.
+3. Set env vars trong Vercel (Settings → Environment Variables, cho Production và Preview):
+   - `DATABASE_URL` (đã có từ bước 1)
+   - `BETTER_AUTH_SECRET`: chuỗi ngẫu nhiên, ví dụ `openssl rand -base64 32`
+   - `BETTER_AUTH_URL`: `https://<domain>`
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: từ bước 2
+   - Không set `FLAGBOOK_TEST_AUTH` hay `FLAGBOOK_PGLITE` trên Vercel (chỉ dùng cho test local).
+4. Chạy migration vào Neon từ máy: `DATABASE_URL='<connection string của Neon>' pnpm db:migrate`. Kết quả mong đợi:
+   `migrations applied`. Chạy lại mỗi khi có migration mới trong `server/db/migrations/`.
+5. Redeploy, rồi mở `https://<domain>/api/me`: phải trả `401` với `{"error":"unauthorized"}` (API và database đã nối).
 
 ## Open questions / blockers
 

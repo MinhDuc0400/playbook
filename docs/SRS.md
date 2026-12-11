@@ -924,7 +924,7 @@ interface ExportFile {
 | Mã | Yêu cầu | Ưu tiên |
 | --- | --- | --- |
 | FR-IO-01 | Export toàn bộ dữ liệu ra 1 file JSON | P0 |
-| FR-IO-02 | Import: validate bằng Zod, migrate nếu `schemaVersion` cũ, báo cáo số record thêm/cập nhật/bỏ qua | P0 |
+| FR-IO-02 | Import: validate bằng Zod, migrate nếu `schemaVersion` cũ, báo cáo số record thêm/cập nhật/bỏ qua. D-72: import vào space đang mở, không chép `seedVersion` / `schemaVersion` lên máy; Thay thế chỉ xóa space đang mở, bị chặn trong đội | P0 |
 | FR-IO-03 | Chế độ import: Gộp (trùng id thì giữ bản có `updatedAt` mới hơn, hoặc tạo bản sao id mới) hoặc Thay thế toàn bộ (hỏi xác nhận) | P0 |
 | FR-IO-04 | Gọi `navigator.storage.persist()` lần đầu mở app để trình duyệt không tự xóa dữ liệu | P0 |
 | FR-IO-05 | Banner nhắc backup nếu lần export gần nhất cách đây > 14 ngày | P1 |

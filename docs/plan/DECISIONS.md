@@ -706,3 +706,14 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   Dexie, stores or UI imports, enforced by ESLint). Last write wins in server order is enough because most records
   have a single writer.
 - Spec: `docs/superpowers/specs/2026-12-11-teams-sync-design.md`. SRS §16 holds the requirements.
+
+## D-72 Import does not restore device seed state; replace clears only the active space (Phase 14)
+- Context: with spaces (T14.6) and the settings split (T14.7), a JSON import writes into the active space, while
+  `seedVersion`, `schemaVersion` and wristband picks are device state.
+- Decision: a JSON import no longer copies `seedVersion` or `schemaVersion` onto the device row, in any space.
+  Restoring an old backup used to re-add sample plays the user had deleted, and to run the seed upgrades on
+  restored samples. Now neither happens.
+- Import "replace" clears only the active space, is refused in a team, and in personal also deletes the synced
+  records on the server.
+- File `ui` no longer overwrites this device's wristband picks, except for the active space on replace.
+- Code: `src/lib/io/` (T14.10). SRS FR-IO-02 notes this decision.

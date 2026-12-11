@@ -1,0 +1,70 @@
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetDb } from '@/db/schema';
+import { useSyncStore } from '@/store/syncStore';
+import { resetSession, refreshSession } from '@/sync/session';
+import { createFakeApi } from '@/sync/__tests__/fakeApi';
+import { SyncNotices } from '../SyncNotices';
+import { SyncStatus } from '../SyncStatus';
+
+beforeEach(async () => {
+  await resetDb();
+  resetSession();
+  useSyncStore.getState().reset();
+});
+afterEach(cleanup);
+
+async function signIn(): Promise<void> {
+  await act(async () => {
+    await refreshSession(createFakeApi());
+  });
+}
+
+describe('SyncStatus', () => {
+  it('T-SYNC-90 status shows pending count offline', async () => {
+    await signIn();
+    render(<SyncStatus />);
+    expect(screen.getByText('Đã đồng bộ')).toBeInTheDocument();
+    act(() => useSyncStore.getState().setSyncing());
+    expect(screen.getByText('Đang đồng bộ')).toBeInTheDocument();
+    act(() => useSyncStore.setState({ state: 'offline', pending: 3 }));
+    expect(screen.getByText('Offline · 3 thay đổi chờ')).toBeInTheDocument();
+    act(() => useSyncStore.setState({ state: 'error' }));
+    expect(screen.getByText('Lỗi đồng bộ')).toBeInTheDocument();
+  });
+
+  it('is hidden when signed out', async () => {
+    await act(async () => {
+      await refreshSession({
+        me: async () => null,
+        push: async () => ({ accepted: [], rejected: [] }),
+        pull: async () => ({ spaces: [], records: [], cursors: {}, hasMore: false }),
+      });
+    });
+    const { container } = render(<SyncStatus />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('records outcomes: offline, error, ok with pending, lastSyncAt', () => {
+    const s = useSyncStore.getState();
+    s.applyOutcome({ ok: false, reason: 'offline' }, 2, 10);
+    expect(useSyncStore.getState()).toMatchObject({ state: 'offline', pending: 2 });
+    s.applyOutcome({ ok: false, reason: 'update-required' }, 2, 11);
+    expect(useSyncStore.getState().state).toBe('error');
+    s.applyOutcome({ ok: true, pushed: 1, pulled: 0, conflicts: 0 }, 1, 12);
+    expect(useSyncStore.getState()).toMatchObject({ state: 'synced', pending: 1, lastSyncAt: 12 });
+  });
+});
+
+describe('SyncNotices', () => {
+  it('shows one toast per notice naming the records', () => {
+    render(<SyncNotices />);
+    act(() => {
+      useSyncStore.getState().pushNotice({ kind: 'conflict-copy', names: ['Play A', 'Play B'] });
+      useSyncStore.getState().pushNotice({ kind: 'update-required', names: [] });
+    });
+    expect(screen.getByText('Đã lưu bản xung đột: Play A, Play B')).toBeInTheDocument();
+    expect(screen.getByText('Có bản mới, tải lại để đồng bộ')).toBeInTheDocument();
+    expect(screen.getAllByRole('status')).toHaveLength(2);
+  });
+});

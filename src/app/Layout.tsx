@@ -11,6 +11,7 @@ import { AccountMenu } from './AccountMenu';
 import { BackupBanner } from './BackupBanner';
 import { DbErrorBanner } from './DbErrorBanner';
 import { ShortcutSheet } from './ShortcutSheet';
+import { SyncStatus } from './SyncStatus';
 
 interface NavItem {
   to: string;
@@ -101,6 +102,7 @@ export function Layout(): JSX.Element {
               </NavLink>
             ))}
           </nav>
+          <SyncStatus />
           <AccountMenu />
           {shortcutsButton}
         </header>
@@ -125,6 +127,7 @@ export function Layout(): JSX.Element {
           >
             ☰
           </IconButton>
+          <SyncStatus />
           <AccountMenu />
           {shortcutsButton}
           {menuOpen ? (

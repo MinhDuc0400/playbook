@@ -5,6 +5,8 @@ import { t } from '@/i18n/vi';
 import { bootstrap } from './bootstrap';
 import { createAppRouter } from './router';
 import { useApplyTheme } from './theme';
+import { SyncNotices } from './SyncNotices';
+import { SyncRuntime } from './SyncRuntime';
 import { UpdateBanner } from './UpdateBanner';
 
 function ThemeApplier(): null {
@@ -23,6 +25,8 @@ export function App(): JSX.Element {
     <>
       <ThemeApplier />
       <UpdateBanner />
+      <SyncRuntime />
+      <SyncNotices />
       <RouterProvider router={router} />
     </>
   );

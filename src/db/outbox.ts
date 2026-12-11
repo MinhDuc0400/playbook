@@ -12,6 +12,29 @@ import type { ID } from '@/domain/types';
 import { withDbErrors } from './errors';
 import { getDb } from './schema';
 
+const writeListeners = new Set<() => void>();
+
+/** Subscribe to "a local change was queued and committed" (not fired for pulled writes). Returns unsubscribe. */
+export function onLocalWrite(cb: () => void): () => void {
+  writeListeners.add(cb);
+  return () => {
+    writeListeners.delete(cb);
+  };
+}
+
+/** Notify listeners now. Used after the queueing transaction commits, and by tests. */
+export function emitLocalWrite(): void {
+  for (const cb of [...writeListeners]) cb();
+}
+
+const hooked = new WeakSet<Transaction>();
+/** Emit once per transaction, after it commits (an aborted transaction queued nothing). */
+function emitAfterCommit(tx: Transaction): void {
+  if (hooked.has(tx)) return;
+  hooked.add(tx);
+  tx.on('complete', emitLocalWrite);
+}
+
 export interface OutboxEntry {
   seq?: number;
   recordId: ID;
@@ -25,6 +48,7 @@ export interface OutboxEntry {
 /** Queue one change inside `tx` (its scope must include the `outbox` table). */
 export async function queueChange(tx: Transaction, e: Omit<OutboxEntry, 'seq' | 'queuedAt'>): Promise<void> {
   const outbox = tx.table<OutboxEntry, number>('outbox');
+  emitAfterCommit(tx);
   const now = Date.now();
   const prev = await outbox.where('recordId').equals(e.recordId).first();
   if (!prev) {
@@ -59,4 +83,9 @@ export async function clearOutbox(recordIds: ID[]): Promise<void> {
     const db = getDb();
     await db.transaction('rw', db.outbox, () => db.outbox.where('recordId').anyOf(recordIds).delete());
   });
+}
+
+/** Number of rows waiting to be pushed. */
+export async function countOutbox(): Promise<number> {
+  return withDbErrors(async () => getDb().outbox.count());
 }

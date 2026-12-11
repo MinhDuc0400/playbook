@@ -1,12 +1,21 @@
 /** Browser API client (FR-SYNC-01). Routes come from the frozen `API` table; errors follow `ApiError`. */
+import { z } from 'zod';
 import {
   ApiErrorCodeSchema,
+  InviteInfoSchema,
+  InvitePreviewSchema,
+  MemberInfoSchema,
+  SpaceInfoSchema,
   type ApiErrorCode,
+  type InviteInfo,
+  type InvitePreview,
   type MeResponse,
+  type MemberInfo,
   type PullRequest,
   type PullResponse,
   type PushRequest,
   type PushResponse,
+  type SpaceInfo,
 } from '@/api/contract';
 import { API } from '@/api/routes';
 
@@ -15,6 +24,30 @@ export interface ApiClient {
   push(b: PushRequest): Promise<PushResponse>;
   pull(b: PullRequest): Promise<PullResponse>;
 }
+
+/**
+ * An invite as listed. The server sends `url: ''` in the list (the token is only returned once, by
+ * `createInvite`, FR-TEAM-03); the client drops the field so no list entry can ever show or copy a URL.
+ */
+export type ListedInvite = Omit<InviteInfo, 'url'>;
+
+/** Teams, members and invites (FR-TEAM-01..03). Kept apart from `ApiClient` so sync-only stubs stay small. */
+export interface TeamApi {
+  createTeam(name: string): Promise<SpaceInfo>;
+  renameTeam(spaceId: string, name: string): Promise<void>;
+  deleteTeam(spaceId: string): Promise<void>;
+  members(spaceId: string): Promise<MemberInfo[]>;
+  removeMember(spaceId: string, userId: string): Promise<void>;
+  leave(spaceId: string): Promise<void>;
+  createInvite(spaceId: string): Promise<InviteInfo>;
+  listInvites(spaceId: string): Promise<ListedInvite[]>;
+  revokeInvite(spaceId: string, inviteId: string): Promise<void>;
+  previewInvite(token: string): Promise<InvitePreview>;
+  /** The team's space (role member); already a member → the same, nothing changes. */
+  acceptInvite(token: string): Promise<SpaceInfo>;
+}
+
+export type AppApi = ApiClient & TeamApi;
 
 export class ApiHttpError extends Error {
   status: number;
@@ -79,6 +112,14 @@ function split(route: string): { method: string; path: string } {
   return { method: route.slice(0, i), path: route.slice(i + 1) };
 }
 
+/** `API` route with its `:params` filled in (URL-encoded). */
+function fill(route: string, params: Record<string, string>): string {
+  return route.replace(/:([a-zA-Z]+)/g, (m, name: string) => {
+    const v = params[name];
+    return v === undefined ? m : encodeURIComponent(v);
+  });
+}
+
 async function errorFrom(res: Response): Promise<ApiHttpError> {
   let code: ApiErrorCode = codeFromStatus(res.status);
   let message: string | undefined;
@@ -95,12 +136,16 @@ async function errorFrom(res: Response): Promise<ApiHttpError> {
 
 export const REQUEST_TIMEOUT_MS = 30_000;
 
+const ListedInviteSchema = InviteInfoSchema.transform(({ url: _url, ...rest }): ListedInvite => rest);
+
 export function createApiClient(
   fetchImpl: typeof fetch = (...a) => fetch(...a),
   timeoutMs = REQUEST_TIMEOUT_MS,
-): ApiClient {
-  async function call(route: string, body?: unknown): Promise<Response> {
+): AppApi {
+  async function call(route: string, payload?: unknown): Promise<Response> {
     const { method, path } = split(route);
+    // CSRF guard on the server: every non-GET needs a JSON content type, so it always sends a JSON body.
+    const body = method === 'GET' ? undefined : (payload ?? {});
     // A hung request must not hold the cross-tab sync lock forever: abort after the timeout (kept as offline).
     const ctl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,6 +182,19 @@ export function createApiClient(
     return readJson<T>(res);
   }
 
+  /** A JSON response checked against `schema`; a body that does not match is an ApiParseError. */
+  async function parsed<T>(schema: z.ZodType<T>, route: string, body?: unknown): Promise<T> {
+    const r = schema.safeParse(await json<unknown>(route, body));
+    if (!r.success) throw new ApiParseError(`unexpected response for ${route}`);
+    return r.data;
+  }
+
+  /** A call whose response body is not used (200 or 204). */
+  async function send(route: string, body?: unknown): Promise<void> {
+    const res = await call(route, body);
+    if (!res.ok) throw await errorFrom(res);
+  }
+
   return {
     async me() {
       const res = await call(API.me);
@@ -146,5 +204,16 @@ export function createApiClient(
     },
     push: (b) => json<PushResponse>(API.push, b),
     pull: (b) => json<PullResponse>(API.pull, b),
+    createTeam: (name) => parsed(SpaceInfoSchema, API.createTeam, { name }),
+    renameTeam: (id, name) => send(fill(API.renameTeam, { id }), { name }),
+    deleteTeam: (id) => send(fill(API.deleteTeam, { id })),
+    members: (id) => parsed(z.array(MemberInfoSchema), fill(API.members, { id })),
+    removeMember: (id, userId) => send(fill(API.removeMember, { id, userId })),
+    leave: (id) => send(fill(API.leave, { id })),
+    createInvite: (id) => parsed(InviteInfoSchema, fill(API.createInvite, { id })),
+    listInvites: (id) => parsed(z.array(ListedInviteSchema), fill(API.listInvites, { id })),
+    revokeInvite: (id, inviteId) => send(fill(API.revokeInvite, { id, inviteId })),
+    previewInvite: (token) => parsed(InvitePreviewSchema, fill(API.previewInvite, { token })),
+    acceptInvite: (token) => parsed(SpaceInfoSchema, fill(API.acceptInvite, { token })),
   };
 }

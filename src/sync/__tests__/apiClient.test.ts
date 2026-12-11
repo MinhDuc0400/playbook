@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { API } from '@/api/routes';
-import { ApiHttpError, OfflineError, createApiClient } from '../apiClient';
+import { ApiHttpError, ApiParseError, OfflineError, createApiClient } from '../apiClient';
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -69,5 +69,81 @@ describe('createApiClient', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('createApiClient: teams and invites (FR-TEAM-01..03)', () => {
+  const calls = (f: ReturnType<typeof vi.fn>) =>
+    f.mock.calls.map(([url, init]) => {
+      const i = init as RequestInit | undefined;
+      return {
+        route: `${i?.method} ${String(url)}`,
+        type: new Headers(i?.headers).get('content-type'),
+        body: i?.body,
+      };
+    });
+
+  it('fills route params and sends a JSON body with every non-GET call (CSRF guard)', async () => {
+    const f = vi.fn(async (..._a: Parameters<typeof fetch>) => new Response(null, { status: 204 }));
+    const api = createApiClient(f as unknown as typeof fetch);
+    await api.renameTeam('t 1', 'Ravens');
+    await api.deleteTeam('t1');
+    await api.removeMember('t1', 'u/2');
+    await api.leave('t1');
+    await api.revokeInvite('t1', 'i1');
+    f.mockResolvedValueOnce(json({ id: 't1', kind: 'team', name: 'R', role: 'member', ownerId: 'o' }));
+    expect(await api.acceptInvite('tok')).toMatchObject({ id: 't1', role: 'member' });
+    expect(calls(f)).toEqual([
+      { route: 'PATCH /api/teams/t%201', type: 'application/json', body: '{"name":"Ravens"}' },
+      { route: 'DELETE /api/teams/t1', type: 'application/json', body: '{}' },
+      { route: 'DELETE /api/teams/t1/members/u%2F2', type: 'application/json', body: '{}' },
+      { route: 'POST /api/teams/t1/leave', type: 'application/json', body: '{}' },
+      { route: 'DELETE /api/teams/t1/invites/i1', type: 'application/json', body: '{}' },
+      { route: 'POST /api/invites/tok/accept', type: 'application/json', body: '{}' },
+    ]);
+  });
+
+  it('GET calls carry no body; responses are parsed with the contract schemas', async () => {
+    const member = { userId: 'u', name: 'N', role: 'owner', joinedAt: '2026-12-01' };
+    const f = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/members')) return json([member]);
+      if (url.endsWith('/invites')) return json([{ id: 'i', expiresAt: 'x', uses: 2, url: '' }]);
+      return json({ teamName: 'R', spaceId: 's', alreadyMember: false });
+    });
+    const api = createApiClient(f as unknown as typeof fetch);
+    expect(await api.members('t1')).toEqual([member]);
+    // the server lists url '' : the client drops it, so the UI cannot show or copy it
+    expect(await api.listInvites('t1')).toEqual([{ id: 'i', expiresAt: 'x', uses: 2 }]);
+    expect(await api.previewInvite('tok')).toEqual({ teamName: 'R', spaceId: 's', alreadyMember: false });
+    for (const c of calls(f)) {
+      expect(c.route.startsWith('GET ')).toBe(true);
+      expect(c.body).toBeUndefined();
+    }
+  });
+
+  it('createTeam posts the name and returns the new space; a malformed body is ApiParseError', async () => {
+    const space = { id: 't1', kind: 'team', name: 'Ravens', role: 'owner', ownerId: 'u' };
+    const f = vi.fn(async (..._a: Parameters<typeof fetch>) => json(space, 201));
+    const api = createApiClient(f as unknown as typeof fetch);
+    expect(await api.createTeam('Ravens')).toEqual(space);
+    expect(calls(f)[0]).toEqual({
+      route: API.createTeam,
+      type: 'application/json',
+      body: '{"name":"Ravens"}',
+    });
+    const bad = createApiClient(async () => json({ id: 1 }, 201));
+    await expect(bad.createTeam('x')).rejects.toBeInstanceOf(ApiParseError);
+    await expect(bad.createInvite('t1')).rejects.toBeInstanceOf(ApiParseError);
+    await expect(bad.acceptInvite('tok')).rejects.toBeInstanceOf(ApiParseError);
+  });
+
+  it('a 410 is ApiHttpError gone; offline is OfflineError', async () => {
+    const gone = createApiClient(async () => json({ error: 'gone' }, 410));
+    await expect(gone.acceptInvite('tok')).rejects.toMatchObject({ status: 410, code: 'gone' });
+    const off = createApiClient(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await expect(off.previewInvite('tok')).rejects.toBeInstanceOf(OfflineError);
   });
 });

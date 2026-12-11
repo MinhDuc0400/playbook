@@ -3,6 +3,7 @@ import type { VitePWAOptions } from 'vite-plugin-pwa';
 
 export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: 'prompt',
+  injectRegister: false,
   includeAssets: ['icon.svg'],
   manifest: {
     name: 'Flagbook',
@@ -17,7 +18,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     icons: [
       { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-      { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   },
   workbox: {

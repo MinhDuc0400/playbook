@@ -1,7 +1,17 @@
-/** Delete a play; when matchups use it, list them and offer cancel or cascade (FR-DAT-02). */
+/**
+ * Delete a play; when matchups use it, list them and offer cancel or cascade (FR-DAT-02).
+ * In a team (FR-TEAM-04) a member cannot delete another member's play, nor cascade into records of other
+ * members: the dialog explains why and offers no delete.
+ */
 import { useEffect, useState } from 'react';
 import { Button, Dialog } from '@/components/ui';
-import { deletePlay, getPlayDeleteImpact, type PlayDeleteImpact } from '@/db/repos/cascade';
+import {
+  PlayInUseError,
+  ReadOnlyRecordError,
+  checkPlayDelete,
+  deletePlay,
+  type PlayDeleteImpact,
+} from '@/db/repos/cascade';
 import type { Play } from '@/domain/types';
 import { t } from '@/i18n/vi';
 
@@ -11,9 +21,13 @@ export interface DeletePlayDialogProps {
   onClose: () => void;
 }
 
+/** Why the delete is refused: another member's play, or dependents of other members. */
+type Blocked = 'notYours' | 'blockedByOthers' | null;
+
 export function DeletePlayDialog({ play, open, onClose }: DeletePlayDialogProps): JSX.Element | null {
   const s = t.playbookActions.deleteDialog;
   const [impact, setImpact] = useState<PlayDeleteImpact | null>(null);
+  const [blocked, setBlocked] = useState<Blocked>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -21,10 +35,13 @@ export function DeletePlayDialog({ play, open, onClose }: DeletePlayDialogProps)
     if (!open) return undefined;
     let cancelled = false;
     setImpact(null);
+    setBlocked(null);
     setError(null);
-    getPlayDeleteImpact(play.id).then(
-      (i) => {
-        if (!cancelled) setImpact(i);
+    checkPlayDelete(play.id).then(
+      (c) => {
+        if (cancelled) return;
+        setImpact(c.impact);
+        setBlocked(!c.playWritable ? 'notYours' : c.blockedByOthers ? 'blockedByOthers' : null);
       },
       () => {
         if (!cancelled) setError(s.failed);
@@ -41,20 +58,31 @@ export function DeletePlayDialog({ play, open, onClose }: DeletePlayDialogProps)
     try {
       await deletePlay(play.id, { cascade });
       onClose();
-    } catch {
-      setError(s.failed);
+    } catch (e) {
+      // rights or dependents changed since the dialog opened (a pull): show the refusal instead
+      if (e instanceof ReadOnlyRecordError) setBlocked('notYours');
+      else if (e instanceof PlayInUseError && e.blockedByOthers) {
+        setImpact(e.impact);
+        setBlocked('blockedByOthers');
+      } else setError(s.failed);
       setBusy(false);
     }
   };
 
   const used = impact !== null && impact.matchups.length > 0;
+  const canDelete = impact !== null && blocked === null;
 
   return (
     <Dialog open={open} onClose={onClose} title={s.title}>
       <div className="flex flex-col gap-3" data-testid="delete-dialog">
         {impact === null && !error && <p>{s.loading}</p>}
-        {impact !== null && !used && <p>{s.confirm(play.name)}</p>}
-        {used && (
+        {blocked !== null && (
+          <p role="alert" data-testid="delete-blocked" className="text-amber-800 dark:text-amber-200">
+            {s[blocked]}
+          </p>
+        )}
+        {canDelete && !used && <p>{s.confirm(play.name)}</p>}
+        {used && blocked !== 'notYours' && (
           <>
             <p>{s.inUse(play.name, impact.matchups.length)}</p>
             <ul className="list-disc pl-5">
@@ -87,7 +115,7 @@ export function DeletePlayDialog({ play, open, onClose }: DeletePlayDialogProps)
           <Button data-testid="delete-cancel" onClick={onClose}>
             {s.cancel}
           </Button>
-          {impact !== null && !used && (
+          {canDelete && !used && (
             <Button
               variant="danger"
               data-testid="delete-confirm"
@@ -97,7 +125,7 @@ export function DeletePlayDialog({ play, open, onClose }: DeletePlayDialogProps)
               {s.confirmButton}
             </Button>
           )}
-          {used && (
+          {canDelete && used && (
             <Button
               variant="danger"
               data-testid="delete-cascade"

@@ -20,6 +20,9 @@ export const playbookActions = {
     cascade: 'Xóa cả matchup',
     installItems: (n: number): string => `${n} mục`,
     failed: 'Không thể xóa play.',
+    blockedByOthers:
+      'Play này đang được matchup hoặc Install của thành viên khác sử dụng. Chỉ chủ đội mới xóa được play này.',
+    notYours: 'Play này do thành viên khác tạo. Chỉ người tạo hoặc chủ đội mới xóa được.',
   },
   matchupList: {
     empty: 'Chưa có matchup nào.',

@@ -1,4 +1,7 @@
-/** Left toolbar: one IconButton per TOOLBAR[side] tool (aria-label, shortcut in title, aria-pressed). */
+/**
+ * Left toolbar: one IconButton per TOOLBAR[side] tool (aria-label, shortcut in title, aria-pressed). Read-only
+ * (FR-TEAM-04): only Select stays enabled.
+ */
 import { Button, IconButton } from '@/components/ui';
 import { t } from '@/i18n/vi';
 import { useIsDesktop } from '@/lib/useMediaQuery';
@@ -53,6 +56,7 @@ export function Toolbar(): JSX.Element {
   const side = useEditorStore((s) => s.play?.side ?? 'offense');
   const tool = useEditorStore((s) => s.tool);
   const setTool = useEditorStore((s) => s.setTool);
+  const readOnly = useEditorStore((s) => s.readOnly);
 
   return (
     <div
@@ -75,6 +79,7 @@ export function Toolbar(): JSX.Element {
             aria-pressed={active}
             className={isDesktop ? '' : 'h-10 w-10 shrink-0'}
             variant={active ? 'primary' : 'ghost'}
+            disabled={readOnly && id !== 'select'}
             onClick={() => setTool(id)}
           >
             <ToolIcon id={id} />
@@ -97,6 +102,7 @@ export function Toolbar(): JSX.Element {
             data-testid="btn-delete-selection"
             variant="danger"
             className="min-h-10"
+            disabled={readOnly}
             onClick={() => pressKey('Delete')}
           >
             {t.editor.touch.delete}

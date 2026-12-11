@@ -1,6 +1,8 @@
 /** settings strings (NFR-UX-04). */
 export const settings = {
   title: 'Cài đặt',
+  /** FR-TEAM-04: field, presets and tuning of a team are owner-only. */
+  ownerOnly: 'Cài đặt này dùng chung cho cả đội, chỉ chủ đội mới sửa được.',
   sections: {
     data: 'Dữ liệu',
     appearance: 'Giao diện',

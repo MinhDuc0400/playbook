@@ -76,4 +76,10 @@ export const editor = {
       'area-rule-bad-target': '{slot}: luật khu vực trỏ tới đồng đội không hợp lệ',
     },
   },
+  /** FR-TEAM-04: another member's team play. */
+  readOnly: {
+    banner: (name: string): string => `Play của ${name} — Nhân bản về của tôi để sửa`,
+    someone: 'thành viên khác',
+    copyOut: 'Nhân bản về của tôi',
+  },
 } as const;

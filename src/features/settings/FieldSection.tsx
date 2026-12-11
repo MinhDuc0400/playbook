@@ -1,4 +1,7 @@
-/** Settings → Sân: per-format FieldConfig editor (FR-TUN-02, SRS §4.2). */
+/**
+ * Settings → Sân: per-format FieldConfig editor (FR-TUN-02, SRS §4.2). `readOnly` (a team member, FR-TEAM-04)
+ * disables every control that writes; picking which format to view stays.
+ */
 import { useEffect, useState } from 'react';
 import { Button, Select } from '@/components/ui';
 import { settingsRepo } from '@/db/repos';
@@ -85,7 +88,7 @@ function LineToGain({ format, value }: { format: Format; value: number[] }): JSX
   );
 }
 
-export function FieldSection(): JSX.Element {
+export function FieldSection({ readOnly = false }: { readOnly?: boolean }): JSX.Element {
   const settings = useSettings();
   const [format, setFormat] = useState<Format>('5v5');
   const fields = settings?.fields ?? createDefaultFields();
@@ -108,6 +111,7 @@ export function FieldSection(): JSX.Element {
         <Select
           label={t.tuning.field.defaultFormat}
           data-testid="field-default-format"
+          disabled={readOnly}
           value={settings?.defaultFormat ?? '5v5'}
           onChange={(e) => void settingsRepo.update({ defaultFormat: e.target.value as Format })}
         >
@@ -118,33 +122,35 @@ export function FieldSection(): JSX.Element {
           ))}
         </Select>
       </div>
-      <div className="flex flex-wrap gap-4">
-        {NUM_KEYS.map((k) => (
-          <NumField key={`${format}-${k.name}`} format={format} {...k} value={cfg[k.name]} />
-        ))}
-        <LineToGain key={format} format={format} value={cfg.lineToGain} />
-      </div>
-      <div className="flex flex-col gap-1">
-        {BOOL_KEYS.map((k) => (
-          <label key={k} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              data-testid={`field-${k}`}
-              checked={cfg[k]}
-              onChange={(e) => void patchField(format, { [k]: e.target.checked })}
-            />
-            {t.tuning.field.keys[k]}
-          </label>
-        ))}
-      </div>
-      <div>
-        <Button
-          data-testid="field-reset"
-          onClick={() => void patchField(format, createDefaultFields()[format])}
-        >
-          {t.tuning.field.reset}
-        </Button>
-      </div>
+      <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap gap-4">
+          {NUM_KEYS.map((k) => (
+            <NumField key={`${format}-${k.name}`} format={format} {...k} value={cfg[k.name]} />
+          ))}
+          <LineToGain key={format} format={format} value={cfg.lineToGain} />
+        </div>
+        <div className="flex flex-col gap-1">
+          {BOOL_KEYS.map((k) => (
+            <label key={k} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                data-testid={`field-${k}`}
+                checked={cfg[k]}
+                onChange={(e) => void patchField(format, { [k]: e.target.checked })}
+              />
+              {t.tuning.field.keys[k]}
+            </label>
+          ))}
+        </div>
+        <div>
+          <Button
+            data-testid="field-reset"
+            onClick={() => void patchField(format, createDefaultFields()[format])}
+          >
+            {t.tuning.field.reset}
+          </Button>
+        </div>
+      </fieldset>
     </div>
   );
 }

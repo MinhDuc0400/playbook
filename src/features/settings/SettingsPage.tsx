@@ -1,9 +1,14 @@
-/** Settings screen (SRS §12.1). Sections render in order; Phase 5 appends field/tuning/preset/benchmark. */
+/**
+ * Settings screen (SRS §12.1). Sections render in order; Phase 5 appends field/tuning/preset/benchmark.
+ * FR-TEAM-04: in a team the space sections (field, presets, tuning) are owner-only; a member sees them disabled
+ * with a short note (also while the role is loading). Device preferences stay editable.
+ */
 import type { ReactNode } from 'react';
 import { useFeatures } from '@/config/features';
 import { Select } from '@/components/ui';
 import { settingsRepo } from '@/db/repos';
 import { useSettings } from '@/db/hooks';
+import { useCanWriteSpaceSettings } from '@/db/permissions';
 import type { ThemePref } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { AdvancedToggle } from './AdvancedToggle';
@@ -56,13 +61,48 @@ function AppearanceSection(): JSX.Element {
 interface SectionDef {
   id: string;
   title: string;
-  render: () => ReactNode;
+  /** `readOnly`: the section writes space settings the user may not change (FR-TEAM-04). */
+  render: (readOnly: boolean) => ReactNode;
+  /** Writes the active space's settings (owner-only in a team). */
+  space?: boolean;
+}
+
+/** Every control inside is disabled when `readOnly`. */
+function Locked({ readOnly, children }: { readOnly: boolean; children: ReactNode }): JSX.Element {
+  return (
+    <fieldset disabled={readOnly} className="min-w-0">
+      {children}
+    </fieldset>
+  );
 }
 
 const TUNING_SECTIONS: SectionDef[] = [
-  { id: 'field', title: t.tuning.sections.field, render: () => <FieldSection /> },
-  { id: 'presets', title: t.tuning.sections.presets, render: () => <PresetsSection /> },
-  { id: 'tuning', title: t.tuning.sections.tuning, render: () => <TuningSection /> },
+  {
+    id: 'field',
+    title: t.tuning.sections.field,
+    space: true,
+    render: (readOnly) => <FieldSection readOnly={readOnly} />,
+  },
+  {
+    id: 'presets',
+    title: t.tuning.sections.presets,
+    space: true,
+    render: (readOnly) => (
+      <Locked readOnly={readOnly}>
+        <PresetsSection />
+      </Locked>
+    ),
+  },
+  {
+    id: 'tuning',
+    title: t.tuning.sections.tuning,
+    space: true,
+    render: (readOnly) => (
+      <Locked readOnly={readOnly}>
+        <TuningSection />
+      </Locked>
+    ),
+  },
   { id: 'benchmark', title: t.tuning.sections.benchmark, render: () => <BenchmarkSection /> },
 ];
 
@@ -75,13 +115,20 @@ const BASE_SECTIONS: SectionDef[] = [
 export default function SettingsPage(): JSX.Element {
   const { showTuningSettings } = useFeatures();
   const sections = showTuningSettings ? [...TUNING_SECTIONS, ...BASE_SECTIONS] : BASE_SECTIONS;
+  // Space settings stay read-only until the role is known (never flash editable controls to a member).
+  const readOnly = useCanWriteSpaceSettings() !== true;
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-8 p-4 sm:p-6" data-testid="page-settings">
       <h1 className="text-xl font-semibold">{t.settings.title}</h1>
       {sections.map((s) => (
         <section key={s.id} data-testid={`settings-section-${s.id}`} className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">{s.title}</h2>
-          {s.render()}
+          {s.space && readOnly ? (
+            <p data-testid="settings-owner-only" className="text-sm text-amber-800 dark:text-amber-200">
+              {t.settings.ownerOnly}
+            </p>
+          ) : null}
+          {s.render(s.space === true && readOnly)}
         </section>
       ))}
     </div>

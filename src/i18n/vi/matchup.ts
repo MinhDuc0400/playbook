@@ -92,4 +92,6 @@ export const matchup = {
     targets: 'Phân bố target',
     none: '—',
   },
+  /** FR-TEAM-04: another member's team matchup. */
+  readOnly: 'Matchup của thành viên khác: chỉ xem và chạy, không lưu thay đổi.',
 } as const;

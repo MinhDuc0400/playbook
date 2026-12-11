@@ -31,7 +31,9 @@ async function build(): Promise<Handler> {
 export async function fetchHandler(req: Request): Promise<Response> {
   try {
     handler ??= build();
-    return await (await handler)(req);
+    return await (
+      await handler
+    )(req);
   } catch (err) {
     handler = undefined;
     console.error('flagbook api failed', err);

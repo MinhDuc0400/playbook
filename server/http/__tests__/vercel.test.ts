@@ -36,17 +36,44 @@ describe('vercel function entry', () => {
     for (const p of ['/', '/play/x', '/api/shares/abc', '/settings']) expect(noindex(p)).toBe(false);
   });
 
-  it('T-SRV-21 bundle answers GET /api/me with 401', { timeout: 60_000 }, async () => {
+  // Built once for both bundle tests (esbuild takes a few seconds).
+  let bundle: string | undefined;
+  function buildBundle(): string {
+    if (bundle) return bundle;
     const outfile = join(tmp, 'app.mjs');
     execFileSync(process.execPath, ['scripts/build-server.mjs', '--outfile', outfile], {
       stdio: 'pipe',
     });
-    process.env.FLAGBOOK_PGLITE = 'memory';
-    delete process.env.DATABASE_URL;
-    const mod = (await import(/* @vite-ignore */ pathToFileURL(outfile).href)) as {
-      fetchHandler: (req: Request) => Promise<Response>;
-    };
-    const res = await mod.fetchHandler(new Request('http://localhost/api/me'));
-    expect(res.status).toBe(401);
+    bundle = outfile;
+    return outfile;
+  }
+
+  it(
+    'T-SRV-21 bundle answers GET /api/me with 401 over a (dummy) Neon DATABASE_URL',
+    { timeout: 60_000 },
+    async () => {
+      const outfile = buildBundle();
+      const saved = { url: process.env.DATABASE_URL, pglite: process.env.FLAGBOOK_PGLITE };
+      // never connected: /api/me without a session cookie answers before any query
+      process.env.DATABASE_URL = 'postgres://user:pass@db.invalid/flagbook';
+      delete process.env.FLAGBOOK_PGLITE;
+      try {
+        const mod = (await import(/* @vite-ignore */ pathToFileURL(outfile).href)) as {
+          fetchHandler: (req: Request) => Promise<Response>;
+        };
+        const res = await mod.fetchHandler(new Request('http://localhost/api/me'));
+        expect(res.status).toBe(401);
+      } finally {
+        if (saved.url === undefined) delete process.env.DATABASE_URL;
+        else process.env.DATABASE_URL = saved.url;
+        if (saved.pglite !== undefined) process.env.FLAGBOOK_PGLITE = saved.pglite;
+      }
+    },
+  );
+
+  it('T-SRV-23 the function bundle never contains PGlite (dev/test only)', { timeout: 60_000 }, () => {
+    const text = readFileSync(buildBundle(), 'utf8');
+    for (const needle of ['@electric-sql/pglite', 'drizzle-orm/pglite', 'FLAGBOOK_PGLITE'])
+      expect(text.includes(needle), `bundle contains ${needle}`).toBe(false);
   });
 });

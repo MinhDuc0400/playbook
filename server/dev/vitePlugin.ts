@@ -88,7 +88,7 @@ async function loadBundled(root: string): Promise<HandlerModule> {
     alias: { '@': resolve(root, 'src') },
     logLevel: 'warning',
   });
-  // server/db/client.ts resolves migrations next to the bundle.
+  // server/db/paths.ts resolves migrations next to the bundle (PGlite path).
   cpSync(resolve(root, 'server/db/migrations'), resolve(outDir, 'migrations'), { recursive: true });
   return (await import(`${pathToFileURL(outfile).href}?t=${Date.now()}`)) as HandlerModule;
 }

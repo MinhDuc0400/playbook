@@ -3,8 +3,9 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createAuthPort } from '../auth/port';
-import { createNeonDb, createPgliteDb } from '../db/client';
+import { createNeonDb } from '../db/client';
 import type { Db } from '../db/client';
+import { createPgliteDb } from '../db/pglite';
 import { readEnv } from '../env';
 import { createApp } from '../http/app';
 import '../http/routeModules';

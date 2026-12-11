@@ -1,17 +1,14 @@
 import { Pool, neonConfig } from '@neondatabase/serverless';
-import { PGlite } from '@electric-sql/pglite';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless';
-import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { fileURLToPath } from 'node:url';
 import * as schema from './schema';
 
-/** Drizzle database; the same type serves Neon and PGlite (and transactions). */
+/**
+ * Drizzle database; the same type serves Neon and PGlite (and transactions). This module is in the Vercel
+ * bundle, so it must never import PGlite: createPgliteDb lives in ./pglite (tests and the local dev API).
+ */
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
-
-export const migrationsFolder = fileURLToPath(new URL('./migrations', import.meta.url));
 
 /** Pool over WebSocket: unlike neon-http it supports transactions. */
 export function createNeonPool(url: string): Pool {
@@ -24,13 +21,6 @@ export function createNeonPool(url: string): Pool {
 
 export function createNeonDb(url: string): Db {
   return drizzleNeon(createNeonPool(url), { schema }) as unknown as Db;
-}
-
-/** PGlite database with all migrations applied. In memory when `dataDir` is omitted. */
-export async function createPgliteDb(dataDir?: string): Promise<Db> {
-  const db = drizzlePglite(new PGlite(dataDir), { schema });
-  await migrate(db, { migrationsFolder });
-  return db as unknown as Db;
 }
 
 /** Rows of an `execute()` result, for both drivers. */

@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb } from '../../test/testDb';
 import type { Db } from '../client';
-import { createNeonDb, migrationsFolder, nextVersion, rowsOf } from '../client';
+import { createNeonDb, nextVersion, rowsOf } from '../client';
+import { migrationsFolder } from '../paths';
 import { records, spaces, user } from '../schema';
 
 let db: Db;

@@ -1,6 +1,7 @@
 /**
  * Install detail: ordered matchups with coach notes (SRS §12.1, FR-IN-01..03).
  * FR-TEAM-04: another member's team install is read-only (present and export work; no edit, no auto-save).
+ * FR-TEAM-05 / FR-TEAM-06: "Đưa vào đội" in the personal space, "Nhân bản về của tôi" on any team install.
  */
 import { nanoid } from 'nanoid';
 import { useMemo, useState } from 'react';
@@ -10,6 +11,8 @@ import { useFeatures } from '@/config/features';
 import { useInstall, useMatchups, usePlays } from '@/db/hooks';
 import { useCanWrite } from '@/db/permissions';
 import { installsRepo } from '@/db/repos/installs';
+import { CopyOutButton } from '@/features/team/CopyOutButton';
+import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
 import type { ID, Install } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { useAutoSave } from '@/lib/useAutoSave';
@@ -81,6 +84,18 @@ function InstallEditor({ initial, readOnly }: { initial: Install; readOnly: bool
         >
           {t.exportx.pdf.button}
         </Button>
+        <CopyToTeamButton
+          root={{ kind: 'install', id: working.id }}
+          data-testid="install-copy-in"
+          size="md"
+          before={autosave.flush}
+        />
+        <CopyOutButton
+          root={{ kind: 'install', id: working.id }}
+          data-testid="install-copy-out"
+          size="md"
+          before={autosave.flush}
+        />
       </div>
       {readOnly ? (
         <p

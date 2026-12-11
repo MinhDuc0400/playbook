@@ -1,6 +1,7 @@
 /**
  * One play in the Playbook grid (FR-PB-01, FR-PB-03, FR-PB-05): thumbnail, name, side/format/formation,
- * tags, matchup count, actions open / duplicate / delete (DeletePlayDialog, FR-DAT-02) / create matchup.
+ * tags, matchup count, actions open / duplicate / delete (DeletePlayDialog, FR-DAT-02) / create matchup, and the
+ * copy actions "Đưa vào đội" (personal space) / "Nhân bản về của tôi" (team) (FR-TEAM-05, FR-TEAM-06).
  */
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -8,6 +9,8 @@ import { Button } from '@/components/ui';
 import { useFeatures } from '@/config/features';
 import { PlayThumbnail } from '@/components/field/PlayThumbnail';
 import { playsRepo } from '@/db/repos/plays';
+import { CopyOutButton } from '@/features/team/CopyOutButton';
+import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
 import type { FieldConfig, Play } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { DeletePlayDialog } from './DeletePlayDialog';
@@ -94,6 +97,8 @@ export function PlayCard({ play, field, matchupCount }: PlayCardProps): JSX.Elem
         >
           {s.delete}
         </Button>
+        <CopyToTeamButton root={{ kind: 'play', id: play.id }} data-testid={`card-copy-in-${play.id}`} />
+        <CopyOutButton root={{ kind: 'play', id: play.id }} data-testid={`card-copy-out-${play.id}`} />
       </div>
       {error && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-300">

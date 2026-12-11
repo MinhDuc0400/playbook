@@ -3,6 +3,8 @@
  * FR-ED-01, FR-ED-04, FR-ED-05, FR-ED-06, FR-ED-07, FR-DAT-04.
  * FR-TEAM-04: another member's team play opens read-only (store flag, auto-save off, banner); while the rights
  * are loading the page stays on "loading" and the store refuses edits.
+ * FR-TEAM-05 / FR-TEAM-06: "Đưa vào đội" in the top bar for a personal play; "Nhân bản về của tôi" in the read-only
+ * banner, or in the top bar when the team play is writable.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -17,6 +19,8 @@ import { useAutoSave } from '@/lib/useAutoSave';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 import { PanelTabs } from '@/components/ui/PanelTabs';
 import type { MembersApi } from '@/features/team/memberName';
+import { CopyOutButton } from '@/features/team/CopyOutButton';
+import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
 import { createApiClient } from '@/sync/apiClient';
 import { useEditorStore } from '@/store/editorStore';
 import { DefensePanel } from './defense/DefensePanel';
@@ -100,14 +104,27 @@ function PlayEditor({ id, api }: { id: string; api: MembersApi }): JSX.Element {
   }
 
   const meta = play as (Play & Partial<RecordMeta>) | undefined;
+  const root = { kind: 'play', id } as const;
   const banner =
     canWrite === false ? (
-      <ReadOnlyBanner api={api} spaceId={meta?.spaceId} createdBy={meta?.createdBy} />
+      <ReadOnlyBanner
+        api={api}
+        spaceId={meta?.spaceId}
+        createdBy={meta?.createdBy}
+        action={<CopyOutButton root={root} showWhileLoading />}
+      />
     ) : null;
+  const actions = (
+    <>
+      <CopyToTeamButton root={root} before={autosave.flush} />
+      {canWrite ? <CopyOutButton root={root} before={autosave.flush} /> : null}
+    </>
+  );
 
   return (
     <EditorLayout
       banner={banner}
+      actions={actions}
       autosave={autosave}
       field={settings.fields[storePlay.format]}
       isOffense={storePlay.side === 'offense'}
@@ -123,6 +140,8 @@ function PlayEditor({ id, api }: { id: string; api: MembersApi }): JSX.Element {
 interface EditorLayoutProps {
   /** Read-only banner (FR-TEAM-04), or null. */
   banner: React.ReactNode;
+  /** Copy actions for the top bar (FR-TEAM-05, FR-TEAM-06). */
+  actions: React.ReactNode;
   autosave: ReturnType<typeof useAutoSave>;
   field: FieldConfig;
   isOffense: boolean;
@@ -165,7 +184,7 @@ function EditorLayout(props: EditorLayoutProps): JSX.Element {
     return (
       <div data-testid="editor-page" className="flex min-h-[calc(100dvh-3.5rem)] min-w-0 flex-col">
         {props.banner}
-        <TopBar autosave={autosave} />
+        <TopBar autosave={autosave} actions={props.actions} />
         <Toolbar />
         <div
           data-testid="editor-field"
@@ -208,7 +227,7 @@ function EditorLayout(props: EditorLayoutProps): JSX.Element {
     >
       <div className="col-span-3">
         {props.banner}
-        <TopBar autosave={autosave} />
+        <TopBar autosave={autosave} actions={props.actions} />
       </div>
       <aside className="border-r border-slate-200 dark:border-slate-700">
         <Toolbar />

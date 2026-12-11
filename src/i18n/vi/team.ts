@@ -1,4 +1,4 @@
-/** Teams (FR-TEAM-01..03): space switcher, team page, invite links and the join page. */
+/** Teams (FR-TEAM-01..06): space switcher, team page, invite links, join page, copy in and out. */
 export const team = {
   switcher: {
     label: 'Không gian',
@@ -77,6 +77,36 @@ export const team = {
     gone: 'Link mời đã hết hạn hoặc đã bị thu hồi. Hãy xin chủ đội một link mới.',
     notFound: 'Link mời không hợp lệ.',
     offline: 'Không có mạng. Hãy kết nối mạng để tham gia đội.',
+  },
+  copy: {
+    toTeam: 'Đưa vào đội',
+    title: 'Đưa vào đội',
+    pickTeam: 'Chọn đội để đưa vào:',
+    working: 'Đang sao chép…',
+    askTitle: 'Đội đã có bản này',
+    ask: (team: string): string =>
+      `Đội ${team} đã có một bản từ mục này. Cập nhật bản đó hay thêm một bản mới?`,
+    update: 'Cập nhật bản trong đội',
+    addNew: 'Thêm bản mới',
+    copied: (team: string): string => `Đã đưa vào đội ${team}.`,
+    updated: (team: string): string => `Đã cập nhật bản trong đội ${team}.`,
+    open: 'Mở trong đội',
+    notWritable: 'Bản trong đội là của thành viên khác nên không cập nhật được; đã thêm bản mới.',
+    blocked: 'Các mục sau của thành viên khác được giữ nguyên:',
+    unnamed: '(chưa đặt tên)',
+    kinds: {
+      play: 'Play',
+      matchup: 'Matchup',
+      install: 'Install',
+      lineup: 'Lineup',
+      athlete: 'Cầu thủ',
+      settings: 'Cài đặt',
+    },
+    close: 'Đóng',
+    cancel: 'Hủy',
+    failed: 'Không sao chép được. Thử lại.',
+    copyOut: 'Nhân bản về của tôi',
+    copyOutFailed: 'Không nhân bản được. Thử lại.',
   },
   errors: {
     offline: 'Không có mạng. Thử lại khi có kết nối.',

@@ -1,8 +1,9 @@
 /**
  * Editor top bar (SRS §12.1): back, name, side/format badges, save status, Flip, preview, undo/redo, duplicate.
  * Read-only (FR-TEAM-04): name, Flip and undo / redo are disabled; preview, export and duplicate stay.
+ * `actions` (the copy actions, FR-TEAM-05 / FR-TEAM-06) sit after duplicate, in the ⋯ menu on phones.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from 'zustand';
 import { ExportPngButton } from '@/components/ExportPngButton';
@@ -16,6 +17,8 @@ import { useEditorStore } from '@/store/editorStore';
 
 export interface TopBarProps {
   autosave: AutoSave;
+  /** Extra controls after duplicate (the copy actions), or nothing. */
+  actions?: ReactNode;
 }
 
 const badge =
@@ -27,7 +30,7 @@ function getFieldNode(): HTMLElement | null {
   return (svg?.parentElement as HTMLElement | null) ?? (svg as unknown as HTMLElement | null);
 }
 
-export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
+export function TopBar({ autosave, actions }: TopBarProps): JSX.Element | null {
   const navigate = useNavigate();
   const play = useEditorStore((s) => s.play);
   const previewing = useEditorStore((s) => s.previewing);
@@ -160,6 +163,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
               >
                 {t.editor.topBar.duplicate}
               </Button>
+              {actions}
             </div>
           ) : null}
         </div>
@@ -237,6 +241,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
       <Button data-testid="btn-duplicate" disabled={duplicating} onClick={() => void duplicate()}>
         {t.editor.topBar.duplicate}
       </Button>
+      {actions}
     </div>
   );
 }

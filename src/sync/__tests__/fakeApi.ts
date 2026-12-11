@@ -1,6 +1,6 @@
 /**
  * In-memory fake of the sync server for frontend tests (Tasks 14.13+). Mirrors the push/pull rules of
- * Tasks 14.11/14.12 for a single user. Delete of an unknown record with a null base is accepted as a no-op with no entry in the response (the contract's `accepted` requires a version). Skips: Zod data validation (`invalid` is never returned) and
+ * Tasks 14.11/14.12 for a single user. Delete of an unknown record with a null base is reported as accepted with `version: 0` (accepted, nothing stored; no version is issued). Skips: Zod data validation (`invalid` is never returned) and
  * schemaVersion gating. References: matchups must point at existing, live plays in the same space.
  */
 import type {
@@ -125,8 +125,8 @@ export function createFakeApi(opts: FakeApiOptions = {}): ApiClient & { state: F
       const out: PushResponse = { accepted: [], rejected: [] };
       for (const c of b.changes) {
         const r = applyOne(c);
-        if (r === 'noop') continue;
-        if ('version' in r) out.accepted.push({ id: c.id, version: r.version });
+        if (r === 'noop') out.accepted.push({ id: c.id, version: 0 });
+        else if ('version' in r) out.accepted.push({ id: c.id, version: r.version });
         else out.rejected.push(r.reason);
       }
       return out;

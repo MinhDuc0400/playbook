@@ -259,14 +259,14 @@ describe('fake api', () => {
     expect(taken.rejected[0]?.reason).toBe('id-taken');
   });
 
-  it('delete of an unknown record: null base is a no-op, non-null base is stale without current', async () => {
+  it('delete of an unknown record: null base is accepted with version 0, non-null base is stale without current', async () => {
     const api = createFakeApi({ user: USER });
     const del = (baseVersion: number | null) => ({
       schemaVersion: 1,
       changes: [{ id: 'ghost', kind: 'play' as const, spaceId: 'sp-u1', op: 'delete' as const, baseVersion }],
     });
     const noop = await api.push(del(null));
-    expect(noop).toEqual({ accepted: [], rejected: [] });
+    expect(noop).toEqual({ accepted: [{ id: 'ghost', version: 0 }], rejected: [] });
     expect(api.state.counter).toBe(0);
     const stale = await api.push(del(5));
     expect(stale.rejected).toEqual([{ id: 'ghost', reason: 'stale' }]);

@@ -4,8 +4,10 @@ import type { SpaceId } from '@/domain/spaces';
 import type { ID, Install, Matchup } from '@/domain/types';
 import { getActiveSpaceId } from '../activeSpace';
 import { withDbErrors } from '../errors';
+import { LOCAL_SPACE_ID } from '@/api/contract';
+import { canWriteWith, LOCAL_WRITE_CONTEXT, readWriteContext } from '../permissions';
 import { getDb, type FlagDB } from '../schema';
-import { deleteRecord, listInSpace, putRecord } from './base';
+import { deleteRecord, inSpace, listInSpace, putRecord } from './base';
 
 export interface PlayDeleteImpact {
   matchups: Matchup[];
@@ -14,10 +16,37 @@ export interface PlayDeleteImpact {
 }
 
 export class PlayInUseError extends Error {
-  constructor(public readonly impact: PlayDeleteImpact) {
-    super('play is used by matchups');
+  /**
+   * True when a dependent matchup or install is a record the user may not write (a team member deleting a play
+   * that another member's matchup or install uses, FR-TEAM-04): the cascade is refused, only the owner can do it.
+   */
+  readonly blockedByOthers: boolean;
+
+  constructor(
+    public readonly impact: PlayDeleteImpact,
+    opts: { blockedByOthers?: boolean } = {},
+  ) {
+    super(opts.blockedByOthers ? 'play is used by records of other members' : 'play is used by matchups');
     this.name = 'PlayInUseError';
+    this.blockedByOthers = opts.blockedByOthers ?? false;
   }
+}
+
+/** The record itself may not be changed or deleted by this user (FR-TEAM-04: another member's team record). */
+export class ReadOnlyRecordError extends Error {
+  constructor(readonly id: ID) {
+    super(`record ${id} belongs to another member`);
+    this.name = 'ReadOnlyRecordError';
+  }
+}
+
+/** What a delete of the play would do, and whether this user may do it (FR-DAT-02, FR-TEAM-04). */
+export interface PlayDeleteCheck {
+  impact: PlayDeleteImpact;
+  /** The play itself is writable (false: another member's team play). */
+  playWritable: boolean;
+  /** Some dependent matchup or install is not writable, so the cascade is refused. */
+  blockedByOthers: boolean;
 }
 
 /** Must run inside a transaction that includes matchups (and installs when computing install impact). */
@@ -71,6 +100,30 @@ async function removeFromInstalls(
   }
 }
 
+/** Must run inside a transaction that includes plays, matchups, installs, spaces and syncMeta. */
+async function checkInTx(db: FlagDB, playId: ID, spaceId: SpaceId): Promise<PlayDeleteCheck> {
+  const play = await db.plays.get(playId);
+  const ctx = spaceId === LOCAL_SPACE_ID ? LOCAL_WRITE_CONTEXT : await readWriteContext(spaceId);
+  const playWritable = !play || play.spaceId !== spaceId || canWriteWith(ctx, play, 'play');
+  const matchups = await matchupsUsingPlay(db, playId, spaceId);
+  const installs = await installImpact(db, new Set(matchups.map((m) => m.id)), spaceId);
+  const blockedByOthers =
+    matchups.some((m) => !canWriteWith(ctx, m, 'matchup')) ||
+    installs.some(({ install }) => !canWriteWith(ctx, install, 'install'));
+  return { impact: { matchups, installs }, playWritable, blockedByOthers };
+}
+
+/** Impact of deleting the play plus the user's rights over it and its dependents (for the delete dialog). */
+export async function checkPlayDelete(playId: ID): Promise<PlayDeleteCheck> {
+  return withDbErrors(async () => {
+    const db = getDb();
+    const spaceId = getActiveSpaceId();
+    return db.transaction('r', [db.plays, db.matchups, db.installs, db.spaces, db.syncMeta], () =>
+      checkInTx(db, playId, spaceId),
+    );
+  });
+}
+
 export async function getPlayDeleteImpact(playId: ID): Promise<PlayDeleteImpact> {
   return withDbErrors(async () => {
     const db = getDb();
@@ -85,19 +138,23 @@ export async function getPlayDeleteImpact(playId: ID): Promise<PlayDeleteImpact>
 
 /**
  * Delete a play in one rw transaction over plays/matchups/installs.
+ * The play is another member's team record → throws ReadOnlyRecordError, nothing written.
+ * A dependent matchup or install is not writable (team member) → throws PlayInUseError with
+ * `blockedByOthers: true` whatever `cascade` is, nothing written (FR-TEAM-04).
  * cascade=false and impact non-empty → throws PlayInUseError, nothing written.
  * cascade=true → also deletes dependent matchups and removes their items from installs (orders re-packed 0..n-1).
  */
 export async function deletePlay(playId: ID, opts: { cascade: boolean }): Promise<void> {
-  const blocked = await withDbErrors(async () => {
+  const refused = await withDbErrors(async () => {
     const db = getDb();
     const spaceId = getActiveSpaceId();
-    return db.transaction('rw', [db.plays, db.matchups, db.installs, db.outbox], async (tx) => {
-      const matchups = await matchupsUsingPlay(db, playId, spaceId);
-      if (matchups.length > 0 && !opts.cascade) {
-        const installs = await installImpact(db, new Set(matchups.map((m) => m.id)), spaceId);
-        return { matchups, installs };
-      }
+    const scope = [db.plays, db.matchups, db.installs, db.outbox, db.spaces, db.syncMeta];
+    return db.transaction('rw', scope, async (tx) => {
+      const check = await checkInTx(db, playId, spaceId);
+      if (!check.playWritable) return new ReadOnlyRecordError(playId);
+      const { matchups } = check.impact;
+      if (check.blockedByOthers) return new PlayInUseError(check.impact, { blockedByOthers: true });
+      if (matchups.length > 0 && !opts.cascade) return new PlayInUseError(check.impact);
       const ids = new Set(matchups.map((m) => m.id));
       await removeFromInstalls(db, tx, ids, spaceId);
       for (const id of ids) await deleteRecord(tx, db.matchups, id, spaceId);
@@ -105,18 +162,33 @@ export async function deletePlay(playId: ID, opts: { cascade: boolean }): Promis
       return null;
     });
   });
-  // thrown outside withDbErrors: a blocked delete is a domain outcome, not a storage failure
-  if (blocked) throw new PlayInUseError(blocked);
+  // thrown outside withDbErrors: a refused delete is a domain outcome, not a storage failure
+  if (refused) throw refused;
 }
 
-/** Delete a matchup and remove its items from every install (one transaction). */
+/**
+ * Delete a matchup and remove its items from every install (one transaction). In a team, the matchup or an
+ * install it sits in being another member's record → throws ReadOnlyRecordError (that record's id), nothing
+ * written (FR-TEAM-04).
+ */
 export async function deleteMatchup(matchupId: ID): Promise<void> {
-  return withDbErrors(async () => {
+  const refused = await withDbErrors(async () => {
     const db = getDb();
     const spaceId = getActiveSpaceId();
-    await db.transaction('rw', [db.matchups, db.installs, db.outbox], async (tx) => {
+    const scope = [db.matchups, db.installs, db.outbox, db.spaces, db.syncMeta];
+    return db.transaction('rw', scope, async (tx) => {
+      const matchup = inSpace(await db.matchups.get(matchupId), spaceId);
+      if (spaceId !== LOCAL_SPACE_ID && matchup) {
+        const ctx = await readWriteContext(spaceId);
+        if (!canWriteWith(ctx, matchup, 'matchup')) return new ReadOnlyRecordError(matchupId);
+        for (const { install } of await installImpact(db, new Set([matchupId]), spaceId)) {
+          if (!canWriteWith(ctx, install, 'install')) return new ReadOnlyRecordError(install.id);
+        }
+      }
       await removeFromInstalls(db, tx, new Set([matchupId]), spaceId);
       await deleteRecord(tx, db.matchups, matchupId, spaceId);
+      return null;
     });
   });
+  if (refused) throw refused;
 }

@@ -11,12 +11,22 @@ import { useIsDesktop } from '@/lib/useMediaQuery';
 import { exportPlays } from '@/lib/export/selective';
 import { serializeExport } from '@/lib/io/exportData';
 import { facets, filterPlays, type PlayFilter } from './filterPlays';
+import { CopySpacesProvider } from '@/features/team/copySpaces';
 import { MatchupList } from './MatchupList';
 import { PlayCard } from './PlayCard';
 
 const FORMATS: Format[] = ['5v5', '7v7', 'custom'];
 
+/** One spaces query for every card and matchup row's copy actions (FR-TEAM-05, FR-TEAM-06). */
 export default function PlaybookPage(): JSX.Element {
+  return (
+    <CopySpacesProvider>
+      <Playbook />
+    </CopySpacesProvider>
+  );
+}
+
+function Playbook(): JSX.Element {
   const [params, setParams] = useSearchParams();
   const plays = usePlays();
   const settings = useSettings();

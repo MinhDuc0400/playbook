@@ -29,6 +29,7 @@ import { wristband } from './vi/wristband';
 import { pwa } from './vi/pwa';
 import { account } from './vi/account';
 import { sync } from './vi/sync';
+import { team } from './vi/team';
 
 export const vi = {
   common,
@@ -58,6 +59,7 @@ export const vi = {
   pwa,
   account,
   sync,
+  team,
 } as const;
 export const t = vi;
 export type Strings = typeof vi;

@@ -1,7 +1,11 @@
-/** App frame: top nav (Playbook, Freestyle, Install, Wristband, Roster, Suggest, Cài đặt), DbErrorBanner, <Outlet/>, "?" shortcut sheet. */
+/**
+ * App frame: top nav (Playbook, Freestyle, Install, Wristband, Roster, Suggest, Cài đặt), space switcher (header on
+ * desktop, top of the menu on phones), DbErrorBanner, <Outlet/>, "?" shortcut sheet.
+ */
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useFeatures } from '@/config/features';
+import { PendingJoinRedirect } from '@/features/team/pendingJoin';
 import { IconButton } from '@/components/ui';
 import { t } from '@/i18n/vi';
 import { useIsDesktop } from '@/lib/useMediaQuery';
@@ -11,6 +15,7 @@ import { AccountMenu } from './AccountMenu';
 import { BackupBanner } from './BackupBanner';
 import { DbErrorBanner } from './DbErrorBanner';
 import { ShortcutSheet } from './ShortcutSheet';
+import { SpaceSwitcher } from './SpaceSwitcher';
 import { SyncStatus } from './SyncStatus';
 
 interface NavItem {
@@ -102,6 +107,7 @@ export function Layout(): JSX.Element {
               </NavLink>
             ))}
           </nav>
+          <SpaceSwitcher />
           <SyncStatus />
           <AccountMenu />
           {shortcutsButton}
@@ -137,6 +143,9 @@ export function Layout(): JSX.Element {
               data-testid="nav-menu"
               className="absolute inset-x-0 top-full flex flex-col gap-1 border-b border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-800"
             >
+              <div className="px-1 pb-1">
+                <SpaceSwitcher onSwitch={() => setMenuOpen(false)} />
+              </div>
               {navItems.map((item) => (
                 <NavLink
                   key={item.id}
@@ -155,6 +164,7 @@ export function Layout(): JSX.Element {
           ) : null}
         </header>
       )}
+      <PendingJoinRedirect />
       <DbErrorBanner />
       <BackupBanner />
       <main className="min-w-0 flex-1">

@@ -1,6 +1,9 @@
 /**
  * Matchup screen (SRS §12.1): `/matchup/new` (create dialog) and `/matchup/:id` (simulate, tweak,
  * play back, save). FR-MU-01..04, FR-MU-08, FR-DAT-03, FR-DAT-04.
+ * FR-TEAM-04: another member's team matchup is read-only (playback, QB mode and overlays work; auto-save is off
+ * and every control that changes the matchup is disabled). While the rights load the page shows "loading".
+ * FR-TEAM-06: "Nhân bản về của tôi" in the header on any team matchup.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -11,7 +14,9 @@ import { eventMarkers } from '@/components/field/markers';
 import { usePlayback } from '@/components/field/usePlayback';
 import { useFeatures } from '@/config/features';
 import { useDbSnapshot, useMatchupBundle } from '@/db/hooks';
+import { useCanWrite } from '@/db/permissions';
 import { AddToInstallButton } from '@/features/install/AddToInstallButton';
+import { CopyOutButton } from '@/features/team/CopyOutButton';
 import { matchupsRepo } from '@/db/repos/matchups';
 import type { DbSnapshot, Matchup, Play, SimEventType } from '@/domain/types';
 import { t } from '@/i18n/vi';
@@ -71,6 +76,15 @@ function NewMatchupEntry(): JSX.Element {
   );
 }
 
+/** Controls that change the matchup: all disabled when it is read-only (FR-TEAM-04). */
+function Locked({ readOnly, children }: { readOnly: boolean; children: React.ReactNode }): JSX.Element {
+  return (
+    <fieldset disabled={readOnly} className="min-w-0">
+      {children}
+    </fieldset>
+  );
+}
+
 function Notice({ testId, children }: { testId: string; children: React.ReactNode }): JSX.Element {
   return (
     <div className="flex flex-col items-start gap-3 p-6" data-testid={testId}>
@@ -87,11 +101,14 @@ function MatchupEditor({
   offense,
   defense,
   snapshot,
+  readOnly,
 }: {
   initial: Matchup;
   offense: Play;
   defense: Play;
   snapshot: DbSnapshot;
+  /** Another member's team matchup (FR-TEAM-04): never saved, edit controls disabled. */
+  readOnly: boolean;
 }): JSX.Element {
   // Working copy: initialised once per id (the editor is keyed by id); our own saves do not reset it.
   const [working, setWorking] = useState<Matchup>(initial);
@@ -99,7 +116,9 @@ function MatchupEditor({
   const isDesktop = useIsDesktop();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const fieldRef = useRef<HTMLDivElement>(null);
-  const autosave = useAutoSave(working, (m) => matchupsRepo.put({ ...m, updatedAt: Date.now() }));
+  const autosave = useAutoSave(working, (m) => matchupsRepo.put({ ...m, updatedAt: Date.now() }), {
+    enabled: !readOnly,
+  });
   // Random pick (FR-RD-01): flush right after the commit (effects run after useAutoSave's own) so the
   // persisted defensePlayId is never stale.
   const [pickedAt, setPickedAt] = useState(0);
@@ -305,18 +324,20 @@ function MatchupEditor({
     />
   ) : null;
   const randomDefense = features.showMatchupTuning ? (
-    <RandomDefense
-      offense={offense}
-      defense={defense}
-      hidden={hidden}
-      ended={ended}
-      onPick={(id) => {
-        setWorking((m) => ({ ...m, defensePlayId: id }));
-        // Flush on the next commit so the bundle reloads with the new defense before the reveal.
-        setPickedAt((n) => n + 1);
-      }}
-      onHiddenChange={setHidden}
-    />
+    <Locked readOnly={readOnly}>
+      <RandomDefense
+        offense={offense}
+        defense={defense}
+        hidden={hidden}
+        ended={ended}
+        onPick={(id) => {
+          setWorking((m) => ({ ...m, defensePlayId: id }));
+          // Flush on the next commit so the bundle reloads with the new defense before the reveal.
+          setPickedAt((n) => n + 1);
+        }}
+        onHiddenChange={setHidden}
+      />
+    </Locked>
   ) : null;
   const editLinks = (
     <div className="flex gap-3 text-sm">
@@ -359,12 +380,30 @@ function MatchupEditor({
       <textarea
         data-testid="matchup-notes"
         rows={4}
+        disabled={readOnly}
         value={working.notes ?? ''}
         onChange={(e) => setWorking((m) => ({ ...m, notes: e.target.value }))}
         className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
       />
     </label>
   );
+  // FR-TEAM-06: on any team matchup (read-only or not); renders nothing outside a team
+  const copyOut = (
+    <CopyOutButton
+      root={{ kind: 'matchup', id: working.id }}
+      data-testid="matchup-copy-out"
+      before={autosave.flush}
+    />
+  );
+  const readOnlyNote = readOnly ? (
+    <p
+      role="status"
+      data-testid="matchup-readonly"
+      className="border-b border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-100"
+    >
+      {t.matchup.readOnly}
+    </p>
+  ) : null;
   const timelines = (
     <>
       <Timeline playback={playback} duration={duration} minT={minT} markers={markers} gutter="normal" />
@@ -387,6 +426,7 @@ function MatchupEditor({
   if (!isDesktop) {
     return (
       <div data-testid="matchup-page" data-layout="mobile" className="flex min-w-0 flex-col">
+        {readOnlyNote}
         <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
           <Link
             to="/"
@@ -397,16 +437,20 @@ function MatchupEditor({
           <input
             data-testid="matchup-name"
             aria-label={t.matchup.name}
+            disabled={readOnly}
             value={working.name ?? ''}
             onChange={(e) => setWorking((m) => ({ ...m, name: e.target.value }))}
             className="min-h-10 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
           />
-          <span
-            data-testid="matchup-save-status"
-            className="shrink-0 text-xs text-slate-600 dark:text-slate-300"
-          >
-            {t.common.saveStatus[autosave.status]}
-          </span>
+          {readOnly ? null : (
+            <span
+              data-testid="matchup-save-status"
+              className="shrink-0 text-xs text-slate-600 dark:text-slate-300"
+            >
+              {t.common.saveStatus[autosave.status]}
+            </span>
+          )}
+          {copyOut}
         </div>
         <div
           data-testid="matchup-field-area"
@@ -456,7 +500,9 @@ function MatchupEditor({
               content: (
                 <div className="flex flex-col gap-3 p-2">
                   {randomDefense}
-                  <ControlsPanel matchup={working} format={offense.format} onChange={setWorking} />
+                  <Locked readOnly={readOnly}>
+                    <ControlsPanel matchup={working} format={offense.format} onChange={setWorking} />
+                  </Locked>
                   {editLinks}
                 </div>
               ),
@@ -469,12 +515,14 @@ function MatchupEditor({
                     content: (
                       <div className="p-2">
                         {built && (
-                          <PlayerPanel
-                            matchup={working}
-                            built={built}
-                            snapshot={snapshot}
-                            onChange={setWorking}
-                          />
+                          <Locked readOnly={readOnly}>
+                            <PlayerPanel
+                              matchup={working}
+                              built={built}
+                              snapshot={snapshot}
+                              onChange={setWorking}
+                            />
+                          </Locked>
                         )}
                       </div>
                     ),
@@ -515,6 +563,7 @@ function MatchupEditor({
       data-testid="matchup-page"
       className={`grid ${frame} grid-cols-[minmax(0,1fr)_22rem] grid-rows-[auto_minmax(0,1fr)_auto]`}
     >
+      {readOnlyNote ? <div className="col-span-2">{readOnlyNote}</div> : null}
       <div className="col-span-2 flex flex-wrap items-end gap-3 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
         <Link to="/" className="text-blue-700 underline dark:text-blue-300">
           {t.matchup.back}
@@ -524,16 +573,20 @@ function MatchupEditor({
             {t.matchup.name}
             <input
               data-testid="matchup-name"
+              disabled={readOnly}
               value={working.name ?? ''}
               onChange={(e) => setWorking((m) => ({ ...m, name: e.target.value }))}
               className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
             />
           </label>
         </div>
-        <span data-testid="matchup-save-status" className="text-sm text-slate-600 dark:text-slate-300">
-          {t.common.saveStatus[autosave.status]}
-        </span>
+        {readOnly ? null : (
+          <span data-testid="matchup-save-status" className="text-sm text-slate-600 dark:text-slate-300">
+            {t.common.saveStatus[autosave.status]}
+          </span>
+        )}
         <AddToInstallButton matchupId={working.id} />
+        {copyOut}
       </div>
 
       <div className="relative min-w-0 overflow-hidden">
@@ -553,9 +606,13 @@ function MatchupEditor({
       <aside className="row-span-2 flex flex-col gap-3 overflow-y-auto border-l border-slate-200 p-3 dark:border-slate-700">
         {qbPanel}
         {randomDefense}
-        <ControlsPanel matchup={working} format={offense.format} onChange={setWorking} />
+        <Locked readOnly={readOnly}>
+          <ControlsPanel matchup={working} format={offense.format} onChange={setWorking} />
+        </Locked>
         {features.showStats && built && (
-          <PlayerPanel matchup={working} built={built} snapshot={snapshot} onChange={setWorking} />
+          <Locked readOnly={readOnly}>
+            <PlayerPanel matchup={working} built={built} snapshot={snapshot} onChange={setWorking} />
+          </Locked>
         )}
         {editLinks}
         {features.showSimulationStats && runManyInput && (
@@ -573,6 +630,7 @@ function MatchupEditor({
 function MatchupLoader({ id }: { id: string }): JSX.Element {
   const bundle = useMatchupBundle(id);
   const snapshot = useDbSnapshot();
+  const canWrite = useCanWrite(bundle?.status === 'ok' ? bundle.matchup : null);
   if (bundle === undefined || snapshot === undefined) return <div className="p-6">{t.matchup.loading}</div>;
   if (bundle.status === 'missing-matchup') {
     return (
@@ -590,9 +648,11 @@ function MatchupLoader({ id }: { id: string }): JSX.Element {
       </Notice>
     );
   }
+  if (canWrite === undefined) return <div className="p-6">{t.matchup.loading}</div>;
   return (
     <MatchupEditor
       key={id}
+      readOnly={!canWrite}
       initial={bundle.matchup}
       offense={bundle.offense}
       defense={bundle.defense}

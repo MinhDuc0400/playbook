@@ -1,4 +1,7 @@
-/** Matchup tab of the Playbook (FR-PB-04): double thumbnails, filter by offense / defense play. */
+/**
+ * Matchup tab of the Playbook (FR-PB-04): double thumbnails, filter by offense / defense play. Each row has the copy
+ * actions "Đưa vào đội" / "Nhân bản về của tôi" (FR-TEAM-05, FR-TEAM-06).
+ */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PlayThumbnail } from '@/components/field/PlayThumbnail';
@@ -6,6 +9,9 @@ import { Button, Select } from '@/components/ui';
 import { useMatchups } from '@/db/hooks';
 import { deleteMatchup } from '@/db/repos/cascade';
 import { applyMatchupFlips } from '@/domain/matchupFlip';
+import { CopyOutButton } from '@/features/team/CopyOutButton';
+import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
+import { CopySpacesProvider } from '@/features/team/copySpaces';
 import type { Matchup, Play, Settings } from '@/domain/types';
 import { t } from '@/i18n/vi';
 
@@ -17,7 +23,16 @@ export interface MatchupListProps {
 const THUMB_W = 200;
 const THUMB_H = 133;
 
-export function MatchupList({ plays, settings }: MatchupListProps): JSX.Element {
+/** One spaces query for every row's copy actions (reuses the page's when there is one). */
+export function MatchupList(props: MatchupListProps): JSX.Element {
+  return (
+    <CopySpacesProvider>
+      <Matchups {...props} />
+    </CopySpacesProvider>
+  );
+}
+
+function Matchups({ plays, settings }: MatchupListProps): JSX.Element {
   const s = t.playbookActions.matchupList;
   const matchups = useMatchups();
   const [offenseId, setOffenseId] = useState('');
@@ -147,15 +162,21 @@ export function MatchupList({ plays, settings }: MatchupListProps): JSX.Element 
                     </p>
                   )}
                 </div>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  className="self-start sm:self-auto"
-                  data-testid={`mrow-delete-${m.id}`}
-                  onClick={() => void remove(m, label)}
-                >
-                  {s.delete}
-                </Button>
+                <div className="flex flex-wrap gap-1 self-start sm:self-auto">
+                  <CopyToTeamButton
+                    root={{ kind: 'matchup', id: m.id }}
+                    data-testid={`mrow-copy-in-${m.id}`}
+                  />
+                  <CopyOutButton root={{ kind: 'matchup', id: m.id }} data-testid={`mrow-copy-out-${m.id}`} />
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    data-testid={`mrow-delete-${m.id}`}
+                    onClick={() => void remove(m, label)}
+                  >
+                    {s.delete}
+                  </Button>
+                </div>
               </li>
             );
           })}

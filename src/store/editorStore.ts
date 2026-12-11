@@ -33,6 +33,11 @@ export interface EditorState {
   /** Defense: ghost offense formation id (FR-DEF-01); null = default for the format. */
   ghostFormationId: string | null;
   previewing: boolean;
+  /**
+   * Read-only (FR-TEAM-04: another member's team play, or rights still loading). Every change to the play is a
+   * no-op: apply, gestures, undo / redo; only the Select tool can be active. Not cleared by load().
+   */
+  readOnly: boolean;
 
   /** Replace the play and clear history, selection and draft. */
   load(play: Play | null, companion?: Play | null): void;
@@ -55,6 +60,8 @@ export interface EditorState {
   setDraft(d: EditorDraft | null): void;
   setGhostFormation(id: string | null): void;
   setPreviewing(v: boolean): void;
+  /** Turning it on drops a gesture in progress and the draft, and switches to the Select tool. */
+  setReadOnly(v: boolean): void;
 }
 
 /** The slice of state tracked by undo/redo. */
@@ -105,6 +112,7 @@ export const useEditorStore: EditorStore = create<EditorState>()(
       draft: null,
       ghostFormationId: null,
       previewing: false,
+      readOnly: false,
 
       load: (play, companion = null) => {
         const history = useEditorStore.temporal.getState();
@@ -137,16 +145,16 @@ export const useEditorStore: EditorStore = create<EditorState>()(
       },
 
       apply: (_label, recipe) => {
-        const { play, selection, selectedPoint } = get();
-        if (!play) return;
+        const { play, selection, selectedPoint, readOnly } = get();
+        if (!play || readOnly) return;
         const next = recipe(play);
         if (next === play) return;
         set({ play: next, ...pruneUi(next, selection, selectedPoint) });
       },
 
       beginGesture: () => {
-        const { play } = get();
-        if (gestureBase || !play) return;
+        const { play, readOnly } = get();
+        if (gestureBase || !play || readOnly) return;
         gestureBase = play;
         useEditorStore.temporal.getState().pause();
       },
@@ -167,13 +175,13 @@ export const useEditorStore: EditorStore = create<EditorState>()(
       },
 
       undo: () => {
-        if (gestureBase) return;
+        if (gestureBase || get().readOnly) return;
         useEditorStore.temporal.getState().undo();
         pruneAfterHistory();
       },
 
       redo: () => {
-        if (gestureBase) return;
+        if (gestureBase || get().readOnly) return;
         useEditorStore.temporal.getState().redo();
         pruneAfterHistory();
       },
@@ -181,12 +189,31 @@ export const useEditorStore: EditorStore = create<EditorState>()(
       canUndo: () => useEditorStore.temporal.getState().pastStates.length > 0,
       canRedo: () => useEditorStore.temporal.getState().futureStates.length > 0,
 
-      setTool: (tool) => set({ tool }),
+      setTool: (tool) => {
+        if (get().readOnly && tool !== 'select') return;
+        set({ tool });
+      },
       select: (ids) => set({ selection: ids }),
       setSelectedPoint: (p) => set({ selectedPoint: p }),
       setDraft: (d) => set({ draft: d }),
       setGhostFormation: (id) => set({ ghostFormationId: id }),
       setPreviewing: (v) => set({ previewing: v }),
+      setReadOnly: (v) => {
+        if (v === get().readOnly) return;
+        if (!v) {
+          set({ readOnly: false });
+          return;
+        }
+        if (gestureBase) {
+          // drop the gesture: back to its base, unrecorded
+          const base = gestureBase;
+          gestureBase = null;
+          const history = useEditorStore.temporal.getState();
+          set({ play: base });
+          history.resume();
+        }
+        set({ readOnly: true, tool: 'select', draft: null });
+      },
     }),
     {
       partialize: (s): HistorySlice => ({ play: s.play, companion: s.companion }),

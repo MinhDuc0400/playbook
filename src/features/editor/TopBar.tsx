@@ -1,5 +1,9 @@
-/** Editor top bar (SRS §12.1): back, name, side/format badges, save status, Flip, preview, undo/redo, duplicate. */
-import { useState } from 'react';
+/**
+ * Editor top bar (SRS §12.1): back, name, side/format badges, save status, Flip, preview, undo/redo, duplicate.
+ * Read-only (FR-TEAM-04): name, Flip and undo / redo are disabled; preview, export and duplicate stay.
+ * `actions` (the copy actions, FR-TEAM-05 / FR-TEAM-06) sit after duplicate, in the ⋯ menu on phones.
+ */
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from 'zustand';
 import { ExportPngButton } from '@/components/ExportPngButton';
@@ -13,6 +17,8 @@ import { useEditorStore } from '@/store/editorStore';
 
 export interface TopBarProps {
   autosave: AutoSave;
+  /** Extra controls after duplicate (the copy actions), or nothing. */
+  actions?: ReactNode;
 }
 
 const badge =
@@ -24,12 +30,13 @@ function getFieldNode(): HTMLElement | null {
   return (svg?.parentElement as HTMLElement | null) ?? (svg as unknown as HTMLElement | null);
 }
 
-export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
+export function TopBar({ autosave, actions }: TopBarProps): JSX.Element | null {
   const navigate = useNavigate();
   const play = useEditorStore((s) => s.play);
   const previewing = useEditorStore((s) => s.previewing);
   const apply = useEditorStore((s) => s.apply);
   const setPreviewing = useEditorStore((s) => s.setPreviewing);
+  const readOnly = useEditorStore((s) => s.readOnly);
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   const [duplicating, setDuplicating] = useState(false);
@@ -73,6 +80,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
             aria-label={t.editor.topBar.name}
             placeholder={t.editor.topBar.namePlaceholder}
             value={play.name}
+            disabled={readOnly}
             onChange={(e) => apply('rename', setMeta({ name: e.target.value }))}
             className="min-h-10 min-w-0 flex-1 truncate rounded-md border border-slate-300 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
           />
@@ -89,7 +97,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
             data-testid="btn-undo"
             label={t.editor.topBar.undo}
             className={touchBtn}
-            disabled={!canUndo}
+            disabled={readOnly || !canUndo}
             onClick={() => useEditorStore.getState().undo()}
           >
             ↶
@@ -98,7 +106,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
             data-testid="btn-redo"
             label={t.editor.topBar.redo}
             className={touchBtn}
-            disabled={!canRedo}
+            disabled={readOnly || !canRedo}
             onClick={() => useEditorStore.getState().redo()}
           >
             ↷
@@ -108,6 +116,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
             className={touchBtn}
             aria-label={t.editor.topBar.flipTitle}
             title={t.editor.topBar.flipTitle}
+            disabled={readOnly}
             onClick={() => apply('flip', flip())}
           >
             {t.editor.topBar.flip}
@@ -154,6 +163,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
               >
                 {t.editor.topBar.duplicate}
               </Button>
+              {actions}
             </div>
           ) : null}
         </div>
@@ -179,6 +189,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
         aria-label={t.editor.topBar.name}
         placeholder={t.editor.topBar.namePlaceholder}
         value={play.name}
+        disabled={readOnly}
         onChange={(e) => apply('rename', setMeta({ name: e.target.value }))}
         className="min-w-48 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
       />
@@ -195,6 +206,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
         data-testid="btn-flip"
         aria-label={t.editor.topBar.flipTitle}
         title={t.editor.topBar.flipTitle}
+        disabled={readOnly}
         onClick={() => apply('flip', flip())}
       >
         {t.editor.topBar.flip}
@@ -212,7 +224,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
       <IconButton
         data-testid="btn-undo"
         label={t.editor.topBar.undo}
-        disabled={!canUndo}
+        disabled={readOnly || !canUndo}
         onClick={() => useEditorStore.getState().undo()}
       >
         ↶
@@ -220,7 +232,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
       <IconButton
         data-testid="btn-redo"
         label={t.editor.topBar.redo}
-        disabled={!canRedo}
+        disabled={readOnly || !canRedo}
         onClick={() => useEditorStore.getState().redo()}
       >
         ↷
@@ -229,6 +241,7 @@ export function TopBar({ autosave }: TopBarProps): JSX.Element | null {
       <Button data-testid="btn-duplicate" disabled={duplicating} onClick={() => void duplicate()}>
         {t.editor.topBar.duplicate}
       </Button>
+      {actions}
     </div>
   );
 }

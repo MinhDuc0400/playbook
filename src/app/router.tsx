@@ -17,6 +17,8 @@ const RosterPage = lazy(() => import('@/features/roster/RosterPage'));
 const SuggestPage = lazy(() => import('@/features/suggest/SuggestPage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 const WristbandPage = lazy(() => import('@/features/wristband/WristbandPage'));
+const TeamPage = lazy(() => import('@/features/team/TeamPage'));
+const JoinPage = lazy(() => import('@/features/team/JoinPage'));
 
 function Screen({ children }: { children: ReactNode }): JSX.Element {
   const { pathname } = useLocation();
@@ -137,6 +139,22 @@ export const routes = [
         element: (
           <Screen>
             <SettingsPage />
+          </Screen>
+        ),
+      },
+      {
+        path: 'team/:id',
+        element: (
+          <Screen>
+            <TeamPage />
+          </Screen>
+        ),
+      },
+      {
+        path: 'join/:token',
+        element: (
+          <Screen>
+            <JoinPage />
           </Screen>
         ),
       },

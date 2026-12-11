@@ -1,9 +1,14 @@
 /**
  * In-memory fake of the sync server for frontend tests (Tasks 14.13+). Mirrors the push/pull rules of
- * Tasks 14.11/14.12 for a single user. Delete of an unknown record with a null base is reported as accepted with `version: 0` (accepted, nothing stored; no version is issued). Skips: Zod data validation (`invalid` is never returned) and
+ * Tasks 14.11/14.12 for a single signed-in user, and the team, member and invite rules of Tasks 14.17/14.18:
+ * a non-member gets 404, a member doing an owner action 403, the owner cannot leave (409), an expired or revoked
+ * invite 410, accepting twice changes nothing. `state.spaces` is the signed-in user's view (with role); team
+ * write rights on push go through `canWriteRecord` with that role. Delete of an unknown record with a null base is reported as accepted with `version: 0` (accepted, nothing stored; no version is issued). Skips: Zod data validation (`invalid` is never returned) and
  * schemaVersion gating. References: matchups must point at existing, live plays in the same space.
  */
 import type {
+  InviteInfo,
+  MemberInfo,
   PushChange,
   RecordKind,
   PushRequest,
@@ -13,9 +18,28 @@ import type {
   ServerRecord,
   SessionUser,
   SpaceInfo,
+  SpaceRole,
 } from '@/api/contract';
 import { canWriteRecord } from '@/api/permissions';
-import { ApiHttpError, type ApiClient } from '../apiClient';
+import { API } from '@/api/routes';
+import { ApiHttpError, type AppApi } from '../apiClient';
+
+export interface FakeTeam {
+  id: string;
+  name: string;
+  ownerId: string;
+  members: MemberInfo[];
+  deleted: boolean;
+}
+
+export interface FakeInvite {
+  id: string;
+  token: string;
+  spaceId: string;
+  expiresAt: number;
+  revoked: boolean;
+  uses: number;
+}
 
 export interface FakeServerState {
   user: SessionUser | null;
@@ -23,15 +47,45 @@ export interface FakeServerState {
   records: Map<string, ServerRecord>;
   counter: number;
   pageSize: number;
+  /** Team details (members of every user). A team in `spaces` without an entry gets one on first use. */
+  teams: Map<string, FakeTeam>;
+  invites: FakeInvite[];
+  now: () => number;
 }
 
 export interface FakeApiOptions {
   user?: SessionUser;
   /** Max records per pull page (default 500). */
   pageSize?: number;
+  /** Clock for invite expiry (default Date.now). */
+  now?: () => number;
 }
 
-export function createFakeApi(opts: FakeApiOptions = {}): ApiClient & { state: FakeServerState } {
+export interface SeedTeam {
+  id: string;
+  name: string;
+  ownerId?: string;
+  /** The signed-in user's role; `null` = not a member. Default 'owner'. */
+  role?: SpaceRole | null;
+  /** Members besides the signed-in user (the owner is added when it is someone else). */
+  others?: MemberInfo[];
+}
+
+export type FakeApi = AppApi & {
+  state: FakeServerState;
+  /**
+   * The same fake behind a `fetch` (for `createApiClient(fake.fetch)`): routes from `API`, JSON bodies, errors as
+   * `ApiError` bodies with their status, and the server's CSRF guard (a non-GET without a JSON content type → 415).
+   */
+  fetch: typeof fetch;
+  seedTeam(t: SeedTeam): FakeTeam;
+  seedInvite(spaceId: string, over?: Partial<FakeInvite>): FakeInvite;
+};
+
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const JOINED_AT = '2026-12-01T00:00:00.000Z';
+
+export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
   const user = opts.user ?? { id: 'u1', name: 'Coach', email: 'coach@example.com' };
   const state: FakeServerState = {
     user,
@@ -39,7 +93,89 @@ export function createFakeApi(opts: FakeApiOptions = {}): ApiClient & { state: F
     records: new Map(),
     counter: 0,
     pageSize: opts.pageSize ?? 500,
+    teams: new Map(),
+    invites: [],
+    now: opts.now ?? Date.now,
   };
+  let seq = 0;
+
+  const asMember = (u: SessionUser, role: SpaceRole): MemberInfo => ({
+    userId: u.id,
+    name: u.name,
+    ...(u.image ? { image: u.image } : {}),
+    role,
+    joinedAt: JOINED_AT,
+  });
+
+  function signedIn(): SessionUser {
+    if (!state.user) throw new ApiHttpError(401, 'unauthorized');
+    return state.user;
+  }
+
+  /** The team behind a space of the signed-in user's view (created from the view when missing). */
+  function teamOf(space: SpaceInfo): FakeTeam {
+    let team = state.teams.get(space.id);
+    if (!team) {
+      team = {
+        id: space.id,
+        name: space.name,
+        ownerId: space.ownerId,
+        members: [asMember(signedIn(), space.role)],
+        deleted: false,
+      };
+      state.teams.set(space.id, team);
+    }
+    return team;
+  }
+
+  /** A live team the signed-in user belongs to, else 404 (a non-member never learns the team exists). */
+  function memberTeam(spaceId: string): { space: SpaceInfo; team: FakeTeam } {
+    signedIn();
+    const space = state.spaces.find((s) => s.id === spaceId && s.kind === 'team');
+    const team = space ? teamOf(space) : undefined;
+    if (!space || !team || team.deleted) throw new ApiHttpError(404, 'not-found');
+    return { space, team };
+  }
+
+  function ownerTeam(spaceId: string): { space: SpaceInfo; team: FakeTeam } {
+    const found = memberTeam(spaceId);
+    if (found.space.role !== 'owner') throw new ApiHttpError(403, 'forbidden');
+    return found;
+  }
+
+  function validName(name: string): string {
+    const n = name.trim();
+    if (n.length < 1 || n.length > 60) throw new ApiHttpError(400, 'bad-request');
+    return n;
+  }
+
+  /** A usable invite: unknown → 404, revoked, expired or team deleted → 410. */
+  function liveInvite(token: string): { invite: FakeInvite; team: FakeTeam } {
+    signedIn();
+    const invite = state.invites.find((i) => i.token === token);
+    const team = invite ? state.teams.get(invite.spaceId) : undefined;
+    if (!invite || !team) throw new ApiHttpError(404, 'not-found');
+    if (invite.revoked || invite.expiresAt <= state.now() || team.deleted)
+      throw new ApiHttpError(410, 'gone');
+    return { invite, team };
+  }
+
+  function seedInvite(spaceId: string, over: Partial<FakeInvite> = {}): FakeInvite {
+    const n = ++seq;
+    const invite: FakeInvite = {
+      id: `inv-${n}`,
+      token: `tok-${n}`,
+      spaceId,
+      expiresAt: state.now() + INVITE_TTL_MS,
+      revoked: false,
+      uses: 0,
+      ...over,
+    };
+    state.invites.push(invite);
+    return invite;
+  }
+
+  const isMember = (spaceId: string): boolean => state.spaces.some((s) => s.id === spaceId);
 
   /** Every reference of a put: [target id, expected kind]. Settings reference nothing. */
   function refsOf(c: PushChange): [string, RecordKind][] {
@@ -114,8 +250,105 @@ export function createFakeApi(opts: FakeApiOptions = {}): ApiClient & { state: F
     return { version };
   }
 
-  return {
+  const api: Omit<FakeApi, 'fetch'> = {
     state,
+    seedTeam(t: SeedTeam): FakeTeam {
+      const me = signedIn();
+      const role = t.role === undefined ? 'owner' : t.role;
+      const ownerId = t.ownerId ?? (role === 'owner' ? me.id : 'owner-1');
+      const members: MemberInfo[] = [];
+      if (ownerId !== me.id && !(t.others ?? []).some((m) => m.userId === ownerId))
+        members.push({ userId: ownerId, name: 'Owner', role: 'owner', joinedAt: JOINED_AT });
+      if (role) members.push(asMember(me, role));
+      members.push(...(t.others ?? []));
+      const team: FakeTeam = { id: t.id, name: t.name, ownerId, members, deleted: false };
+      state.teams.set(t.id, team);
+      if (role) state.spaces.push({ id: t.id, kind: 'team', name: t.name, role, ownerId });
+      return team;
+    },
+    seedInvite,
+    async createTeam(name: string): Promise<SpaceInfo> {
+      const me = signedIn();
+      const n = validName(name);
+      const id = `team-${++seq}`;
+      state.teams.set(id, { id, name: n, ownerId: me.id, members: [asMember(me, 'owner')], deleted: false });
+      const space: SpaceInfo = { id, kind: 'team', name: n, role: 'owner', ownerId: me.id };
+      state.spaces.push(space);
+      return { ...space };
+    },
+    async renameTeam(spaceId: string, name: string): Promise<void> {
+      const { team } = ownerTeam(spaceId);
+      const n = validName(name);
+      team.name = n;
+      state.spaces = state.spaces.map((s) => (s.id === spaceId ? { ...s, name: n } : s));
+    },
+    async deleteTeam(spaceId: string): Promise<void> {
+      const { team } = ownerTeam(spaceId);
+      team.deleted = true;
+      for (const i of state.invites) if (i.spaceId === spaceId) i.revoked = true;
+      state.spaces = state.spaces.filter((s) => s.id !== spaceId);
+    },
+    async members(spaceId: string): Promise<MemberInfo[]> {
+      return memberTeam(spaceId).team.members.map((m) => ({ ...m }));
+    },
+    async removeMember(spaceId: string, userId: string): Promise<void> {
+      const { team } = ownerTeam(spaceId);
+      if (userId === team.ownerId) throw new ApiHttpError(409, 'conflict');
+      if (!team.members.some((m) => m.userId === userId)) throw new ApiHttpError(404, 'not-found');
+      team.members = team.members.filter((m) => m.userId !== userId);
+    },
+    async leave(spaceId: string): Promise<void> {
+      const me = signedIn();
+      const { space, team } = memberTeam(spaceId);
+      if (space.role === 'owner') throw new ApiHttpError(409, 'conflict');
+      team.members = team.members.filter((m) => m.userId !== me.id);
+      state.spaces = state.spaces.filter((s) => s.id !== spaceId);
+    },
+    async createInvite(spaceId: string): Promise<InviteInfo> {
+      ownerTeam(spaceId);
+      const inv = seedInvite(spaceId);
+      return {
+        id: inv.id,
+        url: `https://flagbook.test/join/${inv.token}`,
+        expiresAt: new Date(inv.expiresAt).toISOString(),
+        uses: inv.uses,
+      };
+    },
+    /** As the server: `url` is '' in the list (the token only leaves the server once, on create). */
+    async listInvites(spaceId: string): Promise<InviteInfo[]> {
+      ownerTeam(spaceId);
+      const now = state.now();
+      return state.invites
+        .filter((i) => i.spaceId === spaceId && !i.revoked && i.expiresAt > now)
+        .map((i) => ({ id: i.id, url: '', expiresAt: new Date(i.expiresAt).toISOString(), uses: i.uses }));
+    },
+    async revokeInvite(spaceId: string, inviteId: string): Promise<void> {
+      ownerTeam(spaceId);
+      const inv = state.invites.find((i) => i.id === inviteId && i.spaceId === spaceId);
+      if (!inv) throw new ApiHttpError(404, 'not-found');
+      inv.revoked = true;
+    },
+    async previewInvite(token: string) {
+      const { team } = liveInvite(token);
+      return { teamName: team.name, spaceId: team.id, alreadyMember: isMember(team.id) };
+    },
+    async acceptInvite(token: string): Promise<SpaceInfo> {
+      const me = signedIn();
+      const { invite, team } = liveInvite(token);
+      const mine = state.spaces.find((s) => s.id === team.id);
+      if (mine) return { ...mine };
+      team.members.push(asMember(me, 'member'));
+      const space: SpaceInfo = {
+        id: team.id,
+        kind: 'team',
+        name: team.name,
+        role: 'member',
+        ownerId: team.ownerId,
+      };
+      state.spaces.push(space);
+      invite.uses += 1;
+      return { ...space };
+    },
     async me() {
       return state.user ? { user: state.user, spaces: state.spaces } : null;
     },
@@ -148,5 +381,97 @@ export function createFakeApi(opts: FakeApiOptions = {}): ApiClient & { state: F
         hasMore: all.length > records.length,
       };
     },
+  };
+  return { ...api, fetch: fakeFetch(api) };
+}
+
+const STATUS: Record<string, number> = {
+  createTeam: 201,
+  createInvite: 201,
+};
+
+/** `fetch` over the fake: matches `METHOD /path/:param` routes of `API`, calls the method with params + body. */
+function fakeFetch(api: Omit<FakeApi, 'fetch'>): typeof fetch {
+  const routes = Object.entries(API).map(([key, route]) => {
+    const [method, path] = route.split(' ') as [string, string];
+    const names: string[] = [];
+    const re = new RegExp(
+      `^${path.replace(/:([a-zA-Z]+)/g, (_m, n: string) => {
+        names.push(n);
+        return '([^/]+)';
+      })}$`,
+    );
+    return { key, method, re, names };
+  });
+  const respond = (status: number, body?: unknown): Response =>
+    body === undefined
+      ? new Response(null, { status })
+      : new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  return async (input, init) => {
+    const url = new URL(String(input), 'http://fake.test');
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const contentType = new Headers(init?.headers).get('content-type') ?? '';
+    if (method !== 'GET' && !contentType.includes('application/json'))
+      return respond(415, { error: 'unsupported-media-type' });
+    let body: Record<string, unknown> = {};
+    if (method !== 'GET') {
+      try {
+        body = JSON.parse(String(init?.body ?? '')) as Record<string, unknown>;
+      } catch {
+        return respond(400, { error: 'bad-request' });
+      }
+    }
+    const hit = routes
+      .filter((r) => r.method === method)
+      .map((r) => ({ r, m: r.re.exec(url.pathname) }))
+      .find((x) => x.m);
+    if (!hit) return respond(404, { error: 'not-found' });
+    const p = Object.fromEntries(hit.r.names.map((n, i) => [n, decodeURIComponent(hit.m![i + 1]!)]));
+    const id = p.id ?? '';
+    const name = typeof body.name === 'string' ? body.name : '';
+    try {
+      const out: unknown = await (async () => {
+        switch (hit.r.key) {
+          case 'me': {
+            const me = await api.me();
+            if (!me) throw new ApiHttpError(401, 'unauthorized');
+            return me;
+          }
+          case 'push':
+            return api.push(body as unknown as PushRequest);
+          case 'pull':
+            return api.pull(body as unknown as PullRequest);
+          case 'createTeam':
+            return api.createTeam(name);
+          case 'renameTeam':
+            return api.renameTeam(id, name);
+          case 'deleteTeam':
+            return api.deleteTeam(id);
+          case 'members':
+            return api.members(id);
+          case 'removeMember':
+            return api.removeMember(id, p.userId ?? '');
+          case 'leave':
+            return api.leave(id);
+          case 'createInvite':
+            return api.createInvite(id);
+          case 'listInvites':
+            return api.listInvites(id);
+          case 'revokeInvite':
+            return api.revokeInvite(id, p.inviteId ?? '');
+          case 'previewInvite':
+            return api.previewInvite(p.token ?? '');
+          case 'acceptInvite':
+            return api.acceptInvite(p.token ?? '');
+          default:
+            throw new ApiHttpError(404, 'not-found');
+        }
+      })();
+      return respond(out === undefined ? 204 : (STATUS[hit.r.key] ?? 200), out);
+    } catch (e) {
+      if (e instanceof ApiHttpError) return respond(e.status, { error: e.code });
+      throw e;
+    }
   };
 }

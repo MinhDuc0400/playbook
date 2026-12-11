@@ -35,4 +35,6 @@ export const install = {
   addToInstallNew: 'Tên Install mới',
   addToInstallCreate: 'Tạo và thêm',
   addToInstallNone: 'Chưa có Install nào',
+  /** FR-TEAM-04: another member's team install. */
+  readOnly: 'Install của thành viên khác: chỉ xem và trình chiếu, không sửa được.',
 } as const;

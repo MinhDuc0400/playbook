@@ -44,6 +44,21 @@ describe('session', () => {
     expect(await getDb().spaces.count()).toBe(s.spaces.length);
   });
 
+  it('upserts spaces rows and never deletes one the server stopped listing (the sync engine removes spaces)', async () => {
+    const db = getDb();
+    const gone = {
+      id: 'old-team',
+      kind: 'team' as const,
+      name: 'Old',
+      role: 'member' as const,
+      ownerId: 'x',
+    };
+    await db.spaces.put(gone);
+    await refreshSession(createFakeApi({ user: USER }));
+    expect(await db.spaces.get('old-team')).toEqual(gone);
+    expect(await db.spaces.get('sp-u1')).toBeDefined();
+  });
+
   it('T-ACC-12 offline at start with a snapshot → signed-in offline, no data deleted', async () => {
     await refreshSession(createFakeApi({ user: USER }));
     const db = getDb();

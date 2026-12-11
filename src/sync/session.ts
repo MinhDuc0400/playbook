@@ -56,8 +56,8 @@ async function fallbackToSnapshot(): Promise<SessionState> {
 
 /**
  * Asks the server who we are. Never deletes records or outbox rows. Only a 401 signs the user out; offline,
- * 5xx, other 4xx and unparseable bodies fall back to the saved snapshot (T-ACC-12). Stale `spaces` rows are
- * removed only when the server answered signed-in.
+ * 5xx, other 4xx and unparseable bodies fall back to the saved snapshot (T-ACC-12). `spaces` rows are upserted
+ * when the server answered signed-in, never deleted.
  */
 export async function refreshSession(api: ApiClient): Promise<SessionState> {
   const db = getDb();
@@ -83,10 +83,8 @@ export async function refreshSession(api: ApiClient): Promise<SessionState> {
       key: SESSION_KEY,
       value: { user: me.user, spaces: me.spaces } satisfies Snapshot,
     });
-    const keep = new Set(me.spaces.map((s) => s.id));
-    const stale = (await db.spaces.toCollection().primaryKeys()).filter((id) => !keep.has(id));
-    // TODO(spec "First sign-in on a device (migration)"): a space that disappears also needs its records removed (later flow).
-    await db.spaces.bulkDelete(stale);
+    // Rows are only added or updated here. Removing a space (row, records, outbox) is the sync engine's job:
+    // it first saves pending work and only drops spaces this user has pulled (T-SYNC-79, T-SYNC-82).
     await db.spaces.bulkPut(me.spaces);
   });
   if (gen !== generation) return getSession();

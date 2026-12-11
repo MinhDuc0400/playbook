@@ -2,7 +2,9 @@
  * Push rejections (FR-SYNC-06, spec "Conflicts never lose work"). Each rejection is resolved in its own
  * transaction against the current local state, so an edit made while the push was in flight is never lost:
  * - stale / deleted put: the local version is saved as a new "(xung đột)" record (queued as a new put) and the
- *   original id takes the server copy (`current`, a tombstone deletes it); stale delete: dropped, record restored;
+ *   original id takes the server copy (`current`, a tombstone deletes it); stale delete: dropped, record restored.
+ *   A stale put whose `current` already holds exactly the local data (our earlier push landed but its response
+ *   was lost) is treated as accepted instead;
  * - forbidden edit of an existing record: copied with its closure into the personal space as "(bản của tôi)",
  *   the team copy is pulled back; no personal space: kept with `syncError`;
  * - forbidden new record, invalid, missing-ref, not-member: kept with `syncError`, skipped by later pushes;
@@ -11,13 +13,13 @@
  * Server data is written directly (never queued); local copies go through the repo helpers (queued).
  */
 import type { Transaction } from 'dexie';
-import type { PushResponse } from '@/api/contract';
+import type { PushResponse, ServerRecord } from '@/api/contract';
 import type { OutboxEntry } from '@/db/outbox';
-import { inSpace, listInSpace, putRecords } from '@/db/repos/base';
-import { getDb, type FlagDB } from '@/db/schema';
-import { planCopy, rekeyRecords, type SpaceRecords } from '@/domain/copy';
-import { stripMeta, type SpaceId, type SpaceTableName, type Stored } from '@/domain/spaces';
-import { SCHEMA_VERSION, type ID, type Lineup, type Matchup } from '@/domain/types';
+import { inSpace, putRecords } from '@/db/repos/base';
+import { getDb } from '@/db/schema';
+import { rekeyRecords, type SpaceRecords } from '@/domain/copy';
+import { META_KEYS, stripMeta, type SpaceId, type Stored } from '@/domain/spaces';
+import { SCHEMA_VERSION, type ID, type Matchup } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { storeServerRecord } from './applyPull';
 import {
@@ -27,14 +29,17 @@ import {
   lowerCursor,
   outboxRow,
   personalSpaceId,
+  sameData,
   sameRow,
-  syncTables,
   tableOf,
+  writeTx,
   type AnyRecord,
   type AnyTable,
   type DataKind,
   type Notices,
+  type SyncDb,
 } from './local';
+import { copyToPersonal, loadSpace, putAll, withRecord } from './ownCopy';
 
 type Rejected = PushResponse['rejected'][number];
 
@@ -42,11 +47,11 @@ export interface ConflictContext {
   newId: () => ID;
   now: number;
   notices: Notices;
-  userId: string | undefined;
+  userId: string;
 }
 
 interface Case {
-  db: FlagDB;
+  db: SyncDb;
   tx: Transaction;
   r: Rejected;
   /** The outbox row as it was sent. */
@@ -73,8 +78,7 @@ export async function resolveRejections(
 }
 
 async function resolveOne(r: Rejected, sent: OutboxEntry, ctx: ConflictContext): Promise<void> {
-  const db = getDb();
-  await db.transaction('rw', syncTables(db), async (tx) => {
+  await writeTx(getDb(), async (db, tx) => {
     const row = await outboxRow(db, r.id);
     if (sent.kind === 'settings') return settingsRejected(db, r, sent, row, ctx);
     const table = tableOf(db, sent.kind);
@@ -98,36 +102,33 @@ async function dropRow(c: Pick<Case, 'db' | 'row'>): Promise<void> {
   if (c.row?.seq !== undefined) await c.db.outbox.delete(c.row.seq);
 }
 
-/** Put records into `spaceId` through the repo helpers (queued as puts), dependency order first. */
-async function putAll(tx: Transaction, db: FlagDB, recs: SpaceRecords, spaceId: SpaceId): Promise<void> {
-  for (const name of WRITE_ORDER) {
-    const rows = recs[name] as AnyRecord[];
-    if (rows.length > 0) await putRecords(tx, db[name] as unknown as AnyTable, rows, spaceId);
-  }
+/** Name of a record that is gone locally: from the server copy if it came along, else after the pull. */
+function noticeRefused(c: Case): void {
+  const name = (c.r.current?.data as { name?: unknown } | null | undefined)?.name;
+  if (typeof name === 'string' && name !== '') c.ctx.notices.add('rejected', name);
+  else c.ctx.notices.addRecord('rejected', c.kind, c.r.id);
 }
 
-function emptyRecords(): SpaceRecords {
-  return { plays: [], matchups: [], installs: [], lineups: [], athletes: [] };
-}
-
-function withRecord(recs: SpaceRecords, table: SpaceTableName, rec: AnyRecord): SpaceRecords {
-  (recs[table] as AnyRecord[]).push(rec);
-  return recs;
-}
-
-async function loadSpace(db: FlagDB, spaceId: SpaceId): Promise<SpaceRecords> {
-  return {
-    plays: await listInSpace(db.plays, spaceId),
-    matchups: await listInSpace(db.matchups, spaceId),
-    installs: await listInSpace(db.installs, spaceId),
-    lineups: await listInSpace(db.lineups, spaceId),
-    athletes: await listInSpace(db.athletes, spaceId),
-  };
+/** `current` is live, readable, and holds exactly the local record's data. */
+function landedAlready(rec: Stored<AnyRecord>, cur: ServerRecord | undefined): cur is ServerRecord {
+  if (!cur || cur.deleted || cur.schemaVersion > SCHEMA_VERSION) return false;
+  if (!cur.data || typeof cur.data !== 'object') return false;
+  const server: Record<string, unknown> = { ...(cur.data as Record<string, unknown>) };
+  for (const k of META_KEYS) delete server[k];
+  return sameData(stripMeta(rec), server);
 }
 
 /** Stale or deleted: save the local version as a new record, let the server copy take the original id. */
 async function keepAsConflictCopy(c: Case): Promise<void> {
   const { db, rec, ctx } = c;
+  const cur = c.r.current;
+  if (rec && landedAlready(rec, cur)) {
+    // our own earlier push (response lost, or another tab): accepted, not a conflict
+    await c.table.put({ ...rec, version: cur.version });
+    if (sameRow(c.row, c.sent)) await dropRow(c);
+    else if (c.row?.seq !== undefined) await db.outbox.update(c.row.seq, { baseVersion: cur.version });
+    return;
+  }
   if (rec) {
     const name = (await displayName(db, c.kind, rec)) + t.sync.conflictSuffix;
     const copy = { ...stripMeta(rec), id: ctx.newId(), name, createdAt: ctx.now, updatedAt: ctx.now };
@@ -135,8 +136,8 @@ async function keepAsConflictCopy(c: Case): Promise<void> {
     ctx.notices.add('conflict-copy', name);
   }
   await dropRow(c);
-  const cur = c.r.current;
-  if (cur && cur.schemaVersion > SCHEMA_VERSION) await lowerCursor(db, c.sent.spaceId, cur.version);
+  if (cur && cur.schemaVersion > SCHEMA_VERSION)
+    await lowerCursor(db, ctx.userId, c.sent.spaceId, cur.version);
   else if (cur) await storeServerRecord(db, cur);
   else if (rec) await c.table.delete(c.r.id); // the server holds no row: the copy keeps the work
 }
@@ -149,8 +150,9 @@ async function markError(c: Case): Promise<void> {
   if (!c.rec) {
     // a refused delete: the record stays on the server and comes back on pull
     await dropRow(c);
-    if (c.sent.baseVersion !== null) await lowerCursor(c.db, c.sent.spaceId, c.sent.baseVersion);
-    if (!quiet) c.ctx.notices.add('rejected', c.r.id);
+    if (c.sent.baseVersion !== null)
+      await lowerCursor(c.db, c.ctx.userId, c.sent.spaceId, c.sent.baseVersion);
+    if (!quiet) noticeRefused(c);
     return;
   }
   await c.table.put({ ...c.rec, syncError: c.r.reason });
@@ -163,69 +165,16 @@ async function ownCopy(c: Case): Promise<void> {
   const base = sent.baseVersion as number;
   if (!rec) {
     await dropRow(c);
-    await lowerCursor(db, sent.spaceId, base);
-    ctx.notices.add('rejected', c.r.id);
+    await lowerCursor(db, ctx.userId, sent.spaceId, base);
+    noticeRefused(c);
     return;
   }
-  const personal = await personalSpaceId(db);
+  const personal = await personalSpaceId(db, ctx.userId);
   if (!personal || personal === sent.spaceId) return markError(c);
-
-  const { recs, root } = await planOwnCopy(c, rec, personal);
-  const name = (await displayName(db, c.kind, rec)) + t.sync.ownCopySuffix;
-  (root as { name?: string }).name = name;
-  await putAll(c.tx, db, recs, personal);
+  const name = await copyToPersonal(c.tx, db, c.kind, rec, personal, ctx);
   await dropRow(c);
-  await lowerCursor(db, sent.spaceId, base);
+  await lowerCursor(db, ctx.userId, sent.spaceId, base);
   ctx.notices.add('own-copy', name);
-}
-
-/** New records for the personal space: the record and its closure, new ids, `originId` = source id. */
-async function planOwnCopy(
-  c: Case,
-  rec: Stored<AnyRecord>,
-  personal: SpaceId,
-): Promise<{ recs: SpaceRecords; root: AnyRecord }> {
-  const { db, kind, ctx } = c;
-  const src = await loadSpace(db, c.sent.spaceId);
-  const tableName = TABLE_OF_KIND[kind];
-  if (kind === 'play' || kind === 'matchup' || kind === 'install') {
-    const plan = planCopy({
-      root: { kind, id: rec.id },
-      src,
-      target: await loadSpace(db, personal),
-      targetSpaceId: personal,
-      userId: ctx.userId,
-      mode: 'new',
-      canWrite: () => true,
-      newId: ctx.newId,
-      now: ctx.now,
-    });
-    const rows = plan.create[tableName] as Stored<AnyRecord>[];
-    const root = rows.find((x) => x.originId === rec.id) as AnyRecord;
-    return { recs: plan.create, root };
-  }
-  // athlete, or lineup with its athletes: no origin matching here, every record is new
-  const closure = withRecord(emptyRecords(), tableName, rec);
-  if (kind === 'lineup') {
-    const ids = new Set((rec as Stored<Lineup>).slots.map((s) => s.athleteId));
-    closure.athletes = src.athletes.filter((a) => ids.has(a.id));
-  }
-  const { recs, idMap } = rekeyRecords(closure, ctx.newId, () => false);
-  const sourceOf = new Map(Object.entries(idMap).map(([from, to]) => [to, from]));
-  for (const name of WRITE_ORDER) {
-    for (const r of recs[name] as Stored<AnyRecord>[]) {
-      r.originId = sourceOf.get(r.id);
-      r.spaceId = personal;
-      if (ctx.userId === undefined) delete r.createdBy;
-      else r.createdBy = ctx.userId;
-      r.createdAt = ctx.now;
-      r.updatedAt = ctx.now;
-      delete r.version;
-      delete r.syncError;
-    }
-  }
-  const root = (recs[tableName] as AnyRecord[]).find((x) => x.id === idMap[rec.id]) as AnyRecord;
-  return { recs, root };
 }
 
 /** Local records of `space` that reference `id`. */
@@ -261,7 +210,7 @@ async function rekeyTaken(c: Case): Promise<void> {
 }
 
 /** Device wristband picks of the space that held the old play id. */
-async function remapWristband(db: FlagDB, spaceId: SpaceId, from: ID, to: ID): Promise<void> {
+async function remapWristband(db: SyncDb, spaceId: SpaceId, from: ID, to: ID): Promise<void> {
   const app = await db.settings.get('app');
   const picks = app?.ui.wristbandBySpace?.[spaceId];
   if (!app || !picks || !picks.playIds.includes(from)) return;
@@ -272,7 +221,7 @@ async function remapWristband(db: FlagDB, spaceId: SpaceId, from: ID, to: ID): P
 
 /** Settings have no name or list: keep the server copy (from `current` or the next pull), notify. */
 async function settingsRejected(
-  db: FlagDB,
+  db: SyncDb,
   r: Rejected,
   sent: OutboxEntry,
   row: OutboxEntry | undefined,
@@ -281,7 +230,7 @@ async function settingsRejected(
   await dropRow({ db, row });
   const cur = r.current;
   if (cur && !cur.deleted && cur.schemaVersion <= SCHEMA_VERSION) await storeServerRecord(db, cur);
-  else if (cur) await lowerCursor(db, sent.spaceId, cur.version);
-  else if (sent.baseVersion !== null) await lowerCursor(db, sent.spaceId, sent.baseVersion);
+  else if (cur) await lowerCursor(db, ctx.userId, sent.spaceId, cur.version);
+  else if (sent.baseVersion !== null) await lowerCursor(db, ctx.userId, sent.spaceId, sent.baseVersion);
   ctx.notices.add('rejected', t.sync.settingsName);
 }

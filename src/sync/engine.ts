@@ -9,13 +9,22 @@ import { isSyncedSpace } from '@/db/activeSpace';
 import type { OutboxEntry } from '@/db/outbox';
 import { inSpace } from '@/db/repos/base';
 import { SPACE_SETTING_KEYS } from '@/db/repos/settings';
-import { getDb, type FlagDB } from '@/db/schema';
-import { stripMeta } from '@/domain/spaces';
+import { getDb } from '@/db/schema';
+import { stripMeta, type SpaceId } from '@/domain/spaces';
 import { SCHEMA_VERSION, type ID } from '@/domain/types';
 import { ApiHttpError, OfflineError, type ApiClient } from './apiClient';
 import { pullAll } from './applyPull';
 import { resolveRejections } from './conflicts';
-import { Notices, outboxRow, readSnapshot, sameRow, syncTables, tableOf } from './local';
+import {
+  Notices,
+  outboxRow,
+  readSnapshot,
+  sameRow,
+  tableOf,
+  userSpaceIds,
+  writeTx,
+  type SyncDb,
+} from './local';
 
 export type SyncOutcome =
   | { ok: true; pushed: number; pulled: number; conflicts: number }
@@ -59,7 +68,13 @@ async function run(deps: Deps): Promise<SyncOutcome> {
     const snap = await readSnapshot(getDb());
     if (!snap) return { ok: false, reason: 'signed-out' };
     const { pushed, conflicts } = await pushAll(deps, notices, snap.user.id);
-    const pulled = await pullAll(deps.api, notices, deps.now());
+    const pulled = await pullAll(deps.api, {
+      userId: snap.user.id,
+      newId: deps.newId,
+      now: deps.now(),
+      notices,
+    });
+    await notices.resolve(getDb());
     return { ok: true, pushed, pulled, conflicts };
   } catch (e) {
     return failure(e);
@@ -90,14 +105,15 @@ async function pushAll(
   let conflicts = 0;
   let last = '';
   for (let i = 0; i < MAX_BATCHES; i++) {
-    const batch = await db.transaction('rw', syncTables(db), () => nextBatch(db));
+    const mine = await userSpaceIds(db, userId);
+    const batch = await writeTx(db, (tdb) => nextBatch(tdb, mine));
     if (batch.length === 0) break;
     const signature = batch.map(({ row }) => `${row.seq}:${row.queuedAt}:${row.baseVersion}`).join('|');
     if (signature === last) break; // the previous batch changed nothing: stop instead of looping
     last = signature;
     const res = await deps.api.push({ schemaVersion: SCHEMA_VERSION, changes: batch.map((b) => b.change) });
     const sent = new Map(batch.map((b) => [b.row.recordId, b.row]));
-    pushed += await db.transaction('rw', syncTables(db), () => applyAccepted(db, res.accepted, sent));
+    pushed += await writeTx(db, (tdb) => applyAccepted(tdb, res.accepted, sent));
     conflicts += res.rejected.length;
     await resolveRejections(res.rejected, sent, { newId: deps.newId, now: deps.now(), notices, userId });
   }
@@ -105,14 +121,15 @@ async function pushAll(
 }
 
 /**
- * Up to BATCH_SIZE changes in queue order. Rows whose record has `syncError` are skipped; a put row whose record
+ * Up to BATCH_SIZE changes in queue order, only for this user's spaces (rows another account left on the device
+ * are never sent). Rows whose record has `syncError` are skipped; a put row whose record
  * no longer exists in its space has nothing to send and is dropped.
  */
-async function nextBatch(db: FlagDB): Promise<Outgoing[]> {
+async function nextBatch(db: SyncDb, mine: ReadonlySet<SpaceId>): Promise<Outgoing[]> {
   const out: Outgoing[] = [];
   for (const row of await db.outbox.orderBy('seq').toArray()) {
     if (out.length >= BATCH_SIZE) break;
-    if (!isSyncedSpace(row.spaceId)) continue;
+    if (!isSyncedSpace(row.spaceId) || !mine.has(row.spaceId)) continue; // never another account's rows
     const body = await changeBody(db, row);
     if (body === 'skip') continue;
     if (body === 'orphan') {
@@ -126,7 +143,7 @@ async function nextBatch(db: FlagDB): Promise<Outgoing[]> {
 }
 
 async function changeBody(
-  db: FlagDB,
+  db: SyncDb,
   row: OutboxEntry,
 ): Promise<Pick<PushChange, 'data' | 'originId'> | 'skip' | 'orphan'> {
   if (row.op === 'delete') return {};
@@ -148,11 +165,11 @@ async function changeBody(
 /**
  * Accepted changes: an outbox row still as sent is deleted; a row changed during the push (the user edited the
  * record again) stays, with the accepted version as its new base. `version: 0` means nothing was stored (delete
- * of a record the server never had): no version is written. A record deleted locally during the push has no
+ * of a record the server never had): no version is written and a changed row's base becomes null. A record deleted locally during the push has no
  * row and no record left: nothing to do, the next pull brings it back.
  */
 async function applyAccepted(
-  db: FlagDB,
+  db: SyncDb,
   accepted: PushResponse['accepted'],
   sent: ReadonlyMap<ID, OutboxEntry>,
 ): Promise<number> {
@@ -163,13 +180,15 @@ async function applyAccepted(
     n++;
     const row = await outboxRow(db, a.id);
     if (row && sameRow(row, s)) await db.outbox.delete(row.seq as number);
-    else if (row && a.version > 0) await db.outbox.update(row.seq as number, { baseVersion: a.version });
+    // changed mid-push: rebase on what the server now holds (version 0: nothing, so the next push is a create)
+    else if (row)
+      await db.outbox.update(row.seq as number, { baseVersion: a.version > 0 ? a.version : null });
     if (a.version > 0) await setVersion(db, s, a.version);
   }
   return n;
 }
 
-async function setVersion(db: FlagDB, s: OutboxEntry, version: number): Promise<void> {
+async function setVersion(db: SyncDb, s: OutboxEntry, version: number): Promise<void> {
   if (s.kind === 'settings') {
     const row = await db.spaceSettings.get(s.spaceId);
     if (row) await db.spaceSettings.put({ ...row, version });

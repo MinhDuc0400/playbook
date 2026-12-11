@@ -82,7 +82,7 @@ describe('sync engine', () => {
     const p2 = await localPlay('p2');
     expect(p2).toMatchObject({ name: 'Other device', spaceId: ME, createdBy: 'u1', version: 1 });
     expect(await listOutbox()).toEqual([]);
-    expect((await getDb().syncMeta.get('cursors'))?.value).toEqual({ [ME]: api.state.counter });
+    expect((await getDb().syncMeta.get('cursors:u1'))?.value).toEqual({ [ME]: api.state.counter });
 
     expect(await engine.syncNow()).toEqual({ ok: true, pushed: 0, pulled: 0, conflicts: 0 });
   });
@@ -240,7 +240,7 @@ describe('sync engine', () => {
     expect(await getDb().plays.get('p2')).toBeDefined();
     expect(notices).toContainEqual({ kind: 'update-required', names: ['Future'] });
     // the cursor stays below the skipped record, so it is fetched again after the app updates
-    expect((await getDb().syncMeta.get('cursors'))?.value).toEqual({ [ME]: 0 });
+    expect((await getDb().syncMeta.get('cursors:u1'))?.value).toEqual({ [ME]: 0 });
 
     notices.length = 0;
     await engine.syncNow();
@@ -260,31 +260,164 @@ describe('sync engine', () => {
     expect(out).toEqual({ ok: true, pushed: 0, pulled: 3, conflicts: 0 });
     expect(await getDb().matchups.get('m1')).toMatchObject({ offensePlayId: 'o1', version: 1 });
     expect((await getDb().plays.bulkGet(['o1', 'd1'])).map((p) => p?.version)).toEqual([2, 3]);
-    expect((await getDb().syncMeta.get('cursors'))?.value).toEqual({ [ME]: 3 });
+    expect((await getDb().syncMeta.get('cursors:u1'))?.value).toEqual({ [ME]: 3 });
   });
 
   it('T-SYNC-79 a space missing from pull is removed locally with a notice', async () => {
     const { api, engine, notices } = setup();
     api.state.spaces.push(TEAM);
+    serverRow(api, { id: 'synced', kind: 'play', spaceId: TEAM.id, data: makePlay('synced') });
     await refreshSession(api);
     await getDb().plays.put({ ...makePlay('l1'), spaceId: 'local' });
     await playsRepo.put(makePlay('p1'));
+    await engine.syncNow();
     setActiveSpaceId(TEAM.id);
-    await playsRepo.put(makePlay('t1'));
+    await playsRepo.put(makePlay('t1', { name: 'Pending' }));
     await settingsRepo.wristband(TEAM.id).update({ playIds: ['t1'] });
     api.state.spaces = api.state.spaces.filter((s) => s.id !== TEAM.id);
 
     const out = await engine.syncNow();
 
-    expect(out).toMatchObject({ ok: true });
-    expect(await getDb().plays.get('t1')).toBeUndefined();
+    expect(out).toEqual({ ok: true, pushed: 0, pulled: 0, conflicts: 1 }); // t1: not-member
+    expect(await getDb().plays.where('spaceId').equals(TEAM.id).count()).toBe(0);
     expect(await getDb().plays.get('p1')).toBeDefined();
     expect(await getDb().plays.get('l1')).toBeDefined();
-    expect(await listOutbox()).toEqual([]);
+    // the unpushed team play survives as a personal copy, pushed in the next sync
+    const copies = await getDb()
+      .plays.where('spaceId')
+      .equals(ME)
+      .filter((p) => p.originId === 't1')
+      .toArray();
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ name: 'Pending (bản của tôi)', createdBy: 'u1' });
+    expect(copies[0]!.syncError).toBeUndefined();
+    expect((await listOutbox()).map((r) => [r.recordId, r.spaceId])).toEqual([[copies[0]!.id, ME]]);
     expect(await getDb().spaces.get(TEAM.id)).toBeUndefined();
     expect(await settingsRepo.wristband(TEAM.id).get()).toBeUndefined();
     expect(notices).toContainEqual({ kind: 'space-removed', names: ['Đội A'] });
+    expect(notices).toContainEqual({ kind: 'own-copy', names: ['Pending (bản của tôi)'] });
     expect(getActiveSpaceId()).toBe(ME);
+    expect((await getDb().syncMeta.get('cursors:u1'))?.value).not.toHaveProperty(TEAM.id);
+
+    await engine.syncNow();
+    expect(api.state.records.get(copies[0]!.id)).toMatchObject({ spaceId: ME, deleted: false });
+    expect(await listOutbox()).toEqual([]);
+  });
+
+  it('a pull that lists no space at all removes nothing', async () => {
+    const { api, engine, notices } = setup();
+    api.state.spaces.push(TEAM);
+    serverRow(api, { id: 'synced', kind: 'play', spaceId: TEAM.id, data: makePlay('synced') });
+    await refreshSession(api);
+    await engine.syncNow();
+    const real = api.pull;
+    api.pull = async (b) => ({ ...(await real(b)), spaces: [] });
+
+    expect(await engine.syncNow()).toMatchObject({ ok: true });
+
+    expect(await getDb().plays.get('synced')).toBeDefined();
+    expect(await getDb().spaces.get(TEAM.id)).toBeDefined();
+    expect(notices.filter((n) => n.kind === 'space-removed')).toEqual([]);
+  });
+
+  it('the personal space is never removed, even when the server stops listing it', async () => {
+    const { api, engine, notices } = setup();
+    api.state.spaces.push(TEAM);
+    await refreshSession(api);
+    await playsRepo.put(makePlay('p1'));
+    await engine.syncNow();
+    await playsRepo.put({ ...(await localPlay('p1')), name: 'Pending' });
+    const real = api.pull;
+    api.pull = async (b) => {
+      const res = await real(b);
+      return { ...res, spaces: res.spaces.filter((s) => s.id !== ME) };
+    };
+
+    await engine.syncNow();
+
+    expect(await localPlay('p1')).toMatchObject({ name: 'Pending', spaceId: ME });
+    expect(await getDb().spaces.get(ME)).toBeDefined();
+    expect(notices).toContainEqual({ kind: 'rejected', names: ['Coach'] });
+    expect(notices.filter((n) => n.kind === 'space-removed')).toEqual([]);
+  });
+
+  it("T-SYNC-82 another account's spaces and outbox are untouched by sync", async () => {
+    const db = getDb();
+    const A = 'sp-uA';
+    await db.spaces.put({ id: A, kind: 'personal', name: 'Alice', role: 'owner', ownerId: 'uA' });
+    await db.plays.bulkPut([
+      { ...makePlay('a1', { name: 'Synced' }), spaceId: A, version: 4, createdBy: 'uA' },
+      { ...makePlay('a2', { name: 'Unpushed' }), spaceId: A },
+    ]);
+    await db.outbox.add({
+      recordId: 'a2',
+      kind: 'play',
+      spaceId: A,
+      op: 'put',
+      baseVersion: null,
+      queuedAt: 1,
+    });
+    await db.syncMeta.put({ key: 'cursors:uA', value: { [A]: 4 } });
+    const before = { plays: await db.plays.toArray(), outbox: await db.outbox.toArray() };
+
+    const { api, engine, notices } = setup(); // signs in as u1
+    await refreshSession(api);
+    const push = vi.spyOn(api, 'push');
+    const out = await engine.syncNow();
+
+    expect(out).toMatchObject({ ok: true });
+    expect(push).not.toHaveBeenCalled();
+    expect(await db.plays.toArray()).toEqual(before.plays);
+    expect(await db.outbox.toArray()).toEqual(before.outbox);
+    expect(await db.spaces.get(A)).toBeDefined();
+    expect((await db.syncMeta.get('cursors:uA'))?.value).toEqual({ [A]: 4 });
+    expect((await db.syncMeta.get('cursors:u1'))?.value).toEqual({ [ME]: 0 });
+    expect(notices).toEqual([]);
+  });
+
+  it('T-SYNC-83 a push whose response was lost does not create a conflict copy', async () => {
+    const { api, engine, notices } = setup();
+    await refreshSession(api);
+    await playsRepo.put(makePlay('p1', { name: 'Trips' }));
+    const real = api.push;
+    api.push = async (b) => {
+      await real(b);
+      throw new OfflineError();
+    };
+    expect(await engine.syncNow()).toEqual({ ok: false, reason: 'offline' });
+    expect(api.state.records.get('p1')?.version).toBe(1);
+    api.push = real;
+
+    const out = await engine.syncNow();
+
+    expect(out).toMatchObject({ ok: true });
+    expect(await getDb().plays.count()).toBe(1);
+    expect(await localPlay('p1')).toMatchObject({ name: 'Trips', version: 1 });
+    expect(await listOutbox()).toEqual([]);
+    expect(api.state.records.size).toBe(1);
+    expect(notices.filter((n) => n.kind === 'conflict-copy')).toEqual([]);
+  });
+
+  it('a refused delete of a team record brings it back and names it in the notice', async () => {
+    const { api, engine, notices } = setup();
+    api.state.spaces.push(TEAM);
+    serverRow(api, {
+      id: 't1',
+      kind: 'play',
+      spaceId: TEAM.id,
+      createdBy: 'other',
+      data: makePlay('t1', { name: 'Theirs' }),
+    });
+    await refreshSession(api);
+    await engine.syncNow();
+    setActiveSpaceId(TEAM.id);
+    await playsRepo.remove('t1');
+
+    await engine.syncNow();
+
+    expect(await localPlay('t1')).toMatchObject({ name: 'Theirs', spaceId: TEAM.id });
+    expect(await listOutbox()).toEqual([]);
+    expect(notices).toContainEqual({ kind: 'rejected', names: ['Theirs'] });
   });
 
   it('T-SYNC-80 pulled tombstone deletes locally and queues nothing', async () => {
@@ -323,6 +456,32 @@ describe('sync engine', () => {
     expect(sent[1]!.changes[0]).toMatchObject({ id: 'p1', baseVersion: 1 });
     expect(api.state.records.get('p1')).toMatchObject({ version: 2, data: { name: 'Edited' } });
     expect(await localPlay('p1')).toMatchObject({ name: 'Edited', version: 2 });
+    expect(await listOutbox()).toEqual([]);
+  });
+
+  it('a delete accepted with version 0 while the record was re-created is pushed next as a create', async () => {
+    const { api, engine } = setup();
+    await refreshSession(api);
+    await getDb().plays.put({ ...makePlay('p1'), spaceId: ME }); // never synced: no version, no row
+    await playsRepo.remove('p1');
+    expect((await listOutbox()).map((r) => [r.op, r.baseVersion])).toEqual([['delete', null]]);
+    const real = api.push;
+    const sent: PushRequest[] = [];
+    api.push = async (b) => {
+      sent.push(structuredClone(b));
+      const res = await real(b);
+      if (sent.length === 1) await playsRepo.put(makePlay('p1', { name: 'Back' }));
+      return res;
+    };
+
+    await engine.syncNow();
+
+    expect(sent.map((b) => b.changes.map((c) => [c.op, c.baseVersion]))).toEqual([
+      [['delete', null]],
+      [['put', null]],
+    ]);
+    expect(api.state.records.get('p1')).toMatchObject({ deleted: false, data: { name: 'Back' } });
+    expect(await localPlay('p1')).toMatchObject({ name: 'Back', version: 1 });
     expect(await listOutbox()).toEqual([]);
   });
 
@@ -512,6 +671,8 @@ describe('sync engine', () => {
     expect(await engine.syncNow()).toEqual({ ok: false, reason: 'offline' });
     push.mockRejectedValueOnce(new ApiHttpError(500, 'bad-request', 'boom'));
     expect(await engine.syncNow()).toEqual({ ok: false, reason: 'error', message: 'boom' });
+    push.mockRejectedValueOnce(new ApiHttpError(409, 'conflict', 'server outdated'));
+    expect(await engine.syncNow()).toEqual({ ok: false, reason: 'error', message: 'server outdated' });
     api.state.user = null;
     expect(await engine.syncNow()).toEqual({ ok: false, reason: 'signed-out' });
     expect((await listOutbox()).map((r) => r.recordId)).toEqual(['p1']);

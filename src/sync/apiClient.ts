@@ -93,21 +93,41 @@ async function errorFrom(res: Response): Promise<ApiHttpError> {
   return new ApiHttpError(res.status, code, message);
 }
 
-export function createApiClient(fetchImpl: typeof fetch = (...a) => fetch(...a)): ApiClient {
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+export function createApiClient(
+  fetchImpl: typeof fetch = (...a) => fetch(...a),
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): ApiClient {
   async function call(route: string, body?: unknown): Promise<Response> {
     const { method, path } = split(route);
+    // A hung request must not hold the cross-tab sync lock forever: abort after the timeout (kept as offline).
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        ctl.abort();
+        reject(new Error('request timed out'));
+      }, timeoutMs);
+    });
     try {
-      return await fetchImpl(path, {
-        method,
-        credentials: 'include',
-        headers:
-          body === undefined
-            ? { accept: 'application/json' }
-            : { 'content-type': 'application/json', accept: 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
+      return await Promise.race([
+        timeout,
+        fetchImpl(path, {
+          signal: ctl.signal,
+          method,
+          credentials: 'include',
+          headers:
+            body === undefined
+              ? { accept: 'application/json' }
+              : { 'content-type': 'application/json', accept: 'application/json' },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      ]);
     } catch (e) {
       throw new OfflineError(e instanceof Error ? e.message : 'offline');
+    } finally {
+      clearTimeout(timer);
     }
   }
 

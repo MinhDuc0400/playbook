@@ -17,6 +17,7 @@ interface SyncStore {
   lastSyncAt?: number;
   notices: ToastNotice[];
   setSyncing(): void;
+  setError(): void;
   setPending(n: number): void;
   /** After a run: `ok` gives `synced` even when pending > 0 (rows with a syncError); the count stays in `pending`. */
   applyOutcome(outcome: SyncOutcome, pending: number, at: number): void;
@@ -33,6 +34,7 @@ export const useSyncStore = create<SyncStore>((set) => ({
   lastSyncAt: undefined,
   notices: [],
   setSyncing: () => set({ state: 'syncing' }),
+  setError: () => set({ state: 'error' }),
   setPending: (pending) => set({ pending }),
   applyOutcome: (outcome, pending, at) =>
     set(

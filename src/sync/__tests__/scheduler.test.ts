@@ -102,6 +102,44 @@ describe('sync scheduler', () => {
     stop();
   });
 
+  it('T-SYNC-86 focus twice within 60 s after a failed run gives one run', async () => {
+    const engine = countingEngine();
+    let runs = 0;
+    const failing: SyncEngine = {
+      async syncNow() {
+        runs++;
+        return { ok: false, reason: 'offline' };
+      },
+    };
+    const env = makeEnv();
+    const stop = startSyncScheduler(failing, env);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runs).toBe(1);
+    await vi.advanceTimersByTimeAsync(61_000);
+    env.win.dispatchEvent(new Event('focus'));
+    env.win.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runs).toBe(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    env.win.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runs).toBe(2);
+    expect(engine.runs).toBe(0);
+    stop();
+  });
+
+  it('T-SYNC-86 focus during a run adds no follow-up', async () => {
+    const engine = countingEngine(100);
+    const env = makeEnv();
+    const stop = startSyncScheduler(engine, env);
+    await vi.advanceTimersByTimeAsync(10);
+    env.win.dispatchEvent(new Event('focus'));
+    env.win.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(engine.runs).toBe(1);
+    stop();
+  });
+
   it('T-SYNC-87 writes debounce to one run 3 s after the last', async () => {
     const engine = countingEngine();
     const env = makeEnv();
@@ -134,7 +172,7 @@ describe('sync scheduler', () => {
     env.doc.visibilityState = 'hidden';
     await vi.advanceTimersByTimeAsync(15 * 60_000);
     expect(engine.runs).toBe(2);
-    // returning does not run just because the timer fired while hidden; focus rule: last pull is old, so it does
+    // returning does not run just because timers fired while hidden (no focus event here)
     env.doc.visibilityState = 'visible';
     await vi.advanceTimersByTimeAsync(10_000);
     expect(engine.runs).toBe(2);

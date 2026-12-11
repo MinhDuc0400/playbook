@@ -47,7 +47,8 @@ function Toast({ notice }: { notice: ToastNotice }): JSX.Element {
 }
 
 export function SyncNotices(): JSX.Element | null {
-  const notices = useSyncStore((s) => s.notices);
+  const all = useSyncStore((s) => s.notices);
+  const notices = all.filter((n) => n.kind === 'update-required' || n.names.length > 0);
   if (notices.length === 0) return null;
   return (
     <div className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2">

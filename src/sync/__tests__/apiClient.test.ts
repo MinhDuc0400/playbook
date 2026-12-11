@@ -56,4 +56,18 @@ describe('createApiClient', () => {
     expect(`${i2?.method} ${u2}`).toBe(API.me);
     expect(i2?.credentials).toBe('include');
   });
+
+  it('a request that never resolves times out as OfflineError', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = vi.fn(() => new Promise<Response>(() => undefined));
+      const api = createApiClient(f as unknown as typeof fetch);
+      const p = api.pull({ cursors: {} } as never);
+      const assertion = expect(p).rejects.toBeInstanceOf(OfflineError);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

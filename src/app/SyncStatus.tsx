@@ -1,16 +1,23 @@
 /** Header sync indicator (FR-SYNC-08). Hidden when signed out. */
+import { useEffect } from 'react';
 import { t } from '@/i18n/vi';
-import { useSyncStatus } from '@/store/syncStore';
+import { refreshPending, useSyncStatus } from '@/store/syncStore';
 import { useSession } from '@/sync/session';
 
 export function SyncStatus(): JSX.Element | null {
   const session = useSession();
   const { state: raw, pending } = useSyncStatus();
+  const sessionOffline = session.status === 'signed-in' && session.offline;
+  useEffect(() => {
+    if (sessionOffline) void refreshPending();
+  }, [sessionOffline]);
   if (session.status !== 'signed-in') return null;
   const state = raw === 'synced' && session.offline ? 'offline' : raw;
   const label =
     state === 'offline'
-      ? t.sync.status.offline(pending)
+      ? pending > 0
+        ? t.sync.status.offline(pending)
+        : t.sync.status.offlineEmpty
       : state === 'syncing'
         ? t.sync.status.syncing
         : state === 'error'

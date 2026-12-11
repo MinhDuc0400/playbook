@@ -7,6 +7,7 @@ export const sync = {
     label: 'Trạng thái đồng bộ',
     synced: 'Đã đồng bộ',
     syncing: 'Đang đồng bộ',
+    offlineEmpty: 'Offline',
     offline: (n: number): string => `Offline · ${n} thay đổi chờ`,
     error: 'Lỗi đồng bộ',
   },

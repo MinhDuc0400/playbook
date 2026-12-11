@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { resetDb } from '@/db/schema';
+import { getDb, resetDb } from '@/db/schema';
 import { useSyncStore } from '@/store/syncStore';
+import { OfflineError } from '@/sync/apiClient';
 import { resetSession, refreshSession } from '@/sync/session';
 import { createFakeApi } from '@/sync/__tests__/fakeApi';
 import { SyncNotices } from '../SyncNotices';
@@ -33,6 +34,28 @@ describe('SyncStatus', () => {
     expect(screen.getByText('Lỗi đồng bộ')).toBeInTheDocument();
   });
 
+  it('offline with nothing pending shows just "Offline"; session offline refreshes the count', async () => {
+    await signIn();
+    act(() => useSyncStore.setState({ state: 'offline', pending: 0 }));
+    const { unmount } = render(<SyncStatus />);
+    expect(screen.getByText('Offline')).toBeInTheDocument();
+    unmount();
+    await getDb().outbox.add({
+      recordId: 'r1',
+      kind: 'play',
+      spaceId: 'local',
+      op: 'put',
+      baseVersion: null,
+      queuedAt: 1,
+    });
+    await act(async () => {
+      await refreshSession({ ...createFakeApi(), me: async () => Promise.reject(new OfflineError()) });
+    });
+    // snapshot from the first sign-in keeps the session signed-in and offline
+    render(<SyncStatus />);
+    expect(await screen.findByText('Offline · 1 thay đổi chờ')).toBeInTheDocument();
+  });
+
   it('is hidden when signed out', async () => {
     await act(async () => {
       await refreshSession({
@@ -57,6 +80,15 @@ describe('SyncStatus', () => {
 });
 
 describe('SyncNotices', () => {
+  it('skips empty-name notices except update-required', () => {
+    render(<SyncNotices />);
+    act(() => {
+      useSyncStore.getState().pushNotice({ kind: 'rejected', names: [] });
+      useSyncStore.getState().pushNotice({ kind: 'update-required', names: [] });
+    });
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
   it('shows one toast per notice naming the records', () => {
     render(<SyncNotices />);
     act(() => {

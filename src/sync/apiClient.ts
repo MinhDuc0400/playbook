@@ -272,14 +272,18 @@ const PublicMatchupSchema = z.preprocess((v) => {
 
 /**
  * `PublicShare` with its records checked by the import / push record schemas (unknown keys dropped). Any record
- * that does not match rejects the whole payload, so nothing malformed is rendered.
+ * that does not match, or more than PUBLIC_SHARE_MAX plays, matchups or install items, rejects the whole payload,
+ * so nothing malformed is rendered.
  */
+/** A share holds at most 500 records (the server's limit, FR-SHR-01); a bigger payload is not rendered. */
+export const PUBLIC_SHARE_MAX = 500;
+
 export const PublicShareDataSchema = z.object({
   title: z.string(),
   kind: ShareKindSchema,
-  plays: z.array(PlaySchema),
-  matchups: z.array(PublicMatchupSchema),
-  install: InstallSchema.nullable(),
+  plays: z.array(PlaySchema).max(PUBLIC_SHARE_MAX),
+  matchups: z.array(PublicMatchupSchema).max(PUBLIC_SHARE_MAX),
+  install: InstallSchema.refine((i) => i.items.length <= PUBLIC_SHARE_MAX).nullable(),
   field: z.object({
     fields: z.object({ '5v5': FieldConfigSchema, '7v7': FieldConfigSchema, custom: FieldConfigSchema }),
     defaultFormat: FormatSchema,

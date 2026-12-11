@@ -225,12 +225,34 @@ describe('createPublicShareClient (FR-SHR-02, FR-SHR-04)', () => {
   });
 
   it('a malformed payload is ApiParseError (never rendered)', async () => {
-    const bad = [
+    const bad: unknown[] = [
       { ...playsShare([]), plays: [{ id: 'x', name: 'Evil' }] },
       { ...installShare().body, install: { id: 'i' } },
       { ...playsShare([]), field: { fields: {}, defaultFormat: '5v5' } },
       { ...playsShare([]), kind: 'nope' },
     ];
+    // over the 500-record cap (FR-SHR-01): plays, matchups or install items
+    const play = offensePlay('Mesh');
+    const { body: inst } = installShare();
+    const install = inst.install as { items: { id: string; matchupId: string; order: number }[] };
+    const m0 = (inst.matchups as Record<string, unknown>[])[0]!;
+    bad.push(
+      playsShare(Array.from({ length: 501 }, (_, i) => ({ ...play, id: `p${i}` }))),
+      { ...inst, matchups: Array.from({ length: 501 }, (_, i) => ({ ...m0, id: `m${i}` })) },
+      {
+        ...inst,
+        install: {
+          ...install,
+          items: Array.from({ length: 501 }, (_, i) => ({ id: `i${i}`, matchupId: String(m0.id), order: i })),
+        },
+      },
+    );
+    // exactly at the cap is fine
+    await expect(
+      createPublicShareClient(async () =>
+        json(playsShare(Array.from({ length: 500 }, (_, i) => ({ ...play, id: `p${i}` })))),
+      ).publicShare('s'),
+    ).resolves.toMatchObject({ kind: 'plays' });
     for (const body of bad) {
       await expect(createPublicShareClient(async () => json(body)).publicShare('s')).rejects.toBeInstanceOf(
         ApiParseError,

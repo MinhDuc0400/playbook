@@ -32,6 +32,7 @@ export function PlayView({
   loop,
   showNotes,
   contrast,
+  simple = false,
 }: {
   matchup: Matchup;
   offense: Play;
@@ -41,9 +42,19 @@ export function PlayView({
   loop: boolean;
   showNotes: boolean;
   contrast: boolean;
+  /** Forced Simple sim input (D-26): average stats, seed 1, anticipation 0.5, no noise, QB auto. */
+  simple?: boolean;
 }): JSX.Element {
   const isDesktop = useIsDesktop();
-  const { built, result, error } = useMatchupSim(matchup, offense, defense, snapshot);
+  const { built, result, error } = useMatchupSim(
+    matchup,
+    offense,
+    defense,
+    snapshot,
+    false,
+    undefined,
+    simple,
+  );
   const duration = result && result.frames.length > 0 ? result.frames[result.frames.length - 1]!.t : 0;
   const minT = result && result.frames.length > 0 ? result.frames[0]!.t : 0;
   const playback = usePlayback({ duration, minT, autoPlay: true, loop });

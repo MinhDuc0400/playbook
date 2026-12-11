@@ -20,6 +20,9 @@ const WristbandPage = lazy(() => import('@/features/wristband/WristbandPage'));
 const TeamPage = lazy(() => import('@/features/team/TeamPage'));
 const JoinPage = lazy(() => import('@/features/team/JoinPage'));
 const SharePage = lazy(() => import('@/features/share/SharePage'));
+const ShareGonePage = lazy(() =>
+  import('@/features/share/SharePage').then((m) => ({ default: m.ShareGonePage })),
+);
 
 function Screen({ children }: { children: ReactNode }): JSX.Element {
   const { pathname } = useLocation();
@@ -178,6 +181,15 @@ export const routes = [
     element: (
       <Screen>
         <SharePage />
+      </Screen>
+    ),
+  },
+  // `/s/` with no id, or extra segments: the gone message instead of the router's default error page.
+  {
+    path: `${PUBLIC_SHARE_PREFIX}*`,
+    element: (
+      <Screen>
+        <ShareGonePage />
       </Screen>
     ),
   },

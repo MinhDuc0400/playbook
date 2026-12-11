@@ -30,12 +30,15 @@ function renderShare(fetchImpl: FetchFn, id = 'abc') {
 const key = (k: string) => act(() => void fireEvent.keyDown(window, { key: k }));
 
 let idbOpen: MockInstance<IDBFactory['open']>;
+let rect: MockInstance<HTMLElement['getBoundingClientRect']> | null = null;
 beforeEach(() => {
   vi.mocked(simulate).mockClear();
   idbOpen = vi.spyOn(indexedDB, 'open');
 });
 afterEach(() => {
   idbOpen.mockRestore();
+  rect?.mockRestore();
+  rect = null;
 });
 
 /** The local DB is `flagbook` (src/db/schema.ts); the App-level check with getDb / bootstrap spies is in src/app. */
@@ -62,17 +65,21 @@ describe('SharePage (FR-SHR-02, FR-SHR-04)', () => {
 
   it('T-SHR-21 install share plays the first matchup with default presets', async () => {
     const { body, first, second } = installShare();
-    // a server that leaked overrides and lineup ids: the viewer still runs default presets
+    // a server that leaked overrides and lineup ids, and a matchup with its own seed, anticipation (> 0.5 turns on
+    // the oracle path) and noise: the viewer still runs the forced Simple input (D-26)
     const leaky = {
       ...body,
       matchups: (body.matchups as Record<string, unknown>[]).map((m) => ({
         ...m,
+        seed: 7,
+        anticipation: 0.9,
+        noise: true,
         offenseLineupId: 'L1',
         overrides: [{ side: 'offense', label: 'QB', preset: 'good', stats: { speed: 1 } }],
       })),
     };
     // a measurable container: FieldStage renders the svg and every overlay (some read feature flags)
-    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0,
       y: 0,
       top: 0,
@@ -95,6 +102,10 @@ describe('SharePage (FR-SHR-02, FR-SHR-04)', () => {
     expect(stats.length).toBeGreaterThan(0);
     for (const s of stats) expect(s).toEqual(DEFAULT_PRESETS.avg);
     expect(input.tuning).toEqual(DEFAULT_TUNING);
+    expect(input.seed).toBe(1);
+    expect(input.anticipation).toBe(0.5);
+    expect(input.noise).toBe(false);
+    expect(input.qbControl).toBe('auto');
 
     // desktop (jsdom): the coach note of the item is open
     expect(screen.getByTestId('present-notes')).toHaveTextContent(first.note);
@@ -109,7 +120,6 @@ describe('SharePage (FR-SHR-02, FR-SHR-04)', () => {
     // let any live query effect run before checking that none touched the DB
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expectNoDb();
-    rect.mockRestore();
   });
 
   it('T-SHR-22 gone link message', async () => {

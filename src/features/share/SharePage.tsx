@@ -1,7 +1,8 @@
 /**
  * Public share viewer at `/s/<id>` (FR-SHR-02, FR-SHR-04). Anyone with the link sees the shared plays read-only,
  * or presents the shared install, without signing in. Nothing here reads or writes the local database: data comes
- * from the public API only, feature flags are fixed (Simple mode) and the engine runs with `publicSnapshot`.
+ * from the public API only, feature flags are fixed (Simple mode) and the engine runs with `publicSnapshot` and the
+ * forced Simple sim input (D-26).
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
@@ -219,6 +220,7 @@ function Slides({ share, slides }: { share: PublicShareData; slides: PublicSlide
         loop={loop}
         showNotes={showNotes}
         contrast={false}
+        simple
       />
       <Footer dark />
     </div>
@@ -242,6 +244,16 @@ function Ready({ share }: { share: PublicShareData }): JSX.Element {
           <PlaysGrid share={share} />
         </>
       )}
+    </Page>
+  );
+}
+
+/** `/s/` with no id or extra segments: the same message as a revoked link, no request, no DB. */
+export function ShareGonePage(): JSX.Element {
+  useNoIndex();
+  return (
+    <Page>
+      <Message testId="share-gone" text={t.share.viewer.gone} />
     </Page>
   );
 }

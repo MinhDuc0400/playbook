@@ -63,7 +63,6 @@ export const team = {
       cancel: 'Hủy',
     },
     shares: 'Link chia sẻ của tôi',
-    sharesPlaceholder: 'Danh sách link chia sẻ sẽ có ở bản sau.',
   },
   join: {
     title: 'Tham gia đội',

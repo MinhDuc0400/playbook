@@ -8,7 +8,7 @@ import { afterSignIn } from '@/sync/firstSignIn';
 import { useSession } from '@/sync/session';
 import { bootstrap } from './bootstrap';
 import { MergeLocalDialog } from './MergeLocalDialog';
-import { createAppRouter } from './router';
+import { createAppRouter, isPublicSharePath } from './router';
 import { useApplyTheme } from './theme';
 import { SyncNotices } from './SyncNotices';
 import { SyncRuntime } from './SyncRuntime';
@@ -49,7 +49,8 @@ export function FirstSignIn(): JSX.Element | null {
   return <MergeLocalDialog api={api} personalSpaceId={ask} onDone={() => setAsk(null)} />;
 }
 
-export function App(): JSX.Element {
+/** The normal app: bootstrap the local DB, then sync, session, PWA updates and the router. */
+function LocalApp(): JSX.Element {
   const [ready, setReady] = useState(false);
   const router = useMemo(() => createAppRouter(), []);
   useEffect(() => {
@@ -66,4 +67,19 @@ export function App(): JSX.Element {
       <RouterProvider router={router} />
     </>
   );
+}
+
+/**
+ * A share link (`/s/<id>`, FR-SHR-02): only the router. No bootstrap, sync, session, theme (stored settings) or
+ * service worker registration, so visiting a link never creates or opens the local DB. Leaving the page is a full
+ * page load (plain link), which then starts the normal app.
+ */
+function PublicApp(): JSX.Element {
+  const router = useMemo(() => createAppRouter(), []);
+  return <RouterProvider router={router} />;
+}
+
+export function App(): JSX.Element {
+  const [publicView] = useState(() => isPublicSharePath(window.location.pathname));
+  return publicView ? <PublicApp /> : <LocalApp />;
 }

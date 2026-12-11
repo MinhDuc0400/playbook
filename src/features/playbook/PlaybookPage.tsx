@@ -1,5 +1,10 @@
-/** Playbook home (FR-PB-01, FR-PB-02): filterable play grid + Matchup tab. Filter state lives in the URL. */
-import { useMemo, useState } from 'react';
+/**
+ * Playbook home (FR-PB-01, FR-PB-02): filterable play grid + Matchup tab. Filter state lives in the URL.
+ * Select mode (FR-PB-06, FR-SHR-01): "Export đã chọn" (Advanced) and "Chia sẻ link". The toggle shows in Advanced
+ * (the share button then explains when it cannot be used) or wherever sharing is possible; in Simple mode with no
+ * way to share there is nothing to do with a selection, so no toggle. A space switch clears the selection.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Select, TextInput } from '@/components/ui';
 import { useFeatures } from '@/config/features';
@@ -11,31 +16,46 @@ import { useIsDesktop } from '@/lib/useMediaQuery';
 import { exportPlays } from '@/lib/export/selective';
 import { serializeExport } from '@/lib/io/exportData';
 import { facets, filterPlays, type PlayFilter } from './filterPlays';
+import { ShareButton } from '@/features/share/ShareDialog';
+import { playsShareTitle, useShareSpace } from '@/features/share/shareActions';
+import { useActiveSpaceId } from '@/db/activeSpace';
 import { CopySpacesProvider } from '@/features/team/copySpaces';
+import type { ShareSyncApi } from '@/features/share/ShareDialog';
 import { MatchupList } from './MatchupList';
 import { PlayCard } from './PlayCard';
 
 const FORMATS: Format[] = ['5v5', '7v7', 'custom'];
 
 /** One spaces query for every card and matchup row's copy actions (FR-TEAM-03, FR-TEAM-04). */
-export default function PlaybookPage(): JSX.Element {
+export default function PlaybookPage({ api }: { api?: ShareSyncApi } = {}): JSX.Element {
   return (
     <CopySpacesProvider>
-      <Playbook />
+      <Playbook api={api} />
     </CopySpacesProvider>
   );
 }
 
-function Playbook(): JSX.Element {
+function Playbook({ api }: { api?: ShareSyncApi }): JSX.Element {
   const [params, setParams] = useSearchParams();
   const plays = usePlays();
   const settings = useSettings();
   const counts = useMatchupCountByPlay();
   const isDesktop = useIsDesktop();
   const { advanced } = useFeatures();
+  const shareSpace = useShareSpace();
+  const canSelect = advanced || shareSpace !== null;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<ID>>(new Set());
+  // a selection belongs to one space: drop it (and select mode) when the active space changes
+  const activeSpace = useActiveSpaceId();
+  const shownSpace = useRef(activeSpace);
+  useEffect(() => {
+    if (shownSpace.current === activeSpace) return;
+    shownSpace.current = activeSpace;
+    setSelected(new Set());
+    setSelectMode(false);
+  }, [activeSpace]);
   const toggleSelected = (id: ID): void =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -77,6 +97,8 @@ function Playbook(): JSX.Element {
   };
 
   const allPlays = useMemo(() => plays ?? [], [plays]);
+  /** Selected plays that still exist, in list order. */
+  const selectedPlays = useMemo(() => allPlays.filter((p) => selected.has(p.id)), [allPlays, selected]);
   const { formations, tags } = useMemo(() => facets(allPlays), [allPlays]);
   const visible = useMemo(
     () => filterPlays(allPlays, filter),
@@ -210,7 +232,7 @@ function Playbook(): JSX.Element {
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {advanced && tab === 'plays' ? (
+          {canSelect && tab === 'plays' ? (
             <Button
               data-testid="pb-select-mode"
               aria-pressed={selectMode}
@@ -231,6 +253,15 @@ function Playbook(): JSX.Element {
             >
               {t.exportx.select.exportSelected} ({selected.size})
             </Button>
+          ) : null}
+          {canSelect && tab === 'plays' && selectMode ? (
+            <ShareButton
+              api={api}
+              kind="plays"
+              recordIds={selectedPlays.map((p) => p.id)}
+              defaultTitle={playsShareTitle(selectedPlays.map((p) => p.name))}
+              data-testid="pb-share-selected"
+            />
           ) : null}
           <Link
             to="/freestyle"
@@ -293,7 +324,7 @@ function Playbook(): JSX.Element {
             >
               {visible.map((play) => (
                 <div key={play.id} className="relative">
-                  {advanced && selectMode ? (
+                  {canSelect && selectMode ? (
                     <input
                       type="checkbox"
                       data-testid={`pb-select-${play.id}`}

@@ -30,6 +30,7 @@ import { pwa } from './vi/pwa';
 import { account } from './vi/account';
 import { sync } from './vi/sync';
 import { team } from './vi/team';
+import { share } from './vi/share';
 
 export const vi = {
   common,
@@ -60,6 +61,7 @@ export const vi = {
   account,
   sync,
   team,
+  share,
 } as const;
 export const t = vi;
 export type Strings = typeof vi;

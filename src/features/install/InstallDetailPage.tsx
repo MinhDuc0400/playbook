@@ -2,6 +2,7 @@
  * Install detail: ordered matchups with coach notes (SRS §12.1, FR-IN-01..03).
  * FR-TEAM-05: another member's team install is read-only (present and export work; no edit, no auto-save).
  * FR-TEAM-03 / FR-TEAM-04: "Đưa vào đội" in the personal space, "Nhân bản về của tôi" on any team install.
+ * FR-SHR-01: "Chia sẻ link" for this install (any member, also on a read-only install).
  */
 import { nanoid } from 'nanoid';
 import { useMemo, useState } from 'react';
@@ -12,6 +13,8 @@ import { useInstall, useMatchups, usePlays } from '@/db/hooks';
 import { useCanWrite } from '@/db/permissions';
 import { installsRepo } from '@/db/repos/installs';
 import { CopyOutButton } from '@/features/team/CopyOutButton';
+import { ShareButton, type ShareSyncApi } from '@/features/share/ShareDialog';
+import { installShareTitle } from '@/features/share/shareActions';
 import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
 import type { ID, Install } from '@/domain/types';
 import { t } from '@/i18n/vi';
@@ -26,7 +29,15 @@ import { MatchupPicker, matchupLabel } from './MatchupPicker';
 const fieldCls =
   'w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100';
 
-function InstallEditor({ initial, readOnly }: { initial: Install; readOnly: boolean }): JSX.Element {
+function InstallEditor({
+  initial,
+  readOnly,
+  api,
+}: {
+  initial: Install;
+  readOnly: boolean;
+  api?: ShareSyncApi;
+}): JSX.Element {
   const { advanced } = useFeatures();
   const [working, setWorking] = useState<Install>(initial);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -95,6 +106,13 @@ function InstallEditor({ initial, readOnly }: { initial: Install; readOnly: bool
           data-testid="install-copy-out"
           size="md"
           before={autosave.flush}
+        />
+        <ShareButton
+          api={api}
+          kind="install"
+          recordIds={[working.id]}
+          defaultTitle={installShareTitle(working.name)}
+          data-testid="install-share"
         />
       </div>
       {readOnly ? (
@@ -229,7 +247,7 @@ function InstallEditor({ initial, readOnly }: { initial: Install; readOnly: bool
   );
 }
 
-export default function InstallDetailPage(): JSX.Element {
+export default function InstallDetailPage({ api }: { api?: ShareSyncApi } = {}): JSX.Element {
   const { id } = useParams();
   const install = useInstall(id);
   const canWrite = useCanWrite(install);
@@ -245,5 +263,5 @@ export default function InstallDetailPage(): JSX.Element {
     );
   }
   if (canWrite === undefined) return <p className="p-6">{t.common.loading}</p>;
-  return <InstallEditor key={id} initial={install} readOnly={!canWrite} />;
+  return <InstallEditor key={id} initial={install} readOnly={!canWrite} api={api} />;
 }

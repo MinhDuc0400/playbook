@@ -19,6 +19,10 @@ const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 const WristbandPage = lazy(() => import('@/features/wristband/WristbandPage'));
 const TeamPage = lazy(() => import('@/features/team/TeamPage'));
 const JoinPage = lazy(() => import('@/features/team/JoinPage'));
+const SharePage = lazy(() => import('@/features/share/SharePage'));
+const ShareGonePage = lazy(() =>
+  import('@/features/share/SharePage').then((m) => ({ default: m.ShareGonePage })),
+);
 
 function Screen({ children }: { children: ReactNode }): JSX.Element {
   const { pathname } = useLocation();
@@ -36,6 +40,8 @@ export function FeatureGuard({ flag, children }: { flag: keyof Features; childre
   if (!features[flag]) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
+
+const PUBLIC_SHARE_PREFIX = '/s/';
 
 export const routes = [
   {
@@ -169,7 +175,30 @@ export const routes = [
       </Screen>
     ),
   },
+  // Public share viewer (FR-SHR-02): outside Layout, which touches the session, spaces and the local DB.
+  {
+    path: `${PUBLIC_SHARE_PREFIX}:id`,
+    element: (
+      <Screen>
+        <SharePage />
+      </Screen>
+    ),
+  },
+  // `/s/` with no id, or extra segments: the gone message instead of the router's default error page.
+  {
+    path: `${PUBLIC_SHARE_PREFIX}*`,
+    element: (
+      <Screen>
+        <ShareGonePage />
+      </Screen>
+    ),
+  },
 ];
+
+/** True for `/s/<id>`: the app then skips its startup (no local DB, sync, session or service worker). */
+export function isPublicSharePath(pathname: string): boolean {
+  return pathname.startsWith(PUBLIC_SHARE_PREFIX);
+}
 
 export function createAppRouter() {
   return createBrowserRouter(routes);

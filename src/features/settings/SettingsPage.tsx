@@ -2,15 +2,19 @@
  * Settings screen (SRS §12.1). Sections render in order; Phase 5 appends field/tuning/preset/benchmark.
  * FR-TEAM-06: in a team the space sections (field, presets, tuning) are owner-only; a member sees them disabled
  * with a short note (also while the role is loading). Device preferences stay editable.
+ * FR-SHR-01: signed in, "Link chia sẻ của tôi" lists my share links across spaces, with revoke.
  */
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useFeatures } from '@/config/features';
 import { Select } from '@/components/ui';
 import { settingsRepo } from '@/db/repos';
 import { useSettings } from '@/db/hooks';
 import { useCanWriteSpaceSettings } from '@/db/permissions';
 import type { ThemePref } from '@/domain/types';
+import { MySharesList } from '@/features/share/MySharesList';
 import { t } from '@/i18n/vi';
+import { createApiClient, type ShareApi } from '@/sync/apiClient';
+import { useSession } from '@/sync/session';
 import { AdvancedToggle } from './AdvancedToggle';
 import { BenchmarkSection } from './BenchmarkSection';
 import { DataSection } from './DataSection';
@@ -112,9 +116,18 @@ const BASE_SECTIONS: SectionDef[] = [
   { id: 'advanced', title: t.settings.sections.advanced, render: () => <AdvancedToggle /> },
 ];
 
-export default function SettingsPage(): JSX.Element {
+export default function SettingsPage({ api: injected }: { api?: ShareApi } = {}): JSX.Element {
   const { showTuningSettings } = useFeatures();
-  const sections = showTuningSettings ? [...TUNING_SECTIONS, ...BASE_SECTIONS] : BASE_SECTIONS;
+  const signedIn = useSession().status === 'signed-in';
+  const api = useMemo(() => injected ?? createApiClient(), [injected]);
+  const shares: SectionDef = {
+    id: 'shares',
+    title: t.share.list.title,
+    render: () => <MySharesList api={api} showSpace />,
+  };
+  // my share links follow the data section, only when signed in (there are none in the local space)
+  const base = signedIn ? BASE_SECTIONS.flatMap((s) => (s.id === 'data' ? [s, shares] : [s])) : BASE_SECTIONS;
+  const sections = showTuningSettings ? [...TUNING_SECTIONS, ...base] : base;
   // Space settings stay read-only until the role is known (never flash editable controls to a member).
   const readOnly = useCanWriteSpaceSettings() !== true;
   return (

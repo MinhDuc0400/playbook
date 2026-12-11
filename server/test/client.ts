@@ -17,10 +17,11 @@ export interface TestApp {
 /** App over a fresh PGlite database with the test auth port. */
 export async function createTestApp(): Promise<TestApp> {
   const db = await createTestDb();
+  const env = readEnv({ NODE_ENV: 'test', FLAGBOOK_TEST_AUTH: '1' });
   const deps: AppDeps = {
     db,
-    auth: createTestAuthPort(db),
-    env: readEnv({ NODE_ENV: 'test', FLAGBOOK_TEST_AUTH: '1' }),
+    auth: createTestAuthPort(db, env),
+    env,
     now: () => new Date(),
   };
   return { app: createApp(deps), db, deps };

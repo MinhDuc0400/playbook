@@ -5,7 +5,8 @@ import { createBetterAuthPort } from './betterAuth';
 import { createTestAuthPort } from './testAuth';
 
 export interface AuthPort {
-  getUser(req: Request): Promise<SessionUser | null>;
+  /** `setCookies` are refreshed-session cookies the app must forward to the client. */
+  getUser(req: Request): Promise<{ user: SessionUser | null; setCookies?: string[] }>;
   /** `/api/auth/*` and `/api/test/sign-in`. */
   handle(req: Request): Promise<Response>;
 }
@@ -13,6 +14,6 @@ export interface AuthPort {
 /** Test port only with FLAGBOOK_TEST_AUTH=1 outside production; otherwise Better Auth. */
 export function createAuthPort(db: Db, env: ServerEnv): AuthPort {
   return env.testAuth && env.nodeEnv !== 'production'
-    ? createTestAuthPort(db)
+    ? createTestAuthPort(db, env)
     : createBetterAuthPort(db, env);
 }

@@ -45,8 +45,12 @@ const compiled: Compiled[] = (Object.keys(API) as RouteKey[]).map((key) => {
   return { key, method, segments: path.split('/') };
 });
 
-function match(method: string, pathname: string): { key: RouteKey; params: Record<string, string> } | null {
+function match(
+  method: string,
+  pathname: string,
+): { key: RouteKey; params: Record<string, string> } | 'malformed' | null {
   const parts = pathname.split('/');
+  let malformed = false;
   for (const r of compiled) {
     if (r.method !== method || r.segments.length !== parts.length) continue;
     const params: Record<string, string> = {};
@@ -54,12 +58,18 @@ function match(method: string, pathname: string): { key: RouteKey; params: Recor
       const part = parts[i] ?? '';
       if (seg.startsWith(':')) {
         if (!part) return false;
-        params[seg.slice(1)] = decodeURIComponent(part);
+        try {
+          params[seg.slice(1)] = decodeURIComponent(part);
+        } catch {
+          malformed = true;
+          return false;
+        }
         return true;
       }
       return seg === part;
     });
     if (ok) return { key: r.key, params };
+    if (malformed) return 'malformed';
   }
   return null;
 }
@@ -78,13 +88,21 @@ registerRoutes({
   },
 });
 
+function withCookies(res: Response, cookies: string[]): Response {
+  if (cookies.length === 0) return res;
+  const headers = new Headers(res.headers);
+  for (const c of cookies) headers.append('set-cookie', c);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 export function createApp(deps: AppDeps): (req: Request) => Promise<Response> {
-  return async (req) => {
+  const run = async (req: Request, cookies: string[]): Promise<Response> => {
     const { pathname } = new URL(req.url);
     if (pathname.startsWith('/api/auth/')) return deps.auth.handle(req);
 
     const found = match(req.method, pathname);
     if (!found) return errorResponse('not-found');
+    if (found === 'malformed') return errorResponse('bad-request');
 
     let request = req;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -101,8 +119,22 @@ export function createApp(deps: AppDeps): (req: Request) => Promise<Response> {
 
     const handler = table[found.key];
     if (!handler) return errorResponse('not-found');
-    const user = PUBLIC_ROUTES.has(found.key) ? null : await deps.auth.getUser(request);
-    if (!PUBLIC_ROUTES.has(found.key) && !user) return errorResponse('unauthorized');
+    let user: SessionUser | null = null;
+    if (!PUBLIC_ROUTES.has(found.key)) {
+      const session = await deps.auth.getUser(request);
+      cookies.push(...(session.setCookies ?? []));
+      user = session.user;
+      if (!user) return errorResponse('unauthorized');
+    }
     return handler({ req: request, params: found.params, user, deps });
+  };
+  return async (req) => {
+    const cookies: string[] = [];
+    try {
+      return withCookies(await run(req, cookies), cookies);
+    } catch (err) {
+      console.error(err);
+      return json({}, 500);
+    }
   };
 }

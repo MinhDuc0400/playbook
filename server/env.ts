@@ -11,7 +11,11 @@ export interface ServerEnv {
 export function readEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
   return {
     nodeEnv: source.NODE_ENV ?? 'development',
-    testAuth: source.FLAGBOOK_TEST_AUTH === '1',
+    testAuth:
+      source.FLAGBOOK_TEST_AUTH === '1' &&
+      source.NODE_ENV !== 'production' &&
+      source.VERCEL_ENV !== 'production' &&
+      source.VERCEL_ENV !== 'preview',
     databaseUrl: source.DATABASE_URL,
     betterAuthSecret: source.BETTER_AUTH_SECRET,
     betterAuthUrl: source.BETTER_AUTH_URL,

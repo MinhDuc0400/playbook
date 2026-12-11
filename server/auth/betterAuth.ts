@@ -29,10 +29,22 @@ export function createBetterAuthPort(db: Db, env: ServerEnv): AuthPort {
   });
   return {
     async getUser(req) {
-      const session = await auth.api.getSession({ headers: req.headers });
-      if (!session) return null;
-      const u = session.user;
-      return { id: u.id, name: u.name, email: u.email, ...(u.image ? { image: u.image } : {}) };
+      try {
+        const { headers, response: session } = await auth.api.getSession({
+          headers: req.headers,
+          returnHeaders: true,
+        });
+        const setCookies = headers.getSetCookie();
+        if (!session) return { user: null, setCookies };
+        const u = session.user;
+        return {
+          user: { id: u.id, name: u.name, email: u.email, ...(u.image ? { image: u.image } : {}) },
+          setCookies,
+        };
+      } catch {
+        // A rejected or expired session counts as signed out.
+        return { user: null };
+      }
     },
     handle: (req) => auth.handler(req),
   };

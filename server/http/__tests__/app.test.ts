@@ -1,14 +1,15 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MeResponseSchema } from '@/api/contract';
 import type { SessionUser } from '@/api/contract';
 import { createBetterAuthPort } from '../../auth/betterAuth';
 import { createAuthPort } from '../../auth/port';
+import { createTestAuthPort } from '../../auth/testAuth';
 import { readEnv } from '../../env';
 import { spaces } from '../../db/schema';
 import { call, createTestApp } from '../../test/client';
 import type { TestApp } from '../../test/client';
-import { createApp } from '../app';
+import { createApp, registerRoutes } from '../app';
 
 const alice: SessionUser = { id: 'u-alice', name: 'Alice', email: 'alice@example.com' };
 
@@ -109,6 +110,61 @@ describe('server http app', () => {
       GOOGLE_CLIENT_SECRET: 'secret',
     });
     const port = createBetterAuthPort(t.db, env);
-    expect(await port.getUser(new Request('http://localhost/api/me'))).toBeNull();
+    expect((await port.getUser(new Request('http://localhost/api/me'))).user).toBeNull();
+  });
+
+  it('forwards refreshed-session cookies from the auth port', async () => {
+    const auth = {
+      getUser: () => Promise.resolve({ user: alice, setCookies: ['a=b'] }),
+      handle: () => Promise.resolve(new Response(null, { status: 404 })),
+    };
+    await call(t.app, 'GET', '/api/me', { user: alice }); // creates the user row
+    const app = createApp({ ...t.deps, auth });
+    const res = await call(app, 'GET', '/api/me');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toBe('a=b');
+  });
+
+  it('malformed path param returns 400', async () => {
+    const res = await call(t.app, 'DELETE', '/api/teams/%E0', { user: alice, body: {} });
+    expect(res.status).toBe(400);
+  });
+
+  it('a throwing handler returns 500 and resolves', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    registerRoutes({ myShares: () => Promise.reject(new Error('boom')) });
+    const res = await call(t.app, 'GET', '/api/shares', { user: alice });
+    expect(res.status).toBe(500);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('malformed test cookie is treated as signed out', async () => {
+    const res = await call(t.app, 'GET', '/api/me', { headers: { cookie: 'fb_test_user=%E0' } });
+    expect(res.status).toBe(401);
+  });
+
+  it('test auth gate: production-like envs disable it', () => {
+    const base = {
+      FLAGBOOK_TEST_AUTH: '1',
+      BETTER_AUTH_SECRET: 'x'.repeat(32),
+      BETTER_AUTH_URL: 'http://localhost',
+    };
+    expect(readEnv({ ...base, VERCEL_ENV: 'production' }).testAuth).toBe(false);
+    expect(readEnv({ ...base, VERCEL_ENV: 'preview' }).testAuth).toBe(false);
+    expect(readEnv({ ...base, NODE_ENV: 'production' }).testAuth).toBe(false);
+    expect(readEnv({ ...base, NODE_ENV: 'test' }).testAuth).toBe(true);
+    expect(() => createTestAuthPort(t.db, readEnv({ NODE_ENV: 'development' }))).toThrow();
+  });
+
+  it('createAuthPort picks the port from env', async () => {
+    const base = { BETTER_AUTH_SECRET: 'x'.repeat(32), BETTER_AUTH_URL: 'http://localhost' };
+    const cookie = { headers: { cookie: 'fb_test_user=u-alice' } };
+    const mk = (src: Record<string, string>) => createAuthPort(t.db, readEnv({ ...base, ...src }));
+    await call(t.app, 'GET', '/api/me', { user: alice });
+    const req = () => new Request('http://localhost/api/me', cookie);
+    expect((await mk({ FLAGBOOK_TEST_AUTH: '1', VERCEL_ENV: 'production' }).getUser(req())).user).toBeNull();
+    expect((await mk({ NODE_ENV: 'development' }).getUser(req())).user).toBeNull();
+    expect((await mk({ NODE_ENV: 'test', FLAGBOOK_TEST_AUTH: '1' }).getUser(req())).user).toEqual(alice);
   });
 });

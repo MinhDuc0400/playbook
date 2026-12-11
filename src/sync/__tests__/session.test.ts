@@ -99,6 +99,18 @@ describe('session', () => {
     expect(s).toMatchObject({ status: 'signed-in', offline: true, user: USER });
   });
 
+  it('T-ACC-15 a 500 from /api/me (server or database down) keeps the snapshot: no sign-out', async () => {
+    await refreshSession(createFakeApi({ user: USER }));
+    setActiveSpaceId('sp-u1');
+    const down = createApiClient(
+      async () => new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } }),
+    );
+    const s = await refreshSession(down);
+    expect(s).toMatchObject({ status: 'signed-in', offline: true, user: USER });
+    expect((await getDb().syncMeta.get('session'))?.value).toMatchObject({ user: USER });
+    expect(getActiveSpaceId()).toBe('sp-u1');
+  });
+
   it('a 503 with no snapshot → signed-out', async () => {
     const s = await refreshSession(
       stub(async () => {

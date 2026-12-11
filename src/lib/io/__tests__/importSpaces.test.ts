@@ -459,7 +459,7 @@ function fileWithPicks(): ExportFile {
   });
 }
 
-describe("T-SYNC-72 merge import keeps every space's device picks", () => {
+describe("T-SYNC-93 merge import keeps every space's device picks", () => {
   for (const [label, id] of [
     ['local', LOCAL_SPACE_ID],
     ['personal', PERSONAL],
@@ -478,7 +478,7 @@ describe("T-SYNC-72 merge import keeps every space's device picks", () => {
   }
 });
 
-describe('T-SYNC-73 replace applies the file picks to the active space only', () => {
+describe('T-SYNC-94 replace applies the file picks to the active space only', () => {
   it('personal: the source space picks are remapped to the new ids, unknown ids dropped', async () => {
     await devicePicks();
     setActiveSpaceId(PERSONAL);

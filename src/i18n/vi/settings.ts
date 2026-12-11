@@ -25,6 +25,7 @@ export const settings = {
     strategy: 'Khi trùng id',
     strategyNewer: 'Giữ bản mới hơn',
     strategyCopy: 'Tạo bản sao với id mới',
+    rekeyNote: 'Bản ghi được nhập sẽ có id mới',
     import: 'Nhập',
     importing: 'Đang nhập…',
     noFile: 'Hãy chọn một file trước.',
@@ -34,6 +35,9 @@ export const settings = {
     cancel: 'Hủy',
     reportTitle: 'Kết quả nhập',
     errorsTitle: 'File không hợp lệ, chưa ghi gì vào dữ liệu:',
+    notes: {
+      'space-settings-skipped': 'Cài đặt của team trong file không được áp dụng: chỉ chủ team mới sửa được.',
+    },
     columns: { table: 'Bảng', added: 'Thêm', updated: 'Cập nhật', skipped: 'Bỏ qua' },
     tables: {
       plays: 'Play',

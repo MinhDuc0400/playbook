@@ -12,6 +12,7 @@ import { lineupsRepo } from './repos/lineups';
 import { matchupsRepo } from './repos/matchups';
 import { playsRepo } from './repos/plays';
 import { settingsRepo } from './repos/settings';
+import { getSpaceKind, type SpaceKindOrLocal } from './spaces';
 
 export function usePlays(): Play[] | undefined {
   const space = useActiveSpaceId();
@@ -75,4 +76,9 @@ export function useSettings(): Settings | undefined {
 export function useDbSnapshot(): DbSnapshot | undefined {
   const space = useActiveSpaceId();
   return useLiveQuery(() => loadDbSnapshot(), [space]);
+}
+/** Kind of the active space ('local', 'personal' or 'team'); undefined while loading. */
+export function useActiveSpaceKind(): SpaceKindOrLocal | undefined {
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => getSpaceKind(space), [space]);
 }

@@ -178,7 +178,7 @@ describe('FR-IO-03 import modes', () => {
   it('atomic: an exception mid-transaction leaves the DB unchanged', async () => {
     await populate();
     const before = await snapshot();
-    const spy = vi.spyOn(getDb().matchups, 'bulkAdd').mockRejectedValue(new Error('boom'));
+    const spy = vi.spyOn(getDb().matchups, 'bulkPut').mockRejectedValue(new Error('boom'));
     await expect(
       importData(
         fileOf({ plays: [makePlay('new')], matchups: [makeMatchup('mx', 'new', 'new')] }),

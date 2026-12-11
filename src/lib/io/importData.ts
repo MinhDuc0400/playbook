@@ -1,18 +1,38 @@
-/** Import (FR-IO-02, FR-IO-03). */
-import type { Table } from 'dexie';
+/**
+ * Import (FR-IO-02, FR-IO-03) into the active space (FR-SYNC-04, spec "JSON export / import with spaces"):
+ * - `local`: merge by id ('newer' / 'copy') or replace, as before spaces existed;
+ * - personal / team: every record gets a fresh id with references rewritten (two people importing the same
+ *   file never collide), so every record is "added"; each queues an outbox put.
+ * "replace" is allowed in `local` and personal only and clears only the active space.
+ */
+import type { Table, Transaction } from 'dexie';
 import { nanoid } from 'nanoid';
 import { migrateRecord, type TableName } from '@/domain/recordMigrations';
-import { getActiveSpaceId } from '@/db/activeSpace';
+import { getActiveSpaceId, isSyncedSpace } from '@/db/activeSpace';
 import { withDbErrors } from '@/db/errors';
-import { SPACE_SETTING_KEYS } from '@/db/repos/settings';
-import { getDb, type SpaceSettingsRow } from '@/db/schema';
-import { normalizeSettings } from '@/domain/defaults';
+import { queueChange } from '@/db/outbox';
+import { listInSpace, putRecords } from '@/db/repos/base';
+import { mergeSettings, SPACE_SETTING_KEYS, writeSettings, type SettingsPatch } from '@/db/repos/settings';
+import { getDb } from '@/db/schema';
+import {
+  canReplaceSpace,
+  canWriteSpaceSettings,
+  getSpaceAccess,
+  type SpaceAccess,
+  type SpaceKindOrLocal,
+} from '@/db/spaces';
+import { rekeyRecords, type SpaceRecords } from '@/domain/copy';
+import { createDefaultSettings, normalizeSettings } from '@/domain/defaults';
+import { KIND_OF_TABLE, stripMeta, type SpaceId, type Stored } from '@/domain/spaces';
 import { SCHEMA_VERSION, type ExportFile, type ID, type Settings } from '@/domain/types';
 import { ExportFileSchema } from './schemas';
 
 export type ImportMode = 'merge' | 'replace';
-/** merge: same id → keep newer updatedAt ('newer') or import as a copy with a new id ('copy'). */
+/** merge: same id → keep newer updatedAt ('newer') or import as a copy with a new id ('copy'). Local only. */
 export type MergeStrategy = 'newer' | 'copy';
+
+/** Lines for the report besides the counts. */
+export type ImportNote = 'space-settings-skipped';
 
 export interface TableReport {
   added: number;
@@ -26,6 +46,19 @@ export interface ImportReport {
   matchups: TableReport;
   installs: TableReport;
   settings: TableReport;
+  /** 'space-settings-skipped': the file's space settings were not applied (team member). */
+  notes: ImportNote[];
+}
+
+/** importData called with a mode the active space does not allow ("replace" in a team). */
+export class ImportModeError extends Error {
+  constructor(
+    readonly mode: ImportMode,
+    readonly spaceKind: SpaceKindOrLocal,
+  ) {
+    super(`import mode "${mode}" is not allowed in a ${spaceKind} space`);
+    this.name = 'ImportModeError';
+  }
 }
 
 export type ParseResult = { ok: true; file: ExportFile } | { ok: false; errors: string[] };
@@ -111,70 +144,181 @@ export function parseImport(text: string): ParseResult {
 
 const emptyReport = (): TableReport => ({ added: 0, updated: 0, skipped: 0 });
 
-interface Rec {
-  id: ID;
-  updatedAt: number;
-  spaceId?: string;
+/** Record tables in write order (a record's references are written before it, so pushes go in that order). */
+const WRITE_ORDER = [
+  'plays',
+  'athletes',
+  'lineups',
+  'matchups',
+  'installs',
+] as const satisfies readonly RecordTable[];
+
+/** Device preferences a file may set: the rest of the device row (seed version, schema version) stays. */
+const DEVICE_IMPORT_KEYS = ['ui', 'lastExportAt'] as const;
+
+type AnyTable = Table<Stored<{ id: ID; updatedAt: number }>, ID>;
+
+function tables(): Record<RecordTable, AnyTable> {
+  const db = getDb();
+  return {
+    plays: db.plays as unknown as AnyTable,
+    athletes: db.athletes as unknown as AnyTable,
+    lineups: db.lineups as unknown as AnyTable,
+    matchups: db.matchups as unknown as AnyTable,
+    installs: db.installs as unknown as AnyTable,
+  };
 }
 
-/** Merge one table by the 'newer' rule. An id held by another space is skipped (never moved). */
-async function mergeNewer<T extends Rec>(table: Table<T, ID>, incoming: T[]): Promise<TableReport> {
-  const report = emptyReport();
-  const existing = await table.bulkGet(incoming.map((r) => r.id));
-  const toAdd: T[] = [];
-  const toPut: T[] = [];
-  incoming.forEach((rec, i) => {
-    const stored = existing[i];
-    if (!stored) toAdd.push(rec);
-    else if (stored.spaceId !== rec.spaceId) report.skipped++;
-    else if (rec.updatedAt > stored.updatedAt) toPut.push(rec);
-    else report.skipped++;
-  });
-  if (toAdd.length) await table.bulkAdd(toAdd);
-  if (toPut.length) await table.bulkPut(toPut);
-  report.added = toAdd.length;
-  report.updated = toPut.length;
-  return report;
-}
-
-async function remapIds(table: Table<Rec, ID>, incoming: Rec[]): Promise<Map<ID, ID>> {
-  const existing = await table.bulkGet(incoming.map((r) => r.id));
-  const map = new Map<ID, ID>();
-  incoming.forEach((rec, i) => {
-    if (existing[i]) map.set(rec.id, nanoid());
-  });
-  return map;
-}
-
-/** The file's records stamped with `spaceId` (FR-SYNC-02); settings untouched. */
-function stampFile(file: ExportFile, spaceId: string): ExportFile {
-  const stamp = <T extends object>(list: T[] | undefined): T[] | undefined =>
-    list?.map((r) => ({ ...r, spaceId }));
+/** The file's records in `spaceId`, without any sync meta the file may carry. */
+function fileRecords(file: ExportFile, spaceId: SpaceId): SpaceRecords {
+  const own = <T extends object>(list: T[] | undefined): Stored<T>[] =>
+    (list ?? []).map((r) => ({ ...stripMeta(r as Stored<T>), spaceId }));
   const d = file.data;
-  const data: ExportFile['data'] = { ...d };
-  for (const name of RECORD_TABLES) {
-    const list = stamp(d[name] as object[] | undefined);
-    if (list) (data as Record<string, unknown>)[name] = list;
+  return {
+    plays: own(d.plays),
+    athletes: own(d.athletes),
+    lineups: own(d.lineups),
+    matchups: own(d.matchups),
+    installs: own(d.installs),
+  };
+}
+
+/** Ids of `recs` already held by a stored record (any space, or only other spaces than `spaceId`). */
+async function takenIds(recs: SpaceRecords, notIn?: SpaceId): Promise<Set<ID>> {
+  const tbl = tables();
+  const taken = new Set<ID>();
+  for (const name of WRITE_ORDER) {
+    const stored = await tbl[name].bulkGet(recs[name].map((r) => r.id));
+    for (const s of stored) if (s && s.spaceId !== notIn) taken.add(s.id);
   }
-  return { ...file, data };
+  return taken;
+}
+
+/** Write every record of `recs` through the shared helpers (stamps the space, queues puts when synced). */
+async function putAll(tx: Transaction, recs: SpaceRecords, spaceId: SpaceId, report: ImportReport) {
+  const tbl = tables();
+  for (const name of WRITE_ORDER) {
+    const list = recs[name] as Stored<{ id: ID; updatedAt: number }>[];
+    await putRecords(tx, tbl[name], list, spaceId);
+    report[name].added += list.length;
+  }
+}
+
+/** Merge by the 'newer' rule (local only). An id held by another space is skipped (never moved). */
+async function mergeNewer(tx: Transaction, recs: SpaceRecords, spaceId: SpaceId, report: ImportReport) {
+  const tbl = tables();
+  for (const name of WRITE_ORDER) {
+    const incoming = recs[name] as Stored<{ id: ID; updatedAt: number }>[];
+    const existing = await tbl[name].bulkGet(incoming.map((r) => r.id));
+    const write: typeof incoming = [];
+    const r = report[name];
+    incoming.forEach((rec, i) => {
+      const stored = existing[i];
+      if (!stored) {
+        write.push(rec);
+        r.added++;
+      } else if (stored.spaceId === spaceId && rec.updatedAt > stored.updatedAt) {
+        write.push(rec);
+        r.updated++;
+      } else r.skipped++;
+    });
+    // putRecords keeps the stored row's version / createdBy / originId
+    await putRecords(tx, tbl[name], write, spaceId);
+  }
 }
 
 /**
- * Write a parsed file in ONE rw transaction over all tables (nothing written on failure). Records go into
- * the active space (FR-SYNC-02); no outbox rows yet (Task 14.10 moves import onto the repositories).
- * replace: clear every table first (all spaces, as before spaces existed), then add all. merge: per record by id (see MergeStrategy); copies get
- * new ids and references (matchup play ids, install matchup ids) are remapped within the file.
+ * Remove every record of `spaceId` (other spaces untouched). In a synced space a record the server has
+ * (it carries a version) queues a delete; one never pushed is dropped together with its outbox row.
+ */
+async function clearSpace(tx: Transaction, spaceId: SpaceId): Promise<void> {
+  const db = getDb();
+  const tbl = tables();
+  const synced = isSyncedSpace(spaceId);
+  for (const name of WRITE_ORDER) {
+    const rows = await listInSpace(tbl[name], spaceId);
+    await tbl[name].bulkDelete(rows.map((r) => r.id));
+    if (!synced) continue;
+    for (const row of rows) {
+      if (row.version === undefined) {
+        await db.outbox.where('recordId').equals(row.id).delete();
+      } else {
+        await queueChange(tx, {
+          recordId: row.id,
+          kind: KIND_OF_TABLE[name],
+          spaceId,
+          op: 'delete',
+          baseVersion: row.version,
+        });
+      }
+    }
+  }
+  if (!synced) await db.outbox.where('spaceId').equals(spaceId).delete();
+}
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Apply the file's settings through the settings path (space keys into the active space, queued when
+ * synced; `ui` / `lastExportAt` into the device row). Space keys apply only if the user may write them.
+ * added: nothing stored yet; updated: a key that applies differs; skipped: nothing that applies differs.
+ */
+async function importSettings(
+  tx: Transaction,
+  spaceId: SpaceId,
+  access: SpaceAccess,
+  file: Settings,
+  report: ImportReport,
+): Promise<void> {
+  const db = getDb();
+  const device = await db.settings.get('app');
+  const spaceRow = await db.spaceSettings.get(spaceId);
+  const current = mergeSettings(device, spaceRow) as unknown as Record<string, unknown>;
+  const incoming = file as unknown as Record<string, unknown>;
+  const patch: Record<string, unknown> = {};
+  for (const k of DEVICE_IMPORT_KEYS) if (incoming[k] !== undefined) patch[k] = incoming[k];
+  const spaceKeys = canWriteSpaceSettings(access);
+  if (spaceKeys) for (const k of SPACE_SETTING_KEYS) patch[k] = incoming[k];
+  else report.notes.push('space-settings-skipped');
+
+  const r = report.settings;
+  if (!device && (!spaceKeys || !spaceRow)) r.added = 1;
+  else if (Object.entries(patch).some(([k, v]) => !same(current[k], v))) r.updated = 1;
+  else r.skipped = 1;
+  if (r.added || r.updated) await writeSettings(tx, spaceId, patch as SettingsPatch);
+}
+
+/** Replace with a file without settings: the space falls back to the defaults (and tells the server). */
+async function resetSpaceSettings(tx: Transaction, spaceId: SpaceId): Promise<void> {
+  if (!isSyncedSpace(spaceId)) {
+    await getDb().spaceSettings.delete(spaceId);
+    return;
+  }
+  const defaults = createDefaultSettings();
+  const patch: SettingsPatch = {};
+  for (const k of SPACE_SETTING_KEYS) (patch as Record<string, unknown>)[k] = defaults[k];
+  await writeSettings(tx, spaceId, patch);
+}
+
+/**
+ * Write a parsed file into the active space in ONE rw transaction (nothing written on failure).
+ * - local, merge: per record by id (see MergeStrategy); 'copy' re-keys colliding ids and rewrites references.
+ * - local, replace: clear the local space, then add all (an id held by another space gets a new id).
+ * - personal / team: every record gets a fresh id; every write queues an outbox put. merge strategies do not
+ *   matter (no collisions). replace (personal only) clears the space first, queueing deletes for synced records.
+ * Throws ImportModeError for replace in a team, before writing anything.
  */
 export async function importData(
   parsed: ExportFile,
   mode: ImportMode,
   strategy: MergeStrategy = 'newer',
 ): Promise<ImportReport> {
+  const spaceId = getActiveSpaceId();
+  const access = await getSpaceAccess(spaceId);
+  if (mode === 'replace' && !canReplaceSpace(access.kind)) throw new ImportModeError(mode, access.kind);
   return withDbErrors(async () => {
     const db = getDb();
-    const spaceId = getActiveSpaceId();
-    const file = stampFile(parsed, spaceId);
-    const d = file.data;
+    const recs = fileRecords(parsed, spaceId);
     const report: ImportReport = {
       plays: emptyReport(),
       athletes: emptyReport(),
@@ -182,8 +326,9 @@ export async function importData(
       matchups: emptyReport(),
       installs: emptyReport(),
       settings: emptyReport(),
+      notes: [],
     };
-    const tables = [
+    const scope = [
       db.plays,
       db.athletes,
       db.lineups,
@@ -191,111 +336,27 @@ export async function importData(
       db.installs,
       db.settings,
       db.spaceSettings,
+      db.outbox,
     ];
 
-    await db.transaction('rw', tables, async () => {
-      const tbl: Record<RecordTable, Table<Rec, ID>> = {
-        plays: db.plays as unknown as Table<Rec, ID>,
-        athletes: db.athletes as unknown as Table<Rec, ID>,
-        lineups: db.lineups as unknown as Table<Rec, ID>,
-        matchups: db.matchups as unknown as Table<Rec, ID>,
-        installs: db.installs as unknown as Table<Rec, ID>,
-      };
-
-      if (mode === 'replace') {
-        for (const name of RECORD_TABLES) {
-          await tbl[name].clear();
-          const recs = (d[name] ?? []) as Rec[];
-          if (recs.length) await tbl[name].bulkAdd(recs);
-          report[name].added = recs.length;
-        }
+    await db.transaction('rw', scope, async (tx) => {
+      if (mode === 'replace') await clearSpace(tx, spaceId);
+      if (access.kind !== 'local') {
+        await putAll(tx, rekeyRecords(recs, nanoid, () => false).recs, spaceId, report);
+      } else if (mode === 'replace') {
+        const taken = await takenIds(recs, spaceId);
+        await putAll(tx, rekeyRecords(recs, nanoid, (id) => !taken.has(id)).recs, spaceId, report);
       } else if (strategy === 'newer') {
-        for (const name of RECORD_TABLES) {
-          report[name] = await mergeNewer(tbl[name], (d[name] ?? []) as Rec[]);
-        }
+        await mergeNewer(tx, recs, spaceId, report);
       } else {
-        await mergeCopy(tbl, file, report);
+        const taken = await takenIds(recs);
+        await putAll(tx, rekeyRecords(recs, nanoid, (id) => !taken.has(id)).recs, spaceId, report);
       }
 
-      if (d.settings) {
-        const stored = await db.settings.get('app');
-        if (!stored) report.settings.added = 1;
-        else if (JSON.stringify(stored) !== JSON.stringify(d.settings)) report.settings.updated = 1;
-        else report.settings.skipped = 1;
-        if (report.settings.added || report.settings.updated) {
-          await db.settings.put(d.settings);
-          // the space part of the file lands in the active space (FR-SYNC-03)
-          const prev = await db.spaceSettings.get(spaceId);
-          const row: SpaceSettingsRow = { spaceId };
-          for (const k of SPACE_SETTING_KEYS) (row as Record<string, unknown>)[k] = d.settings[k];
-          if (prev?.version !== undefined) row.version = prev.version;
-          await db.spaceSettings.put(row); // outbox: Task 14.10 moves import onto the repositories
-        }
-      }
+      const settings = parsed.data.settings;
+      if (settings) await importSettings(tx, spaceId, access, settings, report);
+      else if (mode === 'replace') await resetSpaceSettings(tx, spaceId);
     });
     return report;
   });
-}
-
-/** Merge with strategy 'copy': conflicting ids get fresh ids; references inside the file are remapped. */
-async function mergeCopy(
-  tbl: Record<RecordTable, Table<Rec, ID>>,
-  file: ExportFile,
-  report: ImportReport,
-): Promise<void> {
-  const d = file.data;
-  const plays = d.plays ?? [];
-  const athletes = d.athletes ?? [];
-  const lineups = d.lineups ?? [];
-  const matchups = d.matchups ?? [];
-  const installs = d.installs ?? [];
-
-  const playMap = await remapIds(tbl.plays, plays);
-  const athleteMap = await remapIds(tbl.athletes, athletes);
-  const lineupMap = await remapIds(tbl.lineups, lineups);
-  const matchupMap = await remapIds(tbl.matchups, matchups);
-  const installMap = await remapIds(tbl.installs, installs);
-  const re = (map: Map<ID, ID>, v: ID): ID => map.get(v) ?? v;
-  const reOpt = (map: Map<ID, ID>, v: ID | undefined): ID | undefined =>
-    v === undefined ? undefined : re(map, v);
-
-  const outPlays = plays.map((p) => ({ ...p, id: re(playMap, p.id) }));
-  const outAthletes = athletes.map((a) => ({ ...a, id: re(athleteMap, a.id) }));
-  const outLineups = lineups.map((l) => ({
-    ...l,
-    id: re(lineupMap, l.id),
-    slots: l.slots.map((s) =>
-      s.athleteId === undefined ? s : { ...s, athleteId: re(athleteMap, s.athleteId) },
-    ),
-  }));
-  const outMatchups = matchups.map((m) => {
-    const out = {
-      ...m,
-      id: re(matchupMap, m.id),
-      offensePlayId: re(playMap, m.offensePlayId),
-      defensePlayId: re(playMap, m.defensePlayId),
-    };
-    const off = reOpt(lineupMap, m.offenseLineupId);
-    const def = reOpt(lineupMap, m.defenseLineupId);
-    if (off !== undefined) out.offenseLineupId = off;
-    if (def !== undefined) out.defenseLineupId = def;
-    return out;
-  });
-  const outInstalls = installs.map((i) => ({
-    ...i,
-    id: re(installMap, i.id),
-    items: i.items.map((it) => ({ ...it, matchupId: re(matchupMap, it.matchupId) })),
-  }));
-
-  const groups: [RecordTable, Rec[]][] = [
-    ['plays', outPlays],
-    ['athletes', outAthletes],
-    ['lineups', outLineups],
-    ['matchups', outMatchups],
-    ['installs', outInstalls],
-  ];
-  for (const [name, recs] of groups) {
-    if (recs.length) await tbl[name].bulkAdd(recs);
-    report[name].added = recs.length;
-  }
 }

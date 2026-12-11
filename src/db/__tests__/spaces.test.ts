@@ -405,14 +405,14 @@ describe('import writes into the active space (FR-IO-02, FR-SYNC-02)', () => {
     await playsRepo.put(makePlay('p'));
     const file = await exportAll();
     setActiveSpaceId(TEAM);
-    const newer = await importData(file, 'merge', 'newer');
-    expect(newer.plays).toEqual({ added: 0, updated: 0, skipped: 1 });
-    expect(await playsRepo.list()).toEqual([]);
-    await importData(file, 'merge', 'copy');
+    // a synced space re-keys every imported record (T-SYNC-32), whatever the strategy
+    for (const strategy of ['newer', 'copy'] as const) {
+      const report = await importData(file, 'merge', strategy);
+      expect(report.plays).toEqual({ added: 1, updated: 0, skipped: 0 });
+    }
     const team = await playsRepo.list();
-    expect(team).toHaveLength(1);
-    expect(team[0]?.id).not.toBe('p');
-    expect((team[0] as Stored<Play> | undefined)?.spaceId).toBe(TEAM);
+    expect(team).toHaveLength(2);
+    expect(team.every((p) => p.id !== 'p' && (p as Stored<Play>).spaceId === TEAM)).toBe(true);
     expect((await getDb().plays.get('p'))?.spaceId).toBe('local');
   });
 });

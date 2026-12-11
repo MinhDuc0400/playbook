@@ -18,7 +18,8 @@ import { getDb, type SpaceSettingsRow } from '../schema';
 export const SPACE_SETTING_KEYS = ['fields', 'defaultFormat', 'presets', 'tuning', 'routePriors'] as const;
 type SpaceKey = (typeof SPACE_SETTING_KEYS)[number];
 
-type Patch = Partial<Omit<Settings, 'key'>>;
+export type SettingsPatch = Partial<Omit<Settings, 'key'>>;
+type Patch = SettingsPatch;
 export type WristbandPicks = { playIds: ID[]; layout: WristbandLayout };
 
 export interface SettingsRepo {
@@ -39,7 +40,7 @@ export interface SettingsRepo {
 const KEY = 'app';
 
 /** Device row + space row -> Settings. Space keys of a stale device row never leak into other spaces. */
-function merge(device: Settings | undefined, space: SpaceSettingsRow | undefined): Settings {
+export function mergeSettings(device: Settings | undefined, space: SpaceSettingsRow | undefined): Settings {
   const base: Settings = { ...(device ?? createDefaultSettings()) };
   const bare = base as Partial<Settings>;
   for (const k of SPACE_SETTING_KEYS) delete bare[k];
@@ -61,8 +62,11 @@ function splitPatch(patch: Patch): { space: Patch; device: Patch } {
   return { space: space as Patch, device: device as Patch };
 }
 
-/** One update inside `tx` (covers settings, spaceSettings and outbox). Returns the merged result. */
-async function write(tx: Transaction, spaceId: SpaceId, patch: Patch): Promise<Settings> {
+/**
+ * One update inside `tx` (scope: settings, spaceSettings and outbox): space keys into `spaceSettings[spaceId]`
+ * (queues `settings:<spaceId>` in a synced space), the rest into the device row. Returns the merged result.
+ */
+export async function writeSettings(tx: Transaction, spaceId: SpaceId, patch: Patch): Promise<Settings> {
   const db = getDb();
   const { space, device } = splitPatch(patch);
   const storedDevice = await db.settings.get(KEY);
@@ -73,7 +77,7 @@ async function write(tx: Transaction, spaceId: SpaceId, patch: Patch): Promise<S
     await db.settings.put({ ...(storedDevice ?? createDefaultSettings()), ...device, key: KEY });
   }
   if (Object.keys(space).length > 0) {
-    const next = { ...merge(storedDevice, storedSpace), ...space };
+    const next = { ...mergeSettings(storedDevice, storedSpace), ...space };
     const row: SpaceSettingsRow = { spaceId };
     for (const k of SPACE_SETTING_KEYS) (row as Record<SpaceKey, unknown>)[k] = next[k];
     // version belongs to sync: keep the stored one, never the caller's
@@ -90,7 +94,7 @@ async function write(tx: Transaction, spaceId: SpaceId, patch: Patch): Promise<S
     }
   }
   // shallow merge like before the split: a patched top-level key replaces the merged one
-  return { ...merge(storedDevice, storedSpace), ...device, ...space, key: KEY };
+  return { ...mergeSettings(storedDevice, storedSpace), ...device, ...space, key: KEY };
 }
 
 export const settingsRepo: SettingsRepo = {
@@ -99,13 +103,13 @@ export const settingsRepo: SettingsRepo = {
       const db = getDb();
       const spaceId = getActiveSpaceId();
       const device = await db.settings.get(KEY);
-      return device ? merge(device, await db.spaceSettings.get(spaceId)) : undefined;
+      return device ? mergeSettings(device, await db.spaceSettings.get(spaceId)) : undefined;
     }),
   getOrDefault: () =>
     withDbErrors(async () => {
       const db = getDb();
       const spaceId = getActiveSpaceId();
-      return merge(await db.settings.get(KEY), await db.spaceSettings.get(spaceId));
+      return mergeSettings(await db.settings.get(KEY), await db.spaceSettings.get(spaceId));
     }),
   put: async (s) => {
     await settingsRepo.update(s);
@@ -115,7 +119,7 @@ export const settingsRepo: SettingsRepo = {
       const db = getDb();
       const spaceId = getActiveSpaceId();
       return db.transaction('rw', [db.settings, db.spaceSettings, db.outbox], (tx) =>
-        write(tx, spaceId, patch),
+        writeSettings(tx, spaceId, patch),
       );
     }),
   wristband: (spaceId) => ({

@@ -1,7 +1,8 @@
 /** Settings → Dữ liệu: JSON export / import (FR-IO-01..03). */
 import { useState } from 'react';
 import { Button, Dialog, Select } from '@/components/ui';
-import { useSettings } from '@/db/hooks';
+import { useActiveSpaceKind, useSettings } from '@/db/hooks';
+import { canReplaceSpace } from '@/db/spaces';
 import { t } from '@/i18n/vi';
 import { downloadExport, exportAll } from '@/lib/io/exportData';
 import {
@@ -16,8 +17,13 @@ const TABLES = ['plays', 'athletes', 'lineups', 'matchups', 'installs', 'setting
 
 export function DataSection(): JSX.Element {
   const settings = useSettings();
+  const spaceKind = useActiveSpaceKind();
+  // replace only in local / personal (spec "JSON export / import with spaces"); hidden while loading
+  const canReplace = spaceKind !== undefined && canReplaceSpace(spaceKind);
+  const synced = spaceKind !== undefined && spaceKind !== 'local';
   const [file, setFile] = useState<File | null>(null);
-  const [mode, setMode] = useState<ImportMode>('merge');
+  const [chosenMode, setMode] = useState<ImportMode>('merge');
+  const mode: ImportMode = canReplace ? chosenMode : 'merge';
   const [strategy, setStrategy] = useState<MergeStrategy>('newer');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -105,18 +111,25 @@ export function DataSection(): JSX.Element {
             />
             {t.settings.data.modeMerge}
           </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="import-mode"
-              data-testid="import-mode-replace"
-              checked={mode === 'replace'}
-              onChange={() => setMode('replace')}
-            />
-            {t.settings.data.modeReplace}
-          </label>
+          {canReplace ? (
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="import-mode"
+                data-testid="import-mode-replace"
+                checked={mode === 'replace'}
+                onChange={() => setMode('replace')}
+              />
+              {t.settings.data.modeReplace}
+            </label>
+          ) : null}
         </fieldset>
-        {mode === 'merge' ? (
+        {synced ? (
+          <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="import-rekey-note">
+            {t.settings.data.rekeyNote}
+          </p>
+        ) : null}
+        {mode === 'merge' && !synced ? (
           <Select
             label={t.settings.data.strategy}
             data-testid="import-strategy"
@@ -170,6 +183,11 @@ export function DataSection(): JSX.Element {
               </tbody>
             </table>
           </div>
+          {report.notes.map((note) => (
+            <p key={note} className="mt-2 text-sm" data-testid={`import-note-${note}`}>
+              {t.settings.data.notes[note]}
+            </p>
+          ))}
         </div>
       ) : null}
 

@@ -56,6 +56,19 @@ export function stampRecord<T extends { id: ID }>(
   return out;
 }
 
+/** A put whose id is already held by a record of another space (ids are one key space across spaces). */
+export class CrossSpaceIdError extends Error {
+  constructor(
+    readonly table: string,
+    readonly id: ID,
+    readonly heldBy: SpaceId,
+    readonly spaceId: SpaceId,
+  ) {
+    super(`${table} ${id} belongs to space ${heldBy}, not ${spaceId}`);
+    this.name = 'CrossSpaceIdError';
+  }
+}
+
 function kindOf(table: Table): RecordKind {
   const kind = KIND_OF_TABLE[table.name as SpaceTableName] as RecordKind | undefined;
   if (!kind) throw new Error(`not a space table: ${table.name}`);
@@ -65,6 +78,7 @@ function kindOf(table: Table): RecordKind {
 /**
  * Put records inside `tx` (scope: `table` + outbox): stamp each (see stampRecord) and, for those in a
  * synced space, queue a put whose baseVersion is the stored row's version (null for a new record).
+ * Throws CrossSpaceIdError, before writing anything, if an id is held by a record of another space.
  */
 export async function putRecords<T extends { id: ID }>(
   tx: Transaction,
@@ -75,6 +89,12 @@ export async function putRecords<T extends { id: ID }>(
   if (recs.length === 0) return [];
   const prevs = await table.bulkGet(recs.map((r) => r.id));
   const next = recs.map((rec, i) => stampRecord(rec, prevs[i], spaceId));
+  next.forEach((rec, i) => {
+    const prev = prevs[i];
+    if (prev && prev.spaceId !== rec.spaceId) {
+      throw new CrossSpaceIdError(table.name, rec.id, prev.spaceId, rec.spaceId);
+    }
+  });
   await table.bulkPut(next);
   for (let i = 0; i < next.length; i++) {
     const rec = next[i] as Stored<T>;
@@ -84,7 +104,7 @@ export async function putRecords<T extends { id: ID }>(
       kind: kindOf(table),
       spaceId: rec.spaceId,
       op: 'put',
-      baseVersion: prevs[i]?.version ?? null,
+      baseVersion: inSpace(prevs[i], rec.spaceId)?.version ?? null,
     });
   }
   return next;

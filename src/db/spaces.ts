@@ -1,0 +1,40 @@
+/**
+ * Kind and role of a space (FR-SYNC-02, FR-TEAM-04). `local` has no row in `spaces`; a synced space without a
+ * row (not pulled yet, or left) is treated as a team the user does not own, the most restrictive reading.
+ */
+import { LOCAL_SPACE_ID, type SpaceKind, type SpaceRole } from '@/api/contract';
+import type { SpaceId } from '@/domain/spaces';
+import { withDbErrors } from './errors';
+import { getDb } from './schema';
+
+export type SpaceKindOrLocal = 'local' | SpaceKind;
+
+export interface SpaceAccess {
+  kind: SpaceKindOrLocal;
+  /** Owner of `local` and of a personal space is always the user. */
+  role: SpaceRole;
+}
+
+/** Kind and role of `spaceId`. Reads `spaces` (inside the caller's transaction when there is one). */
+export function getSpaceAccess(spaceId: SpaceId): Promise<SpaceAccess> {
+  return withDbErrors(async () => {
+    if (spaceId === LOCAL_SPACE_ID) return { kind: 'local', role: 'owner' };
+    const row = await getDb().spaces.get(spaceId);
+    if (!row) return { kind: 'team', role: 'member' };
+    return { kind: row.kind, role: row.kind === 'personal' ? 'owner' : row.role };
+  });
+}
+
+export async function getSpaceKind(spaceId: SpaceId): Promise<SpaceKindOrLocal> {
+  return (await getSpaceAccess(spaceId)).kind;
+}
+
+/** Space settings may be written: always in local and personal, only by the owner in a team. */
+export function canWriteSpaceSettings(access: SpaceAccess): boolean {
+  return access.kind !== 'team' || access.role === 'owner';
+}
+
+/** "Thay thế toàn bộ" is allowed in local and personal only (spec "JSON export / import with spaces"). */
+export function canReplaceSpace(kind: SpaceKindOrLocal): boolean {
+  return kind !== 'team';
+}

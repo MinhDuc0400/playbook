@@ -2,7 +2,7 @@
 
 Oct 25, 2026 · @Duc
 
-Web app cá nhân để vẽ, lưu, ghép và xem animation các play flag football giữa offense và defense, chạy hoàn toàn trên trình duyệt (React + IndexedDB), không cần backend.
+Web app cá nhân để vẽ, lưu, ghép và xem animation các play flag football giữa offense và defense, chạy trên trình duyệt (React + IndexedDB), dùng được hoàn toàn không cần tài khoản. Đăng nhập, đội và đồng bộ là tùy chọn, xem mục 16 và `docs/superpowers/specs/2026-12-11-teams-sync-design.md` (D-71).
 
 ## 1. Giới thiệu
 
@@ -24,7 +24,7 @@ Tài liệu này mô tả đầy đủ yêu cầu để bắt đầu code. Mỗi
 ### 1.3 Ngoài phạm vi (out of scope)
 
 - Chế độ đấu (2 người chọn play kín, online, play-call game).
-- Tài khoản, đăng nhập, backend, đồng bộ cloud. Có thể làm sau, xem mục 15.
+- Phần tài khoản, đội, đồng bộ và share link không còn out of scope: xem mục 16 và spec `docs/superpowers/specs/2026-12-11-teams-sync-design.md` (D-71). Vẫn out of scope: co-editing realtime, thông báo, email.
 - Chạy bóng (run play) có mô phỏng va chạm, đuổi rút cờ. MVP chỉ mô phỏng pha chuyền.
 - Ứng dụng mobile native.
 
@@ -1123,11 +1123,40 @@ Làm theo thứ tự Editor → Engine → Playbook. Engine (phase 3) là rủi 
 | — | **MVP gate** | | Đạt Definition of Done (mục 14.5), mọi yêu cầu P0 xong | |
 | 5 | Engine nâng cao | 1.5 tuần | Anticipation, route prior, luật match, option, motion, Worker | FR-ENG-08..11, FR-MU-10..14, FR-OFF-07..09, FR-DEF-07, FR-TUN-01..03 |
 | 6 | Suggest + Roster | 1 tuần | Suggest tag + sim, Random defense, Roster, Lineup, slider | FR-SG-01..04, FR-SG-06, FR-RD-01..03, FR-ATH-03..06, FR-IO-05..07 |
-| 7 | Sau này | khi cần | Mismatch, YAC, PWA, export GIF, so sánh lineup, sync cloud | Các yêu cầu P2 |
+| 7 | Sau này | khi cần | Mismatch, YAC, PWA, export GIF, so sánh lineup | Các yêu cầu P2 |
 
-Mỗi phase kết thúc khi các FR liệt kê đã làm và test liên quan ở mục 14 pass. Backend và sync cloud chỉ cân nhắc ở phase 7, khi cần xem trên nhiều thiết bị.
+Mỗi phase kết thúc khi các FR liệt kê đã làm và test liên quan ở mục 14 pass. Backend, tài khoản, đội, sync và share link được làm ở Phase 14 (xem `docs/plan/PLAN.md` và spec `docs/superpowers/specs/2026-12-11-teams-sync-design.md`, D-71), không còn nằm trong phase 7.
 
-## 16. Câu hỏi mở
+## 16. Tài khoản, đội, đồng bộ
+
+Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-11-teams-sync-design.md`. Quyết định: D-71. Không đăng nhập thì app chạy như cũ (một space local).
+
+| ID | Yêu cầu |
+| --- | --- |
+| FR-ACC-01 | Dùng được không cần tài khoản: không đăng nhập thì app hoạt động như trước, một space local |
+| FR-ACC-02 | Đăng nhập bằng Google, không mật khẩu, không email service |
+| FR-ACC-03 | Đăng nhập thêm sync và đội, không bao giờ bắt buộc để vẽ; không mất play local khi đăng nhập lần đầu |
+| FR-TEAM-01 | Mỗi bản ghi (play, matchup, install, athlete, lineup, settings) thuộc đúng một space: "Của tôi" hoặc một đội; header có switcher chọn space đang dùng |
+| FR-TEAM-02 | Người đã đăng nhập tạo đội (thành owner); owner mời bằng link, xem danh sách thành viên, xóa thành viên, đổi tên hoặc xóa đội; thành viên có thể rời đội |
+| FR-TEAM-03 | "Đưa vào đội" copy play, matchup hoặc install từ space cá nhân vào đội cùng những thứ nó cần; bản copy nhớ nguồn gốc, copy lại thì hỏi cập nhật bản cũ hoặc thêm bản mới |
+| FR-TEAM-04 | "Nhân bản về của tôi" copy bản ghi của đội (và thứ nó cần) về space cá nhân |
+| FR-TEAM-05 | Mọi thành viên xem và chạy được mọi thứ trong đội; chỉ người tạo bản ghi hoặc owner được sửa/xóa, người khác chỉ xem và có "Nhân bản về của tôi"; qua UI hay API đều vậy |
+| FR-TEAM-06 | Cài đặt đội (luật sân, preset, tuning, route prior) chỉ owner được đổi |
+| FR-SYNC-01 | Space cá nhân đồng bộ giữa các thiết bị của người dùng |
+| FR-SYNC-02 | Mọi space người dùng tham gia đều nằm trên thiết bị; vẽ và xem hoạt động offline |
+| FR-SYNC-03 | Thay đổi khi offline được xếp hàng và đẩy lên khi có mạng lại |
+| FR-SYNC-04 | Đồng bộ theo "last write wins theo thứ tự server" (mỗi bản ghi hầu như chỉ một người ghi), không merge từng field |
+| FR-SYNC-05 | Tham chiếu giữa các bản ghi (matchup → play, install → matchup, lineup → athlete) luôn nằm trong cùng một space khi copy hoặc xóa |
+| FR-SYNC-06 | Id bản ghi duy nhất trên server, kể cả dữ liệu mẫu có id cố định |
+| FR-SYNC-07 | Sync thưa (không polling dày) để không hết compute free của Neon |
+| FR-SYNC-08 | Seed và nâng cấp seed (FR-DAT-05) chỉ chạy cho space local; export/import (FR-IO) áp dụng cho space đang dùng |
+| FR-SHR-01 | Thành viên chọn play (hoặc install) và tạo link; ai có link xem được chỉ-đọc, không cần tài khoản, không lưu gì vào trình duyệt người xem |
+| FR-SHR-02 | Người tạo link hoặc owner đội thu hồi được link |
+| FR-SHR-03 | Share link không bao giờ chứa tên hay chỉ số cầu thủ, lineup, stat override, ở bất kỳ chỗ nào trong response |
+| FR-SHR-04 | Link của install xem được cả matchup playback |
+| NFR-OFF-01 | Mở được khi offline sau lần tải đầu trên thiết bị đó (PWA cài được) |
+
+## 17. Câu hỏi mở
 
 Cần chốt trước phase 0. Chưa chốt thì dùng giá trị mặc định đã ghi trong tài liệu.
 

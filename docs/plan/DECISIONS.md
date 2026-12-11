@@ -694,3 +694,15 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   The fallback zone (missing man target, passOff, "Chuyển sang zone") is the shallow half of the defender's side
   (shallow-half-L / -R), hook-M in the middle, instead of hook-L / -R. Simulations that hit the fallback or use
   deep-middle change.
+
+## D-71 Backend for sign-in, teams, sync, share (user request 2026-12-11)
+- Context: the app was local-only (IndexedDB, no backend). The user wants Google sign-in, personal sync across
+  devices, teams that share plays, share links for outside viewers, and offline use. Free services only.
+- Approaches considered: (1) Dexie Cloud realms, least code but free for ~3 users only and paid beyond; (2) Supabase
+  with own sync, but the free project pauses after 7 days of low activity; (3) Vercel Functions + Neon Postgres +
+  Better Auth + own sync.
+- Decision: (3). Everything is our code on standard parts, free, never paused. Drizzle ORM (Neon in prod, PGlite in
+  tests), `vite-plugin-pwa` for the offline shell. Server code lives in `server/` and stays framework-free (no React,
+  Dexie, stores or UI imports, enforced by ESLint). Last write wins in server order is enough because most records
+  have a single writer.
+- Spec: `docs/superpowers/specs/2026-12-11-teams-sync-design.md`. SRS §16 holds the requirements.

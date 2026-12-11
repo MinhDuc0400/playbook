@@ -9,3 +9,6 @@ test-results/
 flagbook-kit/
 flagbook-kit.zip
 .idea/
+.data/
+api/_bundle/
+.env*.local

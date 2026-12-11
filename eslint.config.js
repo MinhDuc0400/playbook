@@ -20,7 +20,7 @@ const pureLayerImports = {
 };
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'flagbook-kit', 'playwright-report', 'test-results'] },
+  { ignores: ['dist', 'coverage', 'flagbook-kit', 'playwright-report', 'test-results', 'api/_bundle'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -34,7 +34,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/domain/**/*.ts', 'src/engine/**/*.ts', 'src/suggest/**/*.ts'],
+    files: ['src/domain/**/*.ts', 'src/engine/**/*.ts', 'src/suggest/**/*.ts', 'src/api/**/*.ts'],
     languageOptions: { globals: { ...globals.es2022 } },
     rules: {
       'no-restricted-imports': ['error', pureLayerImports],
@@ -56,6 +56,27 @@ export default tseslint.config(
         {
           paths: [{ name: 'dexie', message: 'Use repositories in src/db (NFR-ARC-04).' }],
           patterns: [{ group: ['@/db/schema'], message: 'Use repositories in src/db (NFR-ARC-04).' }],
+        },
+      ],
+    },
+  },
+  {
+    // D-71: server code is framework-free and never touches browser storage or UI.
+    files: ['server/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['react', 'react-dom', 'dexie', 'dexie-react-hooks', 'zustand', 'zundo'].map((name) => ({
+            name,
+            message: 'server/ is framework-free (D-71).',
+          })),
+          patterns: [
+            {
+              group: ['@/db/*', '@/store/*', '@/features/*', '@/components/*', '@/app/*'],
+              message: 'server/ is framework-free (D-71).',
+            },
+          ],
         },
       ],
     },

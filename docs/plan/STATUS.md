@@ -125,6 +125,10 @@ Live tracker. Status: todo / in progress / review / done.
 - e2e `20-wristband` passes on chromium and webkit; the exported PDFs render in colour in both. Full e2e: 79 passed,
   11 skipped (the existing per-browser / per-viewport skips), 0 failed.
 
+## 2026-12-11 Teams & sync (D-71, Phase 14)
+- T14.1 done: backend dependencies (drizzle, Neon driver, Better Auth, PWA plugin, PGlite), `server/` lint boundary,
+  `.env.example`, SRS §16, D-71. `build` does not yet run the server bundle step (added in T14.5).
+
 ## Open questions / blockers
 
 None.

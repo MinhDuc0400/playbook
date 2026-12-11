@@ -172,3 +172,9 @@ editable; read timeline + scores on the Matchup screen; all tests + E2E green.
 | T7.2 | Rework QB agent on the read model; wire frames/metrics/aggregate | takes over `src/engine/agents/qb.ts`, `simulate.ts`, `aggregate.ts`, tests | T7.1 | B |
 | T7.3 | Build read-plan editor in the QB panel | takes over `src/features/editor/offense/OffensePanel.tsx`, `src/features/editor/ops.ts`, `src/i18n/vi/offense.ts`, tests | C6b | A |
 | T7.4 | Build read timeline, score chart, read distribution | new `src/features/matchup/ReadTimeline.tsx`, takes over `ResultPanel.tsx`, `RunManyPanel.tsx`, `src/i18n/vi/result.ts`, tests | T7.2 | C |
+
+## Phase 14 — Teams & sync
+
+Sign-in, spaces, teams, sync, share links and the offline shell (D-71, SRS §16: FR-ACC, FR-TEAM, FR-SYNC, FR-SHR,
+NFR-OFF-01). Design: `docs/superpowers/specs/2026-12-11-teams-sync-design.md`. Plan:
+`docs/superpowers/plans/2026-12-11-teams-sync.md` (T14.1 dependencies and config first).

@@ -29,7 +29,7 @@ describe('route registry', () => {
   it('a route without its implementation answers 501, not 404', async () => {
     const { app } = await createTestApp();
     // pick any route whose task has not landed yet
-    const res = await call(app, 'POST', '/api/teams', { user: ALICE, body: {} });
+    const res = await call(app, 'POST', '/api/shares', { user: ALICE, body: {} });
     expect(res.status).toBe(501);
     expect(res.headers.get('content-type')).toBe('application/json');
   });

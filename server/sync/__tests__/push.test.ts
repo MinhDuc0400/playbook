@@ -389,9 +389,13 @@ describe('sync push permissions and settings', () => {
   it('a member cannot edit or delete another member’s team record; the owner can', async () => {
     const v1 = await accepted(alice, put(TEAM, 'ap', play('ap')));
     let res = await push(bob, put(TEAM, 'ap', play('ap', { name: 'bob' }), v1));
-    expect(res.rejected).toEqual([{ id: 'ap', reason: 'forbidden' }]);
+    expect(res.rejected).toMatchObject([
+      { id: 'ap', reason: 'forbidden', current: { id: 'ap', version: v1 } },
+    ]);
     res = await push(bob, del(TEAM, 'ap', v1));
-    expect(res.rejected).toEqual([{ id: 'ap', reason: 'forbidden' }]);
+    expect(res.rejected).toMatchObject([
+      { id: 'ap', reason: 'forbidden', current: { id: 'ap', version: v1 } },
+    ]);
 
     const b1 = await accepted(bob, put(TEAM, 'bp', play('bp')));
     const b2 = await accepted(bob, put(TEAM, 'bp', play('bp', { name: 'mine' }), b1));

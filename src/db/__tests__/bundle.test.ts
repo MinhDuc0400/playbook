@@ -10,7 +10,7 @@ import {
   settingsRepo,
 } from '../repos';
 import { resetDb } from '../schema';
-import { makeAthlete, makeLineup, makeMatchup, makePlay } from './fixtures';
+import { local, makeAthlete, makeLineup, makeMatchup, makePlay } from './fixtures';
 
 beforeEach(async () => {
   await resetDb();
@@ -20,11 +20,18 @@ describe('loadMatchupBundle (FR-DAT-03)', () => {
   const off = makePlay('o1');
   const def = makePlay('d1', { side: 'defense' });
   const mu = makeMatchup('m1', 'o1', 'd1');
+  // what the bundle returns: the stored records of the local space
+  const [sOff, sDef, sMu] = [local(off), local(def), local(mu)];
 
   it('ok when both plays exist', async () => {
     await playsRepo.bulkPut([off, def]);
     await matchupsRepo.put(mu);
-    expect(await loadMatchupBundle('m1')).toEqual({ status: 'ok', matchup: mu, offense: off, defense: def });
+    expect(await loadMatchupBundle('m1')).toEqual({
+      status: 'ok',
+      matchup: sMu,
+      offense: sOff,
+      defense: sDef,
+    });
   });
 
   it('missing-matchup for an unknown id', async () => {
@@ -36,9 +43,9 @@ describe('loadMatchupBundle (FR-DAT-03)', () => {
     await matchupsRepo.put(mu);
     expect(await loadMatchupBundle('m1')).toEqual({
       status: 'missing-play',
-      matchup: mu,
+      matchup: sMu,
       missing: ['offense'],
-      defense: def,
+      defense: sDef,
     });
   });
 
@@ -47,9 +54,9 @@ describe('loadMatchupBundle (FR-DAT-03)', () => {
     await matchupsRepo.put(mu);
     expect(await loadMatchupBundle('m1')).toEqual({
       status: 'missing-play',
-      matchup: mu,
+      matchup: sMu,
       missing: ['defense'],
-      offense: off,
+      offense: sOff,
     });
   });
 
@@ -57,7 +64,7 @@ describe('loadMatchupBundle (FR-DAT-03)', () => {
     await matchupsRepo.put(mu);
     expect(await loadMatchupBundle('m1')).toEqual({
       status: 'missing-play',
-      matchup: mu,
+      matchup: sMu,
       missing: ['offense', 'defense'],
     });
   });
@@ -76,6 +83,10 @@ describe('loadDbSnapshot', () => {
     await settingsRepo.put(settings);
     await athletesRepo.bulkPut([a1, a2]);
     await lineupsRepo.put(l1);
-    expect(await loadDbSnapshot()).toEqual({ settings, lineups: { l1 }, athletes: { a1, a2 } });
+    expect(await loadDbSnapshot()).toEqual({
+      settings,
+      lineups: { l1: local(l1) },
+      athletes: { a1: local(a1), a2: local(a2) },
+    });
   });
 });

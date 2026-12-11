@@ -2,6 +2,7 @@
 import type { Table } from 'dexie';
 import { nanoid } from 'nanoid';
 import { migrateRecord, type TableName } from '@/domain/recordMigrations';
+import { getActiveSpaceId } from '@/db/activeSpace';
 import { withDbErrors } from '@/db/errors';
 import { getDb } from '@/db/schema';
 import { normalizeSettings } from '@/domain/defaults';
@@ -112,9 +113,10 @@ const emptyReport = (): TableReport => ({ added: 0, updated: 0, skipped: 0 });
 interface Rec {
   id: ID;
   updatedAt: number;
+  spaceId?: string;
 }
 
-/** Merge one table by the 'newer' rule. */
+/** Merge one table by the 'newer' rule. An id held by another space is skipped (never moved). */
 async function mergeNewer<T extends Rec>(table: Table<T, ID>, incoming: T[]): Promise<TableReport> {
   const report = emptyReport();
   const existing = await table.bulkGet(incoming.map((r) => r.id));
@@ -123,6 +125,7 @@ async function mergeNewer<T extends Rec>(table: Table<T, ID>, incoming: T[]): Pr
   incoming.forEach((rec, i) => {
     const stored = existing[i];
     if (!stored) toAdd.push(rec);
+    else if (stored.spaceId !== rec.spaceId) report.skipped++;
     else if (rec.updatedAt > stored.updatedAt) toPut.push(rec);
     else report.skipped++;
   });
@@ -142,18 +145,33 @@ async function remapIds(table: Table<Rec, ID>, incoming: Rec[]): Promise<Map<ID,
   return map;
 }
 
+/** The file's records stamped with `spaceId` (FR-SYNC-02); settings untouched. */
+function stampFile(file: ExportFile, spaceId: string): ExportFile {
+  const stamp = <T extends object>(list: T[] | undefined): T[] | undefined =>
+    list?.map((r) => ({ ...r, spaceId }));
+  const d = file.data;
+  const data: ExportFile['data'] = { ...d };
+  for (const name of RECORD_TABLES) {
+    const list = stamp(d[name] as object[] | undefined);
+    if (list) (data as Record<string, unknown>)[name] = list;
+  }
+  return { ...file, data };
+}
+
 /**
- * Write a parsed file in ONE rw transaction over all tables (nothing written on failure).
- * replace: clear every table first, then add all. merge: per record by id (see MergeStrategy); copies get
+ * Write a parsed file in ONE rw transaction over all tables (nothing written on failure). Records go into
+ * the active space (FR-SYNC-02); no outbox rows yet (Task 14.10 moves import onto the repositories).
+ * replace: clear every table first (all spaces, as before spaces existed), then add all. merge: per record by id (see MergeStrategy); copies get
  * new ids and references (matchup play ids, install matchup ids) are remapped within the file.
  */
 export async function importData(
-  file: ExportFile,
+  parsed: ExportFile,
   mode: ImportMode,
   strategy: MergeStrategy = 'newer',
 ): Promise<ImportReport> {
   return withDbErrors(async () => {
     const db = getDb();
+    const file = stampFile(parsed, getActiveSpaceId());
     const d = file.data;
     const report: ImportReport = {
       plays: emptyReport(),

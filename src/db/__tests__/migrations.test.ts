@@ -52,9 +52,17 @@ describe('FR-DAT-01 Dexie v1 → v2 upgrade', () => {
     await db.open();
     const after = Date.now();
 
-    expect(await db.plays.get('p1')).toEqual({ ...play, schemaVersion: SCHEMA_VERSION });
-    expect(await db.matchups.get('m1')).toEqual({ ...matchup, schemaVersion: SCHEMA_VERSION });
-    expect(await db.installs.get('i1')).toEqual({ ...install, schemaVersion: SCHEMA_VERSION });
+    expect(await db.plays.get('p1')).toEqual({ ...play, schemaVersion: SCHEMA_VERSION, spaceId: 'local' });
+    expect(await db.matchups.get('m1')).toEqual({
+      ...matchup,
+      schemaVersion: SCHEMA_VERSION,
+      spaceId: 'local',
+    });
+    expect(await db.installs.get('i1')).toEqual({
+      ...install,
+      schemaVersion: SCHEMA_VERSION,
+      spaceId: 'local',
+    });
 
     const a = await db.athletes.get('a1');
     expect(a).toMatchObject({
@@ -95,7 +103,7 @@ describe('FR-DAT-01 Dexie v1 → v2 upgrade', () => {
 
     const db = new FlagDB(name);
     opened.push(db);
-    expect(await db.athletes.get('a1')).toEqual(athlete);
+    expect(await db.athletes.get('a1')).toEqual({ ...athlete, spaceId: 'local' });
   });
 
   it('upgrading an empty v1 database works', async () => {

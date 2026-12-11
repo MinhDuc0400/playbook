@@ -10,7 +10,7 @@ import {
   type Repo,
 } from '../repos';
 import { resetDb } from '../schema';
-import { makeAthlete, makeInstall, makeLineup, makeMatchup, makePlay } from './fixtures';
+import { local, makeAthlete, makeInstall, makeLineup, makeMatchup, makePlay } from './fixtures';
 
 beforeEach(async () => {
   await resetDb();
@@ -27,22 +27,22 @@ function crudSuite<T extends { id: string }>(
       expect(await repo.get('x')).toBeUndefined();
       expect(await repo.count()).toBe(0);
       await repo.put(make('x'));
-      expect(await repo.get('x')).toEqual(make('x'));
+      expect(await repo.get('x')).toEqual(local(make('x')));
       expect(await repo.count()).toBe(1);
-      expect(await repo.list()).toEqual([make('x')]);
+      expect(await repo.list()).toEqual([local(make('x'))]);
     });
 
     it('put overwrites by id', async () => {
       await repo.put(make('x'));
       await repo.put(edit(make('x')));
       expect(await repo.count()).toBe(1);
-      expect(await repo.get('x')).toEqual(edit(make('x')));
+      expect(await repo.get('x')).toEqual(local(edit(make('x'))));
     });
 
     it('bulkPut / getMany keeps order and returns undefined for unknown ids', async () => {
       await repo.bulkPut([make('a'), make('b'), make('c')]);
       expect(await repo.count()).toBe(3);
-      expect(await repo.getMany(['c', 'zzz', 'a'])).toEqual([make('c'), undefined, make('a')]);
+      expect(await repo.getMany(['c', 'zzz', 'a'])).toEqual([local(make('c')), undefined, local(make('a'))]);
     });
 
     it('remove deletes one record and ignores unknown ids', async () => {
@@ -130,7 +130,7 @@ describe('playsRepo queries', () => {
     expect(copy.players.map((s) => s.id)).toEqual(src.players.map((s) => s.id));
     expect(copy.tags).toEqual(['quick']);
     expect(await playsRepo.get(copy.id)).toEqual(copy);
-    expect(await playsRepo.get('p1')).toEqual(src);
+    expect(await playsRepo.get('p1')).toEqual(local(src));
     // deep copy: editing the duplicate's slots does not alias the source
     expect(copy.players).not.toBe(src.players);
   });

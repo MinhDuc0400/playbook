@@ -1,7 +1,11 @@
-/** Cascading deletes (FR-DAT-02). */
+/** Cascading deletes (FR-DAT-02), within the active space (FR-SYNC-02; synced spaces queue every write). */
+import type { Transaction } from 'dexie';
+import type { SpaceId } from '@/domain/spaces';
 import type { ID, Install, Matchup } from '@/domain/types';
+import { getActiveSpaceId } from '../activeSpace';
 import { withDbErrors } from '../errors';
 import { getDb, type FlagDB } from '../schema';
+import { deleteRecord, listInSpace, putRecord } from './base';
 
 export interface PlayDeleteImpact {
   matchups: Matchup[];
@@ -17,20 +21,32 @@ export class PlayInUseError extends Error {
 }
 
 /** Must run inside a transaction that includes matchups (and installs when computing install impact). */
-async function matchupsUsingPlay(db: FlagDB, playId: ID): Promise<Matchup[]> {
+async function matchupsUsingPlay(db: FlagDB, playId: ID, spaceId: SpaceId): Promise<Matchup[]> {
   const [asOffense, asDefense] = await Promise.all([
-    db.matchups.where('offensePlayId').equals(playId).toArray(),
-    db.matchups.where('defensePlayId').equals(playId).toArray(),
+    db.matchups
+      .where('offensePlayId')
+      .equals(playId)
+      .and((m) => m.spaceId === spaceId)
+      .toArray(),
+    db.matchups
+      .where('defensePlayId')
+      .equals(playId)
+      .and((m) => m.spaceId === spaceId)
+      .toArray(),
   ]);
   const byId = new Map<ID, Matchup>();
   for (const m of [...asOffense, ...asDefense]) byId.set(m.id, m);
   return [...byId.values()];
 }
 
-async function installImpact(db: FlagDB, matchupIds: ReadonlySet<ID>): Promise<PlayDeleteImpact['installs']> {
+async function installImpact(
+  db: FlagDB,
+  matchupIds: ReadonlySet<ID>,
+  spaceId: SpaceId,
+): Promise<PlayDeleteImpact['installs']> {
   if (matchupIds.size === 0) return [];
   const out: PlayDeleteImpact['installs'] = [];
-  const installs = await db.installs.toArray();
+  const installs = await listInSpace(db.installs, spaceId);
   for (const install of installs) {
     const itemIds = install.items.filter((it) => matchupIds.has(it.matchupId)).map((it) => it.id);
     if (itemIds.length > 0) out.push({ install, itemIds });
@@ -39,23 +55,29 @@ async function installImpact(db: FlagDB, matchupIds: ReadonlySet<ID>): Promise<P
 }
 
 /** Drop install items of the given matchups and re-pack `order` to 0..n-1 (sorted by old order). */
-async function removeFromInstalls(db: FlagDB, matchupIds: ReadonlySet<ID>): Promise<void> {
+async function removeFromInstalls(
+  db: FlagDB,
+  tx: Transaction,
+  matchupIds: ReadonlySet<ID>,
+  spaceId: SpaceId,
+): Promise<void> {
   const now = Date.now();
-  for (const { install } of await installImpact(db, matchupIds)) {
+  for (const { install } of await installImpact(db, matchupIds, spaceId)) {
     const kept = install.items
       .filter((it) => !matchupIds.has(it.matchupId))
       .sort((a, b) => a.order - b.order)
       .map((it, i) => ({ ...it, order: i }));
-    await db.installs.put({ ...install, items: kept, updatedAt: now });
+    await putRecord(tx, db.installs, { ...install, items: kept, updatedAt: now }, spaceId);
   }
 }
 
 export async function getPlayDeleteImpact(playId: ID): Promise<PlayDeleteImpact> {
   return withDbErrors(async () => {
     const db = getDb();
+    const spaceId = getActiveSpaceId();
     return db.transaction('r', db.matchups, db.installs, async () => {
-      const matchups = await matchupsUsingPlay(db, playId);
-      const installs = await installImpact(db, new Set(matchups.map((m) => m.id)));
+      const matchups = await matchupsUsingPlay(db, playId, spaceId);
+      const installs = await installImpact(db, new Set(matchups.map((m) => m.id)), spaceId);
       return { matchups, installs };
     });
   });
@@ -69,16 +91,17 @@ export async function getPlayDeleteImpact(playId: ID): Promise<PlayDeleteImpact>
 export async function deletePlay(playId: ID, opts: { cascade: boolean }): Promise<void> {
   const blocked = await withDbErrors(async () => {
     const db = getDb();
-    return db.transaction('rw', db.plays, db.matchups, db.installs, async () => {
-      const matchups = await matchupsUsingPlay(db, playId);
+    const spaceId = getActiveSpaceId();
+    return db.transaction('rw', [db.plays, db.matchups, db.installs, db.outbox], async (tx) => {
+      const matchups = await matchupsUsingPlay(db, playId, spaceId);
       if (matchups.length > 0 && !opts.cascade) {
-        const installs = await installImpact(db, new Set(matchups.map((m) => m.id)));
+        const installs = await installImpact(db, new Set(matchups.map((m) => m.id)), spaceId);
         return { matchups, installs };
       }
       const ids = new Set(matchups.map((m) => m.id));
-      await removeFromInstalls(db, ids);
-      await db.matchups.bulkDelete([...ids]);
-      await db.plays.delete(playId);
+      await removeFromInstalls(db, tx, ids, spaceId);
+      for (const id of ids) await deleteRecord(tx, db.matchups, id, spaceId);
+      await deleteRecord(tx, db.plays, playId, spaceId);
       return null;
     });
   });
@@ -90,9 +113,10 @@ export async function deletePlay(playId: ID, opts: { cascade: boolean }): Promis
 export async function deleteMatchup(matchupId: ID): Promise<void> {
   return withDbErrors(async () => {
     const db = getDb();
-    await db.transaction('rw', db.matchups, db.installs, async () => {
-      await removeFromInstalls(db, new Set([matchupId]));
-      await db.matchups.delete(matchupId);
+    const spaceId = getActiveSpaceId();
+    await db.transaction('rw', [db.matchups, db.installs, db.outbox], async (tx) => {
+      await removeFromInstalls(db, tx, new Set([matchupId]), spaceId);
+      await deleteRecord(tx, db.matchups, matchupId, spaceId);
     });
   });
 }

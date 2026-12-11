@@ -1,8 +1,10 @@
 /** Read helpers combining tables (FR-DAT-03, §7.2 DbSnapshot). */
 import { createDefaultSettings, normalizeSettings } from '@/domain/defaults';
 import type { Athlete, DbSnapshot, ID, Lineup, Matchup, Play } from '@/domain/types';
+import { getActiveSpaceId } from '../activeSpace';
 import { withDbErrors } from '../errors';
 import { getDb } from '../schema';
+import { inSpace, listInSpace } from './base';
 
 export type MatchupBundle =
   | { status: 'ok'; matchup: Matchup; offense: Play; defense: Play }
@@ -15,13 +17,19 @@ export type MatchupBundle =
       defense?: Play;
     };
 
-/** Never throws for missing records; reports which side is missing (FR-DAT-03). */
+/**
+ * Never throws for missing records; reports which side is missing (FR-DAT-03). Records outside the active
+ * space count as missing.
+ */
 export async function loadMatchupBundle(matchupId: ID): Promise<MatchupBundle> {
   return withDbErrors(async () => {
     const db = getDb();
-    const matchup = await db.matchups.get(matchupId);
+    const spaceId = getActiveSpaceId();
+    const matchup = inSpace(await db.matchups.get(matchupId), spaceId);
     if (!matchup) return { status: 'missing-matchup' };
-    const [offense, defense] = await db.plays.bulkGet([matchup.offensePlayId, matchup.defensePlayId]);
+    const [offense, defense] = (await db.plays.bulkGet([matchup.offensePlayId, matchup.defensePlayId])).map(
+      (p) => inSpace(p, spaceId),
+    );
     if (offense && defense) return { status: 'ok', matchup, offense, defense };
     const missing: ('offense' | 'defense')[] = [];
     if (!offense) missing.push('offense');
@@ -33,14 +41,15 @@ export async function loadMatchupBundle(matchupId: ID): Promise<MatchupBundle> {
   });
 }
 
-/** Settings (or defaults) + all lineups and athletes keyed by id. */
+/** Settings (or defaults) + the active space's lineups and athletes keyed by id. */
 export async function loadDbSnapshot(): Promise<DbSnapshot> {
   return withDbErrors(async () => {
     const db = getDb();
+    const spaceId = getActiveSpaceId();
     const [settings, lineups, athletes] = await Promise.all([
       db.settings.get('app'),
-      db.lineups.toArray(),
-      db.athletes.toArray(),
+      listInSpace(db.lineups, spaceId),
+      listInSpace(db.athletes, spaceId),
     ]);
     const lineupsById: Record<ID, Lineup> = {};
     for (const l of lineups) lineupsById[l.id] = l;

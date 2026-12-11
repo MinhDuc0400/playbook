@@ -1,10 +1,11 @@
 /**
  * In-memory fake of the sync server for frontend tests (Tasks 14.13+). Mirrors the push/pull rules of
- * Tasks 14.11/14.12 for a single user. Skips: Zod data validation (`invalid` is never returned) and
+ * Tasks 14.11/14.12 for a single user. Delete of an unknown record with a null base is accepted as a no-op with no entry in the response (the contract's `accepted` requires a version). Skips: Zod data validation (`invalid` is never returned) and
  * schemaVersion gating. References: matchups must point at existing, live plays in the same space.
  */
 import type {
   PushChange,
+  RecordKind,
   PushRequest,
   PushResponse,
   PullRequest,
@@ -40,17 +41,38 @@ export function createFakeApi(opts: FakeApiOptions = {}): ApiClient & { state: F
     pageSize: opts.pageSize ?? 500,
   };
 
+  /** Every reference of a put: [target id, expected kind]. Settings reference nothing. */
+  function refsOf(c: PushChange): [string, RecordKind][] {
+    if (c.op !== 'put') return [];
+    const d = (c.data ?? {}) as Record<string, unknown>;
+    const out: [string, RecordKind][] = [];
+    const add = (id: unknown, kind: RecordKind): void => {
+      if (typeof id === 'string') out.push([id, kind]);
+    };
+    if (c.kind === 'matchup') {
+      add(d.offensePlayId, 'play');
+      add(d.defensePlayId, 'play');
+      add(d.offenseLineupId, 'lineup');
+      add(d.defenseLineupId, 'lineup');
+    } else if (c.kind === 'install') {
+      for (const it of (d.items as { matchupId?: unknown }[] | undefined) ?? []) add(it.matchupId, 'matchup');
+    } else if (c.kind === 'lineup') {
+      for (const sl of (d.slots as { athleteId?: unknown }[] | undefined) ?? []) add(sl.athleteId, 'athlete');
+    }
+    return out;
+  }
+
+  /** A target must exist, be live, sit in the same space and have the expected kind. */
   function refMissing(c: PushChange): boolean {
-    if (c.op !== 'put' || c.kind !== 'matchup') return false;
-    const d = (c.data ?? {}) as { offensePlayId?: string; defensePlayId?: string };
-    return [d.offensePlayId, d.defensePlayId].some((id) => {
-      if (id === undefined) return false;
+    return refsOf(c).some(([id, kind]) => {
       const r = state.records.get(id);
-      return !r || r.deleted || r.spaceId !== c.spaceId;
+      return !r || r.deleted || r.spaceId !== c.spaceId || r.kind !== kind;
     });
   }
 
-  function applyOne(c: PushChange): { version: number } | { reason: PushResponse['rejected'][number] } {
+  function applyOne(
+    c: PushChange,
+  ): { version: number } | 'noop' | { reason: PushResponse['rejected'][number] } {
     const reject = (reason: PushResponse['rejected'][number]['reason'], current?: ServerRecord) => ({
       reason: { id: c.id, reason, ...(current ? { current } : {}) },
     });
@@ -72,10 +94,10 @@ export function createFakeApi(opts: FakeApiOptions = {}): ApiClient & { state: F
     if (stored) {
       if (c.op === 'put' && stored.deleted) return reject('deleted', stored);
       if (stored.version !== c.baseVersion) return reject('stale', stored);
-    } else if (c.baseVersion !== null) {
-      // Unknown record with a base version: nothing to base on.
-      if (c.op === 'delete') return { version: stored ? 0 : ++state.counter };
-      return reject('stale');
+    } else {
+      // Unknown record: delete of null base is a no-op (no version handed out), non-null base is stale.
+      if (c.op === 'delete') return c.baseVersion === null ? 'noop' : reject('stale');
+      if (c.baseVersion !== null) return reject('stale');
     }
     const version = ++state.counter;
     state.records.set(c.id, {
@@ -103,6 +125,7 @@ export function createFakeApi(opts: FakeApiOptions = {}): ApiClient & { state: F
       const out: PushResponse = { accepted: [], rejected: [] };
       for (const c of b.changes) {
         const r = applyOne(c);
+        if (r === 'noop') continue;
         if ('version' in r) out.accepted.push({ id: c.id, version: r.version });
         else out.rejected.push(r.reason);
       }

@@ -1,9 +1,15 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { SessionUser } from '@/api/contract';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getActiveSpaceId, setActiveSpaceId } from '@/db/activeSpace';
+import type { RecordKind, SessionUser } from '@/api/contract';
 import { getDb, resetDb } from '@/db/schema';
-import { ApiHttpError, OfflineError, type ApiClient } from '../apiClient';
-import { getSession, refreshSession } from '../session';
+import { ApiHttpError, OfflineError, createApiClient, type ApiClient } from '../apiClient';
+import { getSession, refreshSession, signOut } from '../session';
 import { createFakeApi } from './fakeApi';
+
+const signOutMock = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('better-auth/client', () => ({
+  createAuthClient: () => ({ signOut: signOutMock, signIn: { social: vi.fn() } }),
+}));
 
 const USER: SessionUser = { id: 'u1', name: 'Coach', email: 'c@x.io' };
 
@@ -68,14 +74,74 @@ describe('session', () => {
     expect(s).toEqual({ status: 'signed-out' });
   });
 
-  it('non-offline errors propagate', async () => {
-    await expect(
-      refreshSession(
-        stub(async () => {
-          throw new ApiHttpError(500, 'bad-request');
-        }),
-      ),
-    ).rejects.toBeInstanceOf(ApiHttpError);
+  it('a 503 falls back to the snapshot as offline', async () => {
+    await refreshSession(createFakeApi({ user: USER }));
+    const s = await refreshSession(
+      stub(async () => {
+        throw new ApiHttpError(503, 'bad-request');
+      }),
+    );
+    expect(s).toMatchObject({ status: 'signed-in', offline: true, user: USER });
+  });
+
+  it('a 503 with no snapshot → signed-out', async () => {
+    const s = await refreshSession(
+      stub(async () => {
+        throw new ApiHttpError(503, 'bad-request');
+      }),
+    );
+    expect(s).toEqual({ status: 'signed-out' });
+  });
+
+  it('a malformed 200 body falls back to the snapshot, other 4xx warns and keeps it', async () => {
+    await refreshSession(createFakeApi({ user: USER }));
+    const html = createApiClient(async () => new Response('<html>portal</html>', { status: 200 }));
+    expect(await refreshSession(html)).toMatchObject({ status: 'signed-in', offline: true });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const s = await refreshSession(
+      stub(async () => {
+        throw new ApiHttpError(403, 'forbidden');
+      }),
+    );
+    expect(s).toMatchObject({ status: 'signed-in', offline: true });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('401 also resets the active space to local', async () => {
+    setActiveSpaceId('sp-u1');
+    await refreshSession(stub(async () => null));
+    expect(getActiveSpaceId()).toBe('local');
+  });
+
+  it('a refresh in flight when signOut runs cannot undo it', async () => {
+    const api = createFakeApi({ user: USER });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = stub(async () => {
+      await gate;
+      return api.me();
+    });
+    const pending = refreshSession(slow);
+    await signOut();
+    release();
+    await pending;
+    expect(getSession()).toEqual({ status: 'signed-out' });
+    expect(await getDb().syncMeta.get('session')).toBeUndefined();
+    expect(await getDb().spaces.count()).toBe(0);
+  });
+
+  it('signOut clears state and snapshot, sets space local, survives a failing server call', async () => {
+    await refreshSession(createFakeApi({ user: USER }));
+    setActiveSpaceId('sp-u1');
+    signOutMock.mockRejectedValueOnce(new Error('offline'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await signOut();
+    warn.mockRestore();
+    expect(signOutMock).toHaveBeenCalled();
+    expect(getSession()).toEqual({ status: 'signed-out' });
+    expect(await getDb().syncMeta.get('session')).toBeUndefined();
+    expect(getActiveSpaceId()).toBe('local');
   });
 });
 
@@ -127,6 +193,83 @@ describe('fake api', () => {
     const p2 = await api.pull({ schemaVersion: 1, cursors: p1.cursors });
     expect(p2.records.map((r) => r.id)).toEqual(['c']);
     expect(p2.hasMore).toBe(false);
+  });
+
+  const TEAM = { id: 'team1', kind: 'team' as const, name: 'T', role: 'member' as const, ownerId: 'other' };
+  const chg = (id: string, kind: RecordKind, data: unknown, spaceId = 'sp-u1') => ({
+    id,
+    kind,
+    spaceId,
+    op: 'put' as const,
+    baseVersion: null,
+    data,
+  });
+
+  it('missing-ref covers install, lineup, lineup refs in a matchup, and wrong kinds', async () => {
+    const api = createFakeApi({ user: USER });
+    const run = async (c: ReturnType<typeof chg>) =>
+      (await api.push({ schemaVersion: 1, changes: [c] })).rejected[0]?.reason;
+    expect(await run(chg('i1', 'install', { items: [{ matchupId: 'nope' }] }))).toBe('missing-ref');
+    expect(await run(chg('l1', 'lineup', { slots: [{ athleteId: 'nope' }] }))).toBe('missing-ref');
+    expect(await run(chg('m1', 'matchup', { offensePlayId: 'a', defensePlayId: 'b' }))).toBe('missing-ref');
+    await api.push({
+      schemaVersion: 1,
+      changes: [chg('a', 'play', {}), chg('b', 'play', {}), chg('ath', 'athlete', {})],
+    });
+    expect(
+      await run(chg('m2', 'matchup', { offensePlayId: 'a', defensePlayId: 'b', offenseLineupId: 'nope' })),
+    ).toBe('missing-ref');
+    // wrong kind: an athlete where a play is expected
+    expect(await run(chg('m3', 'matchup', { offensePlayId: 'ath', defensePlayId: 'b' }))).toBe('missing-ref');
+    expect(await run(chg('l2', 'lineup', { slots: [{ athleteId: 'a' }] }))).toBe('missing-ref');
+    // valid chain, with refs created earlier in the same request
+    const ok = await api.push({
+      schemaVersion: 1,
+      changes: [
+        chg('m4', 'matchup', { offensePlayId: 'a', defensePlayId: 'b' }),
+        chg('i2', 'install', { items: [{ matchupId: 'm4' }] }),
+        chg('l3', 'lineup', { slots: [{ athleteId: 'ath' }, {}] }),
+        chg('s1', 'settings', {}),
+      ],
+    });
+    expect(ok.rejected).toEqual([]);
+    expect(ok.accepted).toHaveLength(4);
+  });
+
+  it('forbidden: a member cannot overwrite an owner record; id-taken across spaces', async () => {
+    const api = createFakeApi({ user: USER });
+    api.state.spaces.push(TEAM);
+    api.state.records.set('t1', {
+      id: 't1',
+      kind: 'play',
+      spaceId: 'team1',
+      data: {},
+      schemaVersion: 1,
+      originId: null,
+      createdBy: 'other',
+      version: 99,
+      deleted: false,
+    });
+    const f = await api.push({
+      schemaVersion: 1,
+      changes: [{ ...chg('t1', 'play', {}, 'team1'), baseVersion: 99 }],
+    });
+    expect(f.rejected[0]?.reason).toBe('forbidden');
+    const taken = await api.push({ schemaVersion: 1, changes: [chg('t1', 'play', {})] });
+    expect(taken.rejected[0]?.reason).toBe('id-taken');
+  });
+
+  it('delete of an unknown record: null base is a no-op, non-null base is stale without current', async () => {
+    const api = createFakeApi({ user: USER });
+    const del = (baseVersion: number | null) => ({
+      schemaVersion: 1,
+      changes: [{ id: 'ghost', kind: 'play' as const, spaceId: 'sp-u1', op: 'delete' as const, baseVersion }],
+    });
+    const noop = await api.push(del(null));
+    expect(noop).toEqual({ accepted: [], rejected: [] });
+    expect(api.state.counter).toBe(0);
+    const stale = await api.push(del(5));
+    expect(stale.rejected).toEqual([{ id: 'ghost', reason: 'stale' }]);
   });
 
   it('more than 200 changes → 413', async () => {

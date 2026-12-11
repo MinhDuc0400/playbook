@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { LOCAL_SPACE_ID, type SessionUser, type SpaceInfo } from '@/api/contract';
 import { setActiveSpaceId } from '@/db/activeSpace';
 import { getDb } from '@/db/schema';
-import { OfflineError, type ApiClient } from './apiClient';
+import { ApiHttpError, OfflineError, type ApiClient } from './apiClient';
 
 export type SessionState =
   | { status: 'unknown' }
@@ -44,38 +44,52 @@ async function readSnapshot(): Promise<Snapshot | null> {
   return v && v.user && Array.isArray(v.spaces) ? v : null;
 }
 
+/** Bumped by signOut so a refresh started earlier cannot undo it. */
+let generation = 0;
+
+async function fallbackToSnapshot(): Promise<SessionState> {
+  const snap = await readSnapshot();
+  return snap
+    ? { status: 'signed-in', user: snap.user, spaces: snap.spaces, offline: true }
+    : { status: 'signed-out' };
+}
+
 /**
- * Asks the server who we are. Never deletes records or outbox rows. Stale `spaces` rows are removed only when
- * the server answered (online and signed in); offline start keeps everything (T-ACC-12).
+ * Asks the server who we are. Never deletes records or outbox rows. Only a 401 signs the user out; offline,
+ * 5xx, other 4xx and unparseable bodies fall back to the saved snapshot (T-ACC-12). Stale `spaces` rows are
+ * removed only when the server answered signed-in.
  */
 export async function refreshSession(api: ApiClient): Promise<SessionState> {
   const db = getDb();
+  const gen = generation;
   let me;
   try {
     me = await api.me();
   } catch (e) {
-    if (!(e instanceof OfflineError)) throw e;
-    const snap = await readSnapshot();
-    return setSession(
-      snap
-        ? { status: 'signed-in', user: snap.user, spaces: snap.spaces, offline: true }
-        : { status: 'signed-out' },
-    );
+    const quiet = e instanceof OfflineError || (e instanceof ApiHttpError && e.status >= 500);
+    if (!quiet) console.warn('refreshSession: unexpected /me failure, using saved session', e);
+    const fallback = await fallbackToSnapshot();
+    return gen === generation ? setSession(fallback) : getSession();
   }
+  if (gen !== generation) return getSession();
   if (!me) {
     await db.syncMeta.delete(SESSION_KEY);
+    setActiveSpaceId(LOCAL_SPACE_ID);
     return setSession({ status: 'signed-out' });
   }
   await db.transaction('rw', db.syncMeta, db.spaces, async () => {
+    if (gen !== generation) return;
     await db.syncMeta.put({
       key: SESSION_KEY,
       value: { user: me.user, spaces: me.spaces } satisfies Snapshot,
     });
     const keep = new Set(me.spaces.map((s) => s.id));
     const stale = (await db.spaces.toCollection().primaryKeys()).filter((id) => !keep.has(id));
+    // TODO(spec "First sign-in on a device (migration)"): a space that disappears also needs its records removed (later flow).
     await db.spaces.bulkDelete(stale);
     await db.spaces.bulkPut(me.spaces);
   });
+  if (gen !== generation) return getSession();
   return setSession({ status: 'signed-in', user: me.user, spaces: me.spaces, offline: false });
 }
 
@@ -86,11 +100,20 @@ function authClient(): ReturnType<typeof createAuthClient> {
 }
 
 export async function signIn(): Promise<void> {
-  await authClient().signIn.social({ provider: 'google', callbackURL: window.location.href });
+  try {
+    await authClient().signIn.social({ provider: 'google', callbackURL: window.location.href });
+  } catch (e) {
+    console.warn('signIn failed', e);
+  }
 }
 
 export async function signOut(): Promise<void> {
-  await authClient().signOut();
+  generation++;
+  try {
+    await authClient().signOut();
+  } catch (e) {
+    console.warn('signOut: server call failed, clearing the local session anyway', e);
+  }
   await getDb().syncMeta.delete(SESSION_KEY);
   setSession({ status: 'signed-out' });
   setActiveSpaceId(LOCAL_SPACE_ID);

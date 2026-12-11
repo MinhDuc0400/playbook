@@ -35,6 +35,22 @@ export class OfflineError extends Error {
   }
 }
 
+/** A 2xx response whose body is not the expected JSON (captive portal, proxy HTML page). */
+export class ApiParseError extends Error {
+  constructor(message = 'invalid response body') {
+    super(message);
+    this.name = 'ApiParseError';
+  }
+}
+
+async function readJson<T>(res: Response): Promise<T> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiParseError();
+  }
+}
+
 function codeFromStatus(status: number): ApiErrorCode {
   switch (status) {
     case 401:
@@ -98,7 +114,7 @@ export function createApiClient(fetchImpl: typeof fetch = (...a) => fetch(...a))
   async function json<T>(route: string, body?: unknown): Promise<T> {
     const res = await call(route, body);
     if (!res.ok) throw await errorFrom(res);
-    return (await res.json()) as T;
+    return readJson<T>(res);
   }
 
   return {
@@ -106,7 +122,7 @@ export function createApiClient(fetchImpl: typeof fetch = (...a) => fetch(...a))
       const res = await call(API.me);
       if (res.status === 401) return null;
       if (!res.ok) throw await errorFrom(res);
-      return (await res.json()) as MeResponse;
+      return readJson<MeResponse>(res);
     },
     push: (b) => json<PushResponse>(API.push, b),
     pull: (b) => json<PullResponse>(API.pull, b),

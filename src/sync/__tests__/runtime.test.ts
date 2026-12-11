@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionUser } from '@/api/contract';
 import { resetDb } from '@/db/schema';
 import { useSyncStore } from '@/store/syncStore';
-import type { SyncEngine } from '../engine';
-import { trackSyncEngine } from '../runtime';
+import { OfflineError, type ApiClient } from '../apiClient';
+import type { SyncEngine, SyncOutcome } from '../engine';
+import { startSessionRecovery, trackSyncEngine, withSessionRecovery } from '../runtime';
+import { getSession, refreshSession, resetSession } from '../session';
+import { createFakeApi } from './fakeApi';
+
+vi.mock('better-auth/client', () => ({
+  createAuthClient: () => ({ signOut: vi.fn(), signIn: { social: vi.fn() } }),
+}));
+
+const USER: SessionUser = { id: 'u1', name: 'Coach', email: 'c@x.io' };
 
 beforeEach(async () => {
   await resetDb();
+  resetSession();
   useSyncStore.getState().reset();
 });
 afterEach(() => vi.useRealTimers());
@@ -59,5 +70,50 @@ describe('trackSyncEngine', () => {
     await vi.advanceTimersByTimeAsync(0);
     await p;
     expect(useSyncStore.getState().state).toBe('synced');
+  });
+});
+
+/** Signed in from the saved snapshot because /api/me could not be reached at start (T-ACC-12). */
+async function startedOffline(): Promise<ApiClient> {
+  const api = createFakeApi({ user: USER });
+  await refreshSession(api);
+  await refreshSession({
+    ...api,
+    me: async () => {
+      throw new OfflineError();
+    },
+  });
+  expect(getSession()).toMatchObject({ status: 'signed-in', offline: true });
+  return api;
+}
+
+describe('session recovery after an offline start', () => {
+  it('T-ACC-18 the `online` event refreshes an offline session', async () => {
+    const api = await startedOffline();
+    const win = new EventTarget();
+    const stop = startSessionRecovery(api, win);
+    win.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(getSession()).toMatchObject({ status: 'signed-in', offline: false }));
+    stop();
+  });
+
+  it('T-ACC-18 a successful sync run refreshes an offline session; a failed one does not', async () => {
+    const api = await startedOffline();
+    const me = vi.spyOn(api, 'me');
+    let outcome: SyncOutcome = { ok: false, reason: 'offline' };
+    const engine = withSessionRecovery({ syncNow: async () => outcome }, api);
+
+    await engine.syncNow();
+    expect(me).not.toHaveBeenCalled();
+    expect(getSession()).toMatchObject({ offline: true });
+
+    outcome = { ok: true, pushed: 0, pulled: 0, conflicts: 0 };
+    expect(await engine.syncNow()).toEqual(outcome);
+    expect(getSession()).toMatchObject({ status: 'signed-in', offline: false });
+
+    // online already: no extra /api/me per run
+    me.mockClear();
+    await engine.syncNow();
+    expect(me).not.toHaveBeenCalled();
   });
 });

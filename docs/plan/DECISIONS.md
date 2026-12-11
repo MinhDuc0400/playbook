@@ -731,9 +731,13 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   is accepted with `version: 0`: nothing is stored, no tombstone, so a delete can never reserve an id. With a
   non-null base it is `stale`.
 - **Schema versions per request.** An older client gets 426 `update-required`; a newer client than the deployment
-  gets 409 `conflict` with message `server-outdated`. Nothing in either request is processed; the client keeps its
-  outbox and shows "Lỗi đồng bộ" until a later run succeeds. Pulled records with a newer `schemaVersion` are
-  skipped with the "Có bản mới, tải lại để đồng bộ" notice, and the space's saved cursor is held below them.
+  gets 409 `conflict` with message `server-outdated`. Nothing in either request is processed and the client keeps
+  its outbox; later runs retry it.
+  - 426: the header status reads "Cần tải lại" and the "Có bản mới, tải lại để đồng bộ" toast shows. Pulled
+    records with a newer `schemaVersion` raise the same toast; they are skipped and the space's saved cursor is
+    held below them. While one update toast is on screen, later ones merge into it instead of stacking.
+  - 409 `server-outdated`: the app is not the one to update, so no reload prompt. The status reads "Lỗi đồng bộ
+    (máy chủ cũ)", with the hint "Máy chủ cũ hơn ứng dụng…" as its title. Other errors stay "Lỗi đồng bộ".
 - **Versions** come from a single counter row (`record_version_counter`, bumped with `UPDATE … RETURNING` in the
   writing transaction), so versions commit in order and a pull cursor never skips a later-committing write.
 - **Tombstones** keep the row with `deleted = true` and `data = null`; pull sends them with `data: null`.
@@ -753,4 +757,8 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   (samples included, seed ids re-keyed). When the account already has data, a dialog asks: "Gộp dữ liệu trên máy
   này vào tài khoản" (unchanged samples skipped, the rest re-keyed and pushed) or "Bỏ dữ liệu trên máy này" (the
   account is used as is; `local` stays on the device). Done once per user and device.
-- Code: `server/sync/`, `src/sync/`. SRS §16 points here.
+- **Offline on a fresh device (NFR-OFF-01).** The service worker uses `clientsClaim: true`: the first install
+  controls the page it was installed from, so screens never opened online (the lazy editor chunk) load offline
+  without a reload. There is no `skipWaiting`, so a later version still waits for the user's "update" prompt
+  (`registerType: 'prompt'`, `src/app/pwa.ts`). Every JS chunk is in the precache manifest (`globPatterns`).
+- Code: `server/sync/`, `src/sync/`, `src/store/syncStore.ts`, `pwa.config.ts`. SRS §16 (FR-SYNC-04) points here.

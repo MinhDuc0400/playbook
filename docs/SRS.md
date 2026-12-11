@@ -1145,7 +1145,7 @@ Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-11-teams-sync-design.
 | FR-SYNC-01 | Space cá nhân đồng bộ giữa các thiết bị của người dùng |
 | FR-SYNC-02 | Mọi space người dùng tham gia đều nằm trên thiết bị; vẽ và xem hoạt động offline |
 | FR-SYNC-03 | Thay đổi khi offline được xếp hàng và đẩy lên khi có mạng lại |
-| FR-SYNC-04 | Đồng bộ theo "last write wins theo thứ tự server" (mỗi bản ghi hầu như chỉ một người ghi), không merge từng field |
+| FR-SYNC-04 | Đồng bộ có kiểm tra version: server chỉ ghi khi bản ghi chưa bị sửa ở nơi khác; sửa xung đột không mất mà được giữ thành bản "(xung đột)", không merge từng field (xem D-73) |
 | FR-SYNC-05 | Tham chiếu giữa các bản ghi (matchup → play, install → matchup, lineup → athlete) luôn nằm trong cùng một space khi copy hoặc xóa |
 | FR-SYNC-06 | Id bản ghi duy nhất trên server, kể cả dữ liệu mẫu có id cố định |
 | FR-SYNC-07 | Sync thưa (không polling dày) để không hết compute free của Neon |
@@ -1156,7 +1156,7 @@ Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-11-teams-sync-design.
 | FR-SHR-04 | Link của install xem được cả matchup playback |
 | NFR-OFF-01 | Mở được khi offline sau lần tải đầu trên thiết bị đó (PWA cài được) |
 
-Luật sync đã làm (version check thay cho last write wins ở FR-SYNC-04, bản "(xung đột)", cursor, trigger, đăng nhập lần đầu, đăng xuất): xem D-73.
+Luật sync đã làm (version check, bản "(xung đột)", cursor, trigger, nhắc tải lại khi app cũ, đăng nhập lần đầu, đăng xuất): xem D-73.
 
 ## 17. Câu hỏi mở
 

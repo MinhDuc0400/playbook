@@ -143,7 +143,17 @@ Live tracker. Status: todo / in progress / review / done.
   in-process server: push/pull round-trip is deep-equal, lost-response dedupe, settings validation, per-space
   cursors). No product fix was needed. Sync rules as built: D-73. Tests: unit 2038 passed (194 files); e2e 83
   passed, 11 skipped, 2 failed (the known `05-player-level` "weak CB1" failure, chromium and webkit, failing since
-  2026-12-04, unrelated). Next: phase 3 (teams).
+  2026-12-04, unrelated).
+- T14.I2 fix round 1:
+  - An outdated app (426) shows the status "Cần tải lại" and the "Có bản mới, tải lại để đồng bộ" toast, and
+    keeps its outbox.
+  - 409 `server-outdated` shows "Lỗi đồng bộ (máy chủ cũ)".
+  - The service worker claims the first page (`clientsClaim`), so a fresh device opens the editor offline.
+  - SRS FR-SYNC-04 reworded (version check, "(xung đột)" copy) and D-73 amended. e2e `20-offline-shell` gains
+    the fresh-device editor check, and `22-sync` gains the outdated-app check; the 22-sync editor warm-up was
+    removed.
+  - Tests: unit 2044 passed (194 files); e2e 87 passed, 11 skipped, 2 failed (only the known `05-player-level`).
+  - Next: phase 3 (teams).
 
 ### Checklist phía người dùng (Phase 14, agent không chạy)
 

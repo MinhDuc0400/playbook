@@ -5,6 +5,9 @@ import { useFeatures } from '@/config/features';
 import { IconButton } from '@/components/ui';
 import { t } from '@/i18n/vi';
 import { useIsDesktop } from '@/lib/useMediaQuery';
+import { createApiClient } from '@/sync/apiClient';
+import { refreshSession } from '@/sync/session';
+import { AccountMenu } from './AccountMenu';
 import { BackupBanner } from './BackupBanner';
 import { DbErrorBanner } from './DbErrorBanner';
 import { ShortcutSheet } from './ShortcutSheet';
@@ -66,6 +69,11 @@ export function Layout(): JSX.Element {
   }, []);
 
   useEffect(() => {
+    // Once on app start: who is signed in (falls back to the saved snapshot when offline).
+    refreshSession(createApiClient()).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     if (desktop) setMenuOpen(false);
   }, [desktop]);
 
@@ -93,6 +101,7 @@ export function Layout(): JSX.Element {
               </NavLink>
             ))}
           </nav>
+          <AccountMenu />
           {shortcutsButton}
         </header>
       ) : (
@@ -116,6 +125,7 @@ export function Layout(): JSX.Element {
           >
             ☰
           </IconButton>
+          <AccountMenu />
           {shortcutsButton}
           {menuOpen ? (
             <nav

@@ -179,11 +179,14 @@ Live tracker. Status: todo / in progress / review / done.
   plays viewer printed "<n> play" twice under the default title. `vercel.json` sends `X-Robots-Tag: noindex` on
   `/s/(.*)` (T-SRV-22). Share rules as built: D-75. Tests: unit 2260 passed (218 files); e2e 91 passed, 11
   skipped, 2 failed (only the known `05-player-level` "weak CB1", chromium and webkit, failing since 2026-12-04).
-  - Known: the API function bundle (`api/_bundle/app.mjs`, 2.4 MB) imports `@electric-sql/pglite` statically (as
-    an external, from `server/db/client.ts` and `drizzle-orm/pglite`). Vercel's file tracing will likely pack
-    PGlite's runtime (about 16 MB: wasm, data, JS) into the production function, unused there. A dynamic import
-    alone does not help (esbuild hoists external imports; tracing follows literal dynamic imports); moving the
-    PGlite path out of the production entry is a later cleanup.
+  - Fixed in T14.F: the API function bundle no longer imports PGlite. `createPgliteDb` lives in
+    `server/db/pglite.ts` (tests and the local dev API only), `server/http/vercel.ts` is Neon-only, and
+    `scripts/build-server.mjs` fails the build if anything resolves `@electric-sql/pglite` or `drizzle-orm/pglite`
+    (T-SRV-23 checks the bundle text).
+- T14.F final-review fixes: PGlite out of the function bundle; a DB error in the session lookup is a 500, not a
+  sign-out; 90-day rolling sessions; re-sign-in leaves `local` and offers the merge again after a 401; push in
+  reference order (stuck `missing-ref`); a record the DB refuses is rejected alone as `invalid`; an offline-start
+  session refreshes on `online` and after a good sync; `engines.node >= 22`. Rules in D-73.
 
 | Requirement | Status | Covering tests |
 | --- | --- | --- |
@@ -199,14 +202,22 @@ Làm một lần trước khi bật sign-in, đội, sync và share link trên b
 app trên Vercel. Không bao giờ dán giá trị secret vào repo hay vào chat.
 
 1. **Database Neon.** Vercel dashboard → project Flagbook → **Storage** → **Marketplace** → **Neon** → Create, rồi
-   **Connect** vào project cho Production và Preview. Vercel tự thêm `DATABASE_URL` (dùng connection string
-   pooled).
+   **Connect** vào project **chỉ cho Production**. Vercel tự thêm `DATABASE_URL` (dùng connection string pooled).
+   Ghi lại region của Neon (ví dụ Singapore `aws-ap-southeast-1`).
 2. **Google OAuth client.** Google Cloud Console → APIs & Services → **OAuth consent screen** (External, điền tên
    app và email), rồi **Credentials** → Create credentials → **OAuth client ID** → loại **Web application**.
    - Authorized JavaScript origins: `https://<domain>`
    - Authorized redirect URIs: `https://<domain>/api/auth/callback/google`
    - Lưu lại Client ID và Client secret.
-3. **Env vars trong Vercel** (Settings → Environment Variables, cho Production và Preview). Code đọc đúng các tên
+   - **OAuth consent screen → Publishing status → "Publish app"** (scope cơ bản email/profile không cần Google
+     verify). Nếu để "Testing", phải thêm Gmail của **từng** thành viên vào **Test users**; người không có trong
+     danh sách không đăng nhập được.
+3. **Region và Node của function.** Vercel → Settings → **Functions** → Function Region: chọn region gần Neon
+   nhất (Neon Singapore → `sin1`). Lý do: mỗi change trong một push là một transaction với vài round trip tới
+   database; function ở `iad1` với Neon ở Singapore cộng khoảng 200 ms mỗi round trip, một batch lớn có thể vượt
+   timeout 30 s của client. Settings → General → **Node.js Version**: 22.x (`package.json` có `engines.node >=22`;
+   Neon pool cần `WebSocket` global của Node 22).
+4. **Env vars trong Vercel** (Settings → Environment Variables, **chỉ cho Production**). Code đọc đúng các tên
    này (`server/env.ts`):
    - `DATABASE_URL` (đã có từ bước 1)
    - `BETTER_AUTH_SECRET`: chuỗi ngẫu nhiên, ví dụ tạo bằng `openssl rand -base64 32`
@@ -215,16 +226,25 @@ app trên Vercel. Không bao giờ dán giá trị secret vào repo hay vào cha
    - Không set `FLAGBOOK_TEST_AUTH` hay `FLAGBOOK_PGLITE` trên Vercel (chỉ dùng cho test local; test sign-in tự tắt
      khi `NODE_ENV=production` hoặc `VERCEL_ENV` là `production` / `preview`). `NODE_ENV` và `VERCEL_ENV` do Vercel
      tự đặt.
-4. **Migration vào Neon** từ máy, trên master mới nhất:
+   - **Preview deployments:** để `DATABASE_URL`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` và hai biến Google chỉ ở
+     Production. Như vậy Preview không có sign-in, sync, đội hay share link (`/api/*` trả 500, app vẫn chạy ở
+     `local`), nhưng cũng không bao giờ ghi vào database production. Nếu lỡ bật cho Preview: sign-in vẫn hỏng
+     (redirect URI chỉ có `<domain>`) và Preview dùng chung database production.
+5. **Migration vào Neon** từ máy, trên master mới nhất:
    `DATABASE_URL='<connection string của Neon>' pnpm db:migrate`. Kết quả mong đợi: `migrations applied`. Lệnh này
    chạy mọi file trong `server/db/migrations/` chưa chạy: `0000_big_multiple_man` (bảng của Better Auth, `spaces`,
    `memberships`, `invites`, `records`, `shares`), `0001_record_version_seq`, `0002_record_version_counter`. Kiểm
    tra trong Neon SQL editor: `select count(*) from shares;` trả 0 (bảng có rồi). Chạy lại mỗi khi có migration
    mới.
-5. **Push master** (`git push origin master`); đợi Vercel deploy xong.
-6. **Kiểm tra API:** mở `https://<domain>/api/me` → `401` với `{"error":"unauthorized"}` (API và database đã nối).
+6. **Push master** (`git push origin master`); đợi Vercel deploy xong.
+7. **Kiểm tra API:** mở `https://<domain>/api/me` → `401` với `{"error":"unauthorized"}` (API và database đã nối).
    Mở `https://<domain>/s/abc` → trang "Link không còn hiệu lực"; response headers có `X-Robots-Tag: noindex`.
-7. **Thử trên production** (hai tài khoản Google A và B):
+   - Nếu `/api/me` trả **500** thay vì 401: xem Vercel → Deployments → Functions → Logs. Lỗi
+     `Cannot find module './_bundle/app.mjs'` nghĩa là file tracing bỏ sót bundle; thêm vào `vercel.json`:
+     `"functions": { "api/[...path].ts": { "includeFiles": "api/_bundle/**" } }` rồi deploy lại. Lỗi khác (ví dụ
+     `DATABASE_URL is not set`): kiểm tra lại bước 1 và 4.
+8. **Thử trên production** (hai tài khoản Google A và B). Đây là lần **đầu tiên** app chạy với Neon thật (mọi test
+   trước đó chạy trên PGlite): coi bước này là cổng chặn. Chỉ báo cho đội dùng khi cả 6 bước dưới đều đúng:
    1. A: mở `https://<domain>`, "Đăng nhập" bằng Google. Play mẫu chuyển vào "Của tôi"; trạng thái "Đã đồng bộ".
    2. A: switcher → "+ Tạo đội", đặt tên. Trang đội → "Tạo link mời", sao chép link.
    3. B (trình duyệt hoặc profile khác): mở link mời, đăng nhập Google, "Tham gia". Trang đội của A thấy B (tải lại

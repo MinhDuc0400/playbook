@@ -752,12 +752,29 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   run at a time per tab and across tabs (Web Lock `flagbook-sync`); triggers during a run collapse into one
   follow-up.
 - **Request timeout** 30 s: a hung request is aborted and treated as offline, so it never holds the lock.
+- **Push order** (T14.F). Each batch is taken from the whole outbox sorted by kind: puts of plays, athletes,
+  lineups, matchups, installs, then settings; then deletes in reverse (installs, matchups, lineups, athletes,
+  plays); `seq` within a kind. The server checks references in request order and a coalesced row keeps its old
+  `seq`, so queue order could send an install before a matchup it now references. A `missing-ref` whose target was
+  accepted earlier in the run, or is still queued for a put without `syncError`, leaves the row queued (no
+  `syncError`); otherwise the record keeps `syncError` as before.
+- **A record the database refuses** (T14.F; Postgres data error, SQLSTATE class 22 or 54, e.g. `\u0000` in a
+  string, which jsonb rejects) is rejected alone as `invalid`; the other changes of the batch commit. Other server
+  errors (database down) still fail the request with 500, and the client keeps the batch queued.
+- **Session** (T14.F). Better Auth sessions last 90 days and roll forward (`updateAge` 1 day) while used. Only "no
+  valid session" (no or bad cookie, unknown or expired token, Better Auth's UNAUTHORIZED) is a 401; any other
+  session lookup error (database down) is a 500, and the client keeps its snapshot as offline instead of signing
+  out. A session restored from the snapshot (offline start, 5xx) asks `/api/me` again on the browser's `online`
+  event and after each successful sync run, while it is still offline.
 - **Sign-out** pushes first; if changes are still unpushed it asks before dropping them. Then it deletes this
-  user's synced spaces from the device and returns to `local`.
+  user's synced spaces from the device and returns to `local`. A 401 from `/api/me` (the server ended the
+  session) drops the snapshot and also deletes `migrated:<userId>`, so the next sign-in offers what was drawn in
+  `local` meanwhile (moved, or the merge question).
 - **First sign-in on a device** moves the `local` playbook into the personal space when the account is empty
   (samples included, seed ids re-keyed). When the account already has data, a dialog asks: "Gộp dữ liệu trên máy
   này vào tài khoản" (unchanged samples skipped, the rest re-keyed and pushed) or "Bỏ dữ liệu trên máy này" (the
-  account is used as is; `local` stays on the device). Done once per user and device.
+  account is used as is; `local` stays on the device). Done once per user and device. Signing in again on a
+  device that already migrated switches an active `local` space to the personal space (T14.F).
 - **Offline on a fresh device (NFR-OFF-01).** The service worker uses `clientsClaim: true`: the first install
   controls the page it was installed from, so screens never opened online (the lazy editor chunk) load offline
   without a reload. There is no `skipWaiting`, so a later version still waits for the user's "update" prompt

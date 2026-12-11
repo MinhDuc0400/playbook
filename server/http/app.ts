@@ -89,12 +89,6 @@ function match(
  * Listed by name on purpose: a new `API` key with neither a handler nor an entry here makes createApp throw.
  */
 const PENDING_ROUTES: readonly RouteKey[] = [
-  'createTeam',
-  'renameTeam',
-  'deleteTeam',
-  'members',
-  'removeMember',
-  'leave',
   'createInvite',
   'listInvites',
   'revokeInvite',

@@ -8,7 +8,7 @@ import { ensurePersonalSpace } from '../../spaces/personal';
 import { call, createTestApp } from '../../test/client';
 import type { TestApp } from '../../test/client';
 import { pushChanges } from '../push';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 const alice: SessionUser = { id: 'u-alice', name: 'Alice', email: 'alice@example.com' };
 const bob: SessionUser = { id: 'u-bob', name: 'Bob', email: 'bob@example.com' };
@@ -107,7 +107,7 @@ describe('sync pull (FR-SYNC-06)', () => {
     const v2 = del.accepted[0]!.version;
     const res = await pull(alice, { [alicePersonal]: v1 });
     expect(res.records).toHaveLength(1);
-    expect(res.records[0]).toMatchObject({ id: 'a', deleted: true, version: v2 });
+    expect(res.records[0]).toMatchObject({ id: 'a', deleted: true, version: v2, data: null });
     expect(res.cursors[alicePersonal]).toBe(v2);
   });
 
@@ -151,6 +151,59 @@ describe('sync pull (FR-SYNC-06)', () => {
     expect(res.spaces.map((s) => s.id)).toEqual([alicePersonal]);
     expect(res.records.map((r) => r.id)).toEqual(['mine']);
     expect(Object.keys(res.cursors)).toEqual([alicePersonal]);
+  });
+
+  it('T-SYNC-61 paging across spaces keeps per-space cursors', async () => {
+    const THIRD = 'team-2';
+    await db.insert(spaces).values({ id: THIRD, kind: 'team', name: 'Team 2', ownerId: alice.id });
+    await db.insert(memberships).values({ spaceId: THIRD, userId: alice.id, role: 'owner' });
+    const mk = (spaceId: string, tag: string, version: number) => ({
+      id: `${tag}-${version}`,
+      spaceId,
+      kind: 'play' as const,
+      data: play(`${tag}-${version}`),
+      schemaVersion: SCHEMA_VERSION,
+      createdBy: alice.id,
+      updatedBy: alice.id,
+      version,
+    });
+    const rows = [];
+    // versions 1..590 interleaved over two spaces (2:1), then 591..620 in the third space, after the cut
+    for (let v = 1; v <= 590; v++) rows.push(v % 3 === 0 ? mk(TEAM, 't', v) : mk(alicePersonal, 'p', v));
+    for (let v = 591; v <= 620; v++) rows.push(mk(THIRD, 'x', v));
+    await db.insert(records).values(rows);
+
+    const first = await pull(alice, { [THIRD]: 7 });
+    expect(first.hasMore).toBe(true);
+    expect(first.records.map((r) => r.version)).toEqual(Array.from({ length: 500 }, (_, i) => i + 1));
+    const maxOf = (space: string): number =>
+      Math.max(...first.records.filter((r) => r.spaceId === space).map((r) => r.version));
+    expect(first.cursors[alicePersonal]).toBe(maxOf(alicePersonal));
+    expect(first.cursors[TEAM]).toBe(maxOf(TEAM));
+    expect(first.cursors[THIRD]).toBe(7);
+
+    const seen = first.records.map((r) => r.id);
+    let cursors = first.cursors;
+    for (let i = 0, more = true; more; i++) {
+      expect(i).toBeLessThan(5);
+      const page = await pull(alice, cursors);
+      seen.push(...page.records.map((r) => r.id));
+      cursors = page.cursors;
+      more = page.hasMore;
+    }
+    expect(seen).toHaveLength(620);
+    expect(new Set(seen)).toEqual(new Set(rows.map((r) => r.id)));
+    expect(cursors).toEqual({ [alicePersonal]: 590, [TEAM]: 588, [THIRD]: 620 });
+  });
+
+  it("T-SYNC-62 removed member's old cursor key returns nothing", async () => {
+    await pushPlay(alice, TEAM, 'team-play');
+    await pushPlay(bob, bobPersonal, 'bobs');
+    await db.delete(memberships).where(and(eq(memberships.spaceId, TEAM), eq(memberships.userId, bob.id)));
+    const res = await pull(bob, { [TEAM]: 0 });
+    expect(res.records.map((r) => r.id)).toEqual(['bobs']);
+    expect(Object.keys(res.cursors)).toEqual([bobPersonal]);
+    expect(res.spaces.map((s) => s.id)).not.toContain(TEAM);
   });
 
   it('an older client gets 426 update-required', async () => {

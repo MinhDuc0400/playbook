@@ -25,13 +25,13 @@ type Outcome = { ok: true; version: number } | { ok: false; reason: RejectReason
 
 const SETTINGS_PREFIX = 'settings:';
 
-/** A stored row in the shared contract shape. */
+/** A stored row in the shared contract shape. A tombstone never exposes data (rows deleted before this rule too). */
 export function toServerRecord(row: RecordRow): ServerRecord {
   return {
     id: row.id,
     kind: row.kind,
     spaceId: row.spaceId,
-    data: row.data,
+    data: row.deleted ? null : row.data,
     schemaVersion: row.schemaVersion,
     originId: row.originId,
     createdBy: row.createdBy,
@@ -196,7 +196,7 @@ async function applyDelete(
   const version = await nextVersion(tx);
   await tx
     .update(records)
-    .set({ deleted: true, updatedBy: user.id, updatedAt: sql`now()`, version })
+    .set({ deleted: true, data: sql`'null'::jsonb`, updatedBy: user.id, updatedAt: sql`now()`, version })
     .where(eq(records.id, change.id));
   return { ok: true, version };
 }

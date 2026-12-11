@@ -202,14 +202,20 @@ describe('sync push (FR-SYNC-05)', () => {
     const v1 = await accepted(alice, put(alicePersonal, 'p1', play('p1')));
     const v2 = await accepted(alice, del(alicePersonal, 'p1', v1));
     expect(v2).toBeGreaterThan(v1);
-    expect((await row('p1'))!).toMatchObject({ deleted: true, version: v2 });
+    expect((await row('p1'))!).toMatchObject({ deleted: true, version: v2, data: null });
 
     for (const base of [v1, v2]) {
       const res = await push(alice, put(alicePersonal, 'p1', play('p1', { name: 'edit' }), base));
       expect(res.accepted).toEqual([]);
       expect(res.rejected[0]).toMatchObject({ id: 'p1', reason: 'deleted' });
       const current = ServerRecordSchema.parse(res.rejected[0]!.current);
-      expect(current).toMatchObject({ id: 'p1', deleted: true, version: v2, spaceId: alicePersonal });
+      expect(current).toMatchObject({
+        id: 'p1',
+        deleted: true,
+        version: v2,
+        spaceId: alicePersonal,
+        data: null,
+      });
     }
     expect((await row('p1'))!).toMatchObject({ deleted: true, version: v2 });
   });

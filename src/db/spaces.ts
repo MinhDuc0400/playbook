@@ -15,14 +15,17 @@ export interface SpaceAccess {
   role: SpaceRole;
 }
 
+/** Kind and role of `spaceId`, unwrapped (for callers that report errors themselves, e.g. inside a transaction). */
+export async function readSpaceAccess(spaceId: SpaceId): Promise<SpaceAccess> {
+  if (spaceId === LOCAL_SPACE_ID) return { kind: 'local', role: 'owner' };
+  const row = await getDb().spaces.get(spaceId);
+  if (!row) return { kind: 'team', role: 'member' };
+  return { kind: row.kind, role: row.kind === 'personal' ? 'owner' : row.role };
+}
+
 /** Kind and role of `spaceId`. Reads `spaces` (inside the caller's transaction when there is one). */
 export function getSpaceAccess(spaceId: SpaceId): Promise<SpaceAccess> {
-  return withDbErrors(async () => {
-    if (spaceId === LOCAL_SPACE_ID) return { kind: 'local', role: 'owner' };
-    const row = await getDb().spaces.get(spaceId);
-    if (!row) return { kind: 'team', role: 'member' };
-    return { kind: row.kind, role: row.kind === 'personal' ? 'owner' : row.role };
-  });
+  return withDbErrors(() => readSpaceAccess(spaceId));
 }
 
 export async function getSpaceKind(spaceId: SpaceId): Promise<SpaceKindOrLocal> {

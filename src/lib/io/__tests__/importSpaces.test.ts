@@ -10,12 +10,13 @@ import {
   makeSettings,
 } from '@/db/__tests__/fixtures';
 import { setActiveSpaceId } from '@/db/activeSpace';
+import { onDbError } from '@/db/errors';
 import { listOutbox } from '@/db/outbox';
 import { playsRepo, settingsRepo } from '@/db/repos';
 import { getDb, resetDb } from '@/db/schema';
 import { createDefaultSettings } from '@/domain/defaults';
 import type { Stored } from '@/domain/spaces';
-import { SCHEMA_VERSION, type ExportFile, type Play } from '@/domain/types';
+import { SCHEMA_VERSION, type ExportFile, type Play, type WristbandLayout } from '@/domain/types';
 import { importData, ImportModeError } from '../importData';
 
 const PERSONAL = 'personal-1';
@@ -180,7 +181,11 @@ describe('T-SYNC-33 replace in a team throws ImportModeError', () => {
   it('throws before writing anything', async () => {
     setActiveSpaceId(TEAM);
     await getDb().plays.put(stored(makePlay('keep'), TEAM, { version: 1 }));
+    const dbErrors: unknown[] = [];
+    const off = onDbError((e) => dbErrors.push(e));
     await expect(importData(fullFile(), 'replace')).rejects.toBeInstanceOf(ImportModeError);
+    off();
+    expect(dbErrors).toEqual([]); // a mode error is not a storage error (no DB error banner)
     expect((await all(TEAM)).plays.map((p) => p.id)).toEqual(['keep']);
     expect(await getDb().spaceSettings.get(TEAM)).toBeUndefined();
     expect(await listOutbox()).toEqual([]);
@@ -391,5 +396,115 @@ describe('T-SYNC-39 settings: space keys count and go through the settings path'
     const report = await importData(fileOf({ settings: makeSettings({ defaultFormat: '7v7' }) }), 'merge');
     expect(report.settings).toEqual({ added: 0, updated: 0, skipped: 1 });
     expect(report.notes).toEqual(['space-settings-skipped']);
+  });
+  it('team member: no note when the file space keys equal the current ones', async () => {
+    await getDb().spaces.put(space(TEAM, 'team', 'member'));
+    await settingsRepo.put(makeSettings());
+    setActiveSpaceId(TEAM);
+    const ui = { ...makeSettings().ui, theme: 'dark' as const };
+    const report = await importData(fileOf({ settings: makeSettings({ ui }) }), 'merge');
+    expect(report.notes).toEqual([]);
+    expect(report.settings.updated).toBe(1);
+  });
+});
+
+const layout: WristbandLayout = {
+  paper: 'a4',
+  orientation: 'portrait',
+  cols: 2,
+  rows: 3,
+  numberSize: 'md',
+  showName: true,
+  cutLines: true,
+};
+const picks = (playIds: string[], over: Partial<WristbandLayout> = {}) => ({
+  playIds,
+  layout: { ...layout, ...over },
+});
+
+/** Device row with picks in local (legacy key), PERSONAL and TEAM. */
+async function devicePicks(): Promise<void> {
+  const s = makeSettings();
+  await getDb().settings.put({
+    ...s,
+    ui: {
+      ...s.ui,
+      wristband: picks(['local-old']),
+      wristbandBySpace: {
+        [LOCAL_SPACE_ID]: picks(['local-mine']),
+        [PERSONAL]: picks(['personal-mine']),
+        [TEAM]: picks(['team-mine']),
+      },
+    },
+  });
+}
+
+/** A file exported from a space 'src' of another device: its picks point at the file plays p1 / p2. */
+function fileWithPicks(): ExportFile {
+  const s = makeSettings();
+  return fileOf({
+    plays: [makePlay('p1'), makePlay('p2')],
+    settings: {
+      ...s,
+      ui: {
+        ...s.ui,
+        theme: 'dark',
+        wristband: picks(['elsewhere']),
+        wristbandBySpace: {
+          src: picks(['p2', 'gone', 'p1'], { cols: 4 }),
+          other: picks(['x', 'y']),
+        },
+      },
+    },
+  });
+}
+
+describe("T-SYNC-72 merge import keeps every space's device picks", () => {
+  for (const [label, id] of [
+    ['local', LOCAL_SPACE_ID],
+    ['personal', PERSONAL],
+    ['team', TEAM],
+  ] as const) {
+    it(`${label}: the file ui applies, wristband picks stay as they were`, async () => {
+      await devicePicks();
+      const before = (await getDb().settings.get('app'))?.ui;
+      setActiveSpaceId(id);
+      await importData(fileWithPicks(), 'merge', 'copy');
+      const ui = (await getDb().settings.get('app'))?.ui;
+      expect(ui?.theme).toBe('dark');
+      expect(ui?.wristband).toEqual(before?.wristband);
+      expect(ui?.wristbandBySpace).toEqual(before?.wristbandBySpace);
+    });
+  }
+});
+
+describe('T-SYNC-73 replace applies the file picks to the active space only', () => {
+  it('personal: the source space picks are remapped to the new ids, unknown ids dropped', async () => {
+    await devicePicks();
+    setActiveSpaceId(PERSONAL);
+    await importData(fileWithPicks(), 'replace');
+    const plays = (await all(PERSONAL)).plays;
+    const idOf = (name: string) => plays.find((p) => p.name === name)?.id;
+    const ui = (await getDb().settings.get('app'))?.ui;
+    expect(ui?.wristbandBySpace?.[PERSONAL]).toEqual(
+      picks([idOf('Play p2')!, idOf('Play p1')!], { cols: 4 }),
+    );
+    expect(ui?.wristbandBySpace?.[TEAM]).toEqual(picks(['team-mine']));
+    expect(ui?.wristbandBySpace?.[LOCAL_SPACE_ID]).toEqual(picks(['local-mine']));
+    expect(ui?.wristband).toEqual(picks(['local-old']));
+  });
+
+  it('local: ids are kept, the local entry is set', async () => {
+    await devicePicks();
+    await importData(fileWithPicks(), 'replace');
+    expect(await settingsRepo.wristband(LOCAL_SPACE_ID).get()).toEqual(picks(['p2', 'p1'], { cols: 4 }));
+    expect(await settingsRepo.wristband(PERSONAL).get()).toEqual(picks(['personal-mine']));
+  });
+
+  it('a file whose picks match none of its plays leaves the device picks alone', async () => {
+    await devicePicks();
+    setActiveSpaceId(PERSONAL);
+    await importData(fileOf({ plays: [makePlay('p9')], settings: fileWithPicks().data.settings }), 'replace');
+    expect(await settingsRepo.wristband(PERSONAL).get()).toEqual(picks(['personal-mine']));
   });
 });

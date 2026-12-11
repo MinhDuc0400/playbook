@@ -83,3 +83,27 @@ describe('import report in a team', () => {
     );
   });
 });
+
+describe('replace confirmation names what is replaced', () => {
+  for (const [label, id, text] of [
+    ['local', LOCAL_SPACE_ID, 'Toàn bộ dữ liệu trên máy này sẽ bị thay bằng nội dung file.'],
+    [
+      'personal',
+      PERSONAL,
+      'Toàn bộ dữ liệu trong không gian của bạn sẽ bị thay, kể cả trên máy chủ và các máy khác.',
+    ],
+  ] as const) {
+    it(label, async () => {
+      setActiveSpaceId(id);
+      const user = userEvent.setup();
+      render(<DataSection />);
+      await user.upload(
+        await screen.findByTestId('import-file'),
+        new File(['{}'], 'backup.json', { type: 'application/json' }),
+      );
+      await user.click(await screen.findByTestId('import-mode-replace'));
+      await user.click(screen.getByTestId('btn-import'));
+      expect(await screen.findByTestId('import-confirm')).toHaveTextContent(text);
+    });
+  }
+});

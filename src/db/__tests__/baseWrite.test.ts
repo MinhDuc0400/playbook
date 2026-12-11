@@ -22,7 +22,7 @@ beforeEach(async () => {
   await resetDb();
 });
 
-describe('T-SYNC-40 baseVersion comes from the same-space previous row only', () => {
+describe('T-SYNC-70 baseVersion comes from the same-space previous row only', () => {
   it('a same-space row lends its version; a row of another space never does', async () => {
     const db = getDb();
     await db.plays.put(stored(makePlay('mine'), TEAM, { version: 7 }));
@@ -41,7 +41,7 @@ describe('T-SYNC-40 baseVersion comes from the same-space previous row only', ()
   });
 });
 
-describe('T-SYNC-41 a put never overwrites a record of another space', () => {
+describe('T-SYNC-71 a put never overwrites a record of another space', () => {
   it('throws CrossSpaceIdError and leaves the other space row as it was', async () => {
     const db = getDb();
     const theirs = stored(makePlay('p', { name: 'team' }), TEAM, { version: 2, createdBy: 'u2' });

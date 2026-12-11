@@ -30,7 +30,10 @@ export const settings = {
     importing: 'Đang nhập…',
     noFile: 'Hãy chọn một file trước.',
     confirmTitle: 'Thay thế toàn bộ dữ liệu?',
-    confirmBody: 'Toàn bộ dữ liệu hiện có sẽ bị xóa và thay bằng nội dung file. Không thể hoàn tác.',
+    confirmBody: {
+      local: 'Toàn bộ dữ liệu trên máy này sẽ bị thay bằng nội dung file.',
+      personal: 'Toàn bộ dữ liệu trong không gian của bạn sẽ bị thay, kể cả trên máy chủ và các máy khác.',
+    },
     confirmYes: 'Thay thế',
     cancel: 'Hủy',
     reportTitle: 'Kết quả nhập',

@@ -9,15 +9,21 @@ import type { Table, Transaction } from 'dexie';
 import { nanoid } from 'nanoid';
 import { migrateRecord, type TableName } from '@/domain/recordMigrations';
 import { getActiveSpaceId, isSyncedSpace } from '@/db/activeSpace';
-import { withDbErrors } from '@/db/errors';
+import { reportDbError } from '@/db/errors';
 import { queueChange } from '@/db/outbox';
 import { listInSpace, putRecords } from '@/db/repos/base';
-import { mergeSettings, SPACE_SETTING_KEYS, writeSettings, type SettingsPatch } from '@/db/repos/settings';
+import {
+  mergeSettings,
+  SPACE_SETTING_KEYS,
+  writeSettings,
+  type SettingsPatch,
+  type WristbandPicks,
+} from '@/db/repos/settings';
 import { getDb } from '@/db/schema';
 import {
   canReplaceSpace,
   canWriteSpaceSettings,
-  getSpaceAccess,
+  readSpaceAccess,
   type SpaceAccess,
   type SpaceKindOrLocal,
 } from '@/db/spaces';
@@ -153,9 +159,6 @@ const WRITE_ORDER = [
   'installs',
 ] as const satisfies readonly RecordTable[];
 
-/** Device preferences a file may set: the rest of the device row (seed version, schema version) stays. */
-const DEVICE_IMPORT_KEYS = ['ui', 'lastExportAt'] as const;
-
 type AnyTable = Table<Stored<{ id: ID; updatedAt: number }>, ID>;
 
 function tables(): Record<RecordTable, AnyTable> {
@@ -256,11 +259,64 @@ async function clearSpace(tx: Transaction, spaceId: SpaceId): Promise<void> {
   if (!synced) await db.outbox.where('spaceId').equals(spaceId).delete();
 }
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** JSON with object keys sorted, so key order never counts as a change. */
+function stableJson(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x !== null && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  );
+}
+
+const same = (a: unknown, b: unknown): boolean => stableJson(a) === stableJson(b);
+
+/**
+ * The file's wristband picks for the space it was exported from, with play ids mapped by `playIdMap`
+ * (file id → stored id; unmapped ids dropped). The file does not name its source space: the source entry is
+ * the one whose picks hit the most file plays (ids are unique across spaces, so other entries hit none).
+ * Undefined when no entry picks a file play.
+ */
+export function sourcePicks(ui: Settings['ui'], playIdMap: ReadonlyMap<ID, ID>): WristbandPicks | undefined {
+  const entries = [...Object.values(ui.wristbandBySpace ?? {}), ...(ui.wristband ? [ui.wristband] : [])];
+  let best: WristbandPicks | undefined;
+  let hits = 0;
+  for (const e of entries) {
+    const n = e.playIds.filter((id) => playIdMap.has(id)).length;
+    if (n > hits) {
+      best = e;
+      hits = n;
+    }
+  }
+  if (!best) return undefined;
+  const playIds = best.playIds.flatMap((id) => {
+    const to = playIdMap.get(id);
+    return to === undefined ? [] : [to];
+  });
+  return { playIds, layout: best.layout };
+}
+
+/**
+ * The file's `ui` for this device: the file's preferences, but this device's wristband picks for every space
+ * (picks are per device and per space). `picks`, when given (replace only), becomes the active space's entry.
+ */
+function deviceUi(
+  fileUi: Settings['ui'],
+  current: Settings['ui'],
+  spaceId: SpaceId,
+  picks: WristbandPicks | undefined,
+): Settings['ui'] {
+  const { wristband: _w, wristbandBySpace: _b, ...rest } = fileUi;
+  const ui: Settings['ui'] = { ...rest };
+  if (current.wristband !== undefined) ui.wristband = current.wristband;
+  const bySpace = picks ? { ...current.wristbandBySpace, [spaceId]: picks } : current.wristbandBySpace;
+  if (bySpace !== undefined) ui.wristbandBySpace = bySpace;
+  return ui;
+}
 
 /**
  * Apply the file's settings through the settings path (space keys into the active space, queued when
- * synced; `ui` / `lastExportAt` into the device row). Space keys apply only if the user may write them.
+ * synced; `ui` / `lastExportAt` into the device row). Space keys apply only if the user may write them;
+ * otherwise a note is added when they differ. Wristband picks: see deviceUi.
  * added: nothing stored yet; updated: a key that applies differs; skipped: nothing that applies differs.
  */
 async function importSettings(
@@ -268,18 +324,22 @@ async function importSettings(
   spaceId: SpaceId,
   access: SpaceAccess,
   file: Settings,
+  picks: WristbandPicks | undefined,
   report: ImportReport,
 ): Promise<void> {
   const db = getDb();
   const device = await db.settings.get('app');
   const spaceRow = await db.spaceSettings.get(spaceId);
-  const current = mergeSettings(device, spaceRow) as unknown as Record<string, unknown>;
+  const merged = mergeSettings(device, spaceRow);
+  const current = merged as unknown as Record<string, unknown>;
   const incoming = file as unknown as Record<string, unknown>;
-  const patch: Record<string, unknown> = {};
-  for (const k of DEVICE_IMPORT_KEYS) if (incoming[k] !== undefined) patch[k] = incoming[k];
+  const patch: Record<string, unknown> = { ui: deviceUi(file.ui, merged.ui, spaceId, picks) };
+  if (file.lastExportAt !== undefined) patch.lastExportAt = file.lastExportAt;
   const spaceKeys = canWriteSpaceSettings(access);
   if (spaceKeys) for (const k of SPACE_SETTING_KEYS) patch[k] = incoming[k];
-  else report.notes.push('space-settings-skipped');
+  else if (SPACE_SETTING_KEYS.some((k) => !same(current[k], incoming[k]))) {
+    report.notes.push('space-settings-skipped');
+  }
 
   const r = report.settings;
   if (!device && (!spaceKeys || !spaceRow)) r.added = 1;
@@ -306,57 +366,73 @@ async function resetSpaceSettings(tx: Transaction, spaceId: SpaceId): Promise<vo
  * - local, replace: clear the local space, then add all (an id held by another space gets a new id).
  * - personal / team: every record gets a fresh id; every write queues an outbox put. merge strategies do not
  *   matter (no collisions). replace (personal only) clears the space first, queueing deletes for synced records.
- * Throws ImportModeError for replace in a team, before writing anything.
+ * Throws ImportModeError for replace in a team, before writing anything (the space kind is read in the
+ * same transaction). Wristband picks: merge keeps every device pick; replace sets the active space's entry
+ * from the file's source-space picks, remapped to the written ids.
  */
 export async function importData(
   parsed: ExportFile,
   mode: ImportMode,
   strategy: MergeStrategy = 'newer',
 ): Promise<ImportReport> {
+  const db = getDb();
   const spaceId = getActiveSpaceId();
-  const access = await getSpaceAccess(spaceId);
-  if (mode === 'replace' && !canReplaceSpace(access.kind)) throw new ImportModeError(mode, access.kind);
-  return withDbErrors(async () => {
-    const db = getDb();
-    const recs = fileRecords(parsed, spaceId);
-    const report: ImportReport = {
-      plays: emptyReport(),
-      athletes: emptyReport(),
-      lineups: emptyReport(),
-      matchups: emptyReport(),
-      installs: emptyReport(),
-      settings: emptyReport(),
-      notes: [],
-    };
-    const scope = [
-      db.plays,
-      db.athletes,
-      db.lineups,
-      db.matchups,
-      db.installs,
-      db.settings,
-      db.spaceSettings,
-      db.outbox,
-    ];
+  const recs = fileRecords(parsed, spaceId);
+  const scope = [
+    db.plays,
+    db.athletes,
+    db.lineups,
+    db.matchups,
+    db.installs,
+    db.settings,
+    db.spaceSettings,
+    db.outbox,
+    db.spaces,
+  ];
+  try {
+    return await db.transaction('rw', scope, async (tx) => {
+      const access = await readSpaceAccess(spaceId);
+      if (mode === 'replace' && !canReplaceSpace(access.kind)) throw new ImportModeError(mode, access.kind);
+      const report: ImportReport = {
+        plays: emptyReport(),
+        athletes: emptyReport(),
+        lineups: emptyReport(),
+        matchups: emptyReport(),
+        installs: emptyReport(),
+        settings: emptyReport(),
+        notes: [],
+      };
+      /** Re-key with `keep` and write all; returns file play id → written play id. */
+      const rekeyAndPut = async (keep: (id: ID) => boolean): Promise<Map<ID, ID>> => {
+        const out = rekeyRecords(recs, nanoid, keep).recs;
+        await putAll(tx, out, spaceId, report);
+        return new Map(recs.plays.map((p, i) => [p.id, out.plays[i]?.id ?? p.id]));
+      };
 
-    await db.transaction('rw', scope, async (tx) => {
       if (mode === 'replace') await clearSpace(tx, spaceId);
+      let playIdMap: Map<ID, ID> | undefined;
       if (access.kind !== 'local') {
-        await putAll(tx, rekeyRecords(recs, nanoid, () => false).recs, spaceId, report);
+        playIdMap = await rekeyAndPut(() => false);
       } else if (mode === 'replace') {
         const taken = await takenIds(recs, spaceId);
-        await putAll(tx, rekeyRecords(recs, nanoid, (id) => !taken.has(id)).recs, spaceId, report);
+        playIdMap = await rekeyAndPut((id) => !taken.has(id));
       } else if (strategy === 'newer') {
         await mergeNewer(tx, recs, spaceId, report);
       } else {
         const taken = await takenIds(recs);
-        await putAll(tx, rekeyRecords(recs, nanoid, (id) => !taken.has(id)).recs, spaceId, report);
+        await rekeyAndPut((id) => !taken.has(id));
       }
 
       const settings = parsed.data.settings;
-      if (settings) await importSettings(tx, spaceId, access, settings, report);
+      // wristband picks follow the file only on replace (merge never touches any picks)
+      const picks =
+        mode === 'replace' && settings && playIdMap ? sourcePicks(settings.ui, playIdMap) : undefined;
+      if (settings) await importSettings(tx, spaceId, access, settings, picks, report);
       else if (mode === 'replace') await resetSpaceSettings(tx, spaceId);
+      return report;
     });
-    return report;
-  });
+  } catch (e) {
+    if (!(e instanceof ImportModeError)) reportDbError(e);
+    throw e;
+  }
 }

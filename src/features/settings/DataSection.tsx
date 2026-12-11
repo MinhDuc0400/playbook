@@ -193,7 +193,11 @@ export function DataSection(): JSX.Element {
 
       <Dialog open={confirming} onClose={() => setConfirming(false)} title={t.settings.data.confirmTitle}>
         <div data-testid="import-confirm">
-          <p className="mb-4">{t.settings.data.confirmBody}</p>
+          <p className="mb-4">
+            {spaceKind === 'personal'
+              ? t.settings.data.confirmBody.personal
+              : t.settings.data.confirmBody.local}
+          </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button onClick={() => setConfirming(false)}>{t.settings.data.cancel}</Button>
             <Button

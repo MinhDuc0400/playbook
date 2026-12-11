@@ -13,15 +13,27 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** `POST /api/sync/push`: 426 for an older client, 413 over 200 changes, 400 for a malformed body. */
+/**
+ * Request-level schema check: an older client must update (426 update-required), a newer client is ahead of
+ * this deployment (409 conflict 'server-outdated'). Nothing in the request is processed in either case.
+ * Pull applies the same rule: call this from its handler too.
+ */
+export function clientVersionError(schemaVersion: unknown): Response | null {
+  if (typeof schemaVersion !== 'number') return null;
+  if (schemaVersion < SCHEMA_VERSION) return errorResponse('update-required');
+  if (schemaVersion > SCHEMA_VERSION) return errorResponse('conflict', 'server-outdated');
+  return null;
+}
+
+/** `POST /api/sync/push`: 426 for an older client, 409 for a newer one, 413 over 200 changes, 400 for a malformed body. */
 export const pushHandler: Handler = async ({ req, user, deps }) => {
   const u = requireUser(user);
   if (u instanceof Response) return u;
   const raw: unknown = await req.json().catch(() => null);
   if (!isObject(raw)) return errorResponse('bad-request');
-  // checked before the schema: an old client or an oversized batch gets its own status, not a 400
-  if (typeof raw.schemaVersion === 'number' && raw.schemaVersion < SCHEMA_VERSION)
-    return errorResponse('update-required');
+  // checked before the schema: a client on another schema or an oversized batch gets its own status, not a 400
+  const versionError = clientVersionError(raw.schemaVersion);
+  if (versionError) return versionError;
   if (Array.isArray(raw.changes) && raw.changes.length > MAX_PUSH_CHANGES) return errorResponse('too-large');
   const parsed = PushRequestSchema.safeParse(raw);
   if (!parsed.success) return errorResponse('bad-request');

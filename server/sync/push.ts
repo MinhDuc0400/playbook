@@ -48,6 +48,9 @@ class InsertRace extends Error {}
 
 const MAX_ATTEMPTS = 3;
 
+/** Version of an accepted change that stored nothing (delete of a record the server never had). */
+export const UNSTORED_VERSION = 0;
+
 export async function pushChanges(db: Db, user: SessionUser, body: PushRequest): Promise<PushResponse> {
   const out: PushResponse = { accepted: [], rejected: [] };
   for (const change of body.changes) {
@@ -136,6 +139,10 @@ async function applyChange(
 
   if (existing?.deleted) return reject('deleted', existing);
   if (existing && existing.version !== change.baseVersion) return reject('stale', existing);
+  // the client says the server had it, but there is no row: stale, nothing to send back
+  if (!existing && change.baseVersion !== null) return reject('stale');
+
+  // last step before the write: holds the version counter lock as briefly as possible
 
   const version = await nextVersion(tx);
   if (existing) {
@@ -178,34 +185,18 @@ async function applyDelete(
 ): Promise<Outcome> {
   // the settings record is never deleted (its id would stay reserved as a tombstone)
   if (change.kind === 'settings' || !idFitsKind(change)) return reject('invalid');
-  if (existing?.deleted) return { ok: true, version: existing.version };
-  if (existing && existing.version !== change.baseVersion) return reject('stale', existing);
+  if (!existing) {
+    // never stored on the server: a new record's delete is accepted with nothing stored (version 0, no
+    // tombstone, so a delete can never reserve an id); one that claims a server version is stale
+    return change.baseVersion === null ? { ok: true, version: UNSTORED_VERSION } : reject('stale');
+  }
+  if (existing.deleted) return { ok: true, version: existing.version };
+  if (existing.version !== change.baseVersion) return reject('stale', existing);
 
   const version = await nextVersion(tx);
-  if (existing) {
-    await tx
-      .update(records)
-      .set({ deleted: true, updatedBy: user.id, updatedAt: sql`now()`, version })
-      .where(eq(records.id, change.id));
-  } else {
-    // never seen by the server: keep the id reserved as a tombstone, like any delete
-    const inserted = await tx
-      .insert(records)
-      .values({
-        id: change.id,
-        spaceId: change.spaceId,
-        kind: change.kind,
-        data: {},
-        schemaVersion: SCHEMA_VERSION,
-        originId: change.originId ?? null,
-        createdBy: user.id,
-        updatedBy: user.id,
-        deleted: true,
-        version,
-      })
-      .onConflictDoNothing()
-      .returning({ id: records.id });
-    if (inserted.length === 0) throw new InsertRace();
-  }
+  await tx
+    .update(records)
+    .set({ deleted: true, updatedBy: user.id, updatedAt: sql`now()`, version })
+    .where(eq(records.id, change.id));
   return { ok: true, version };
 }

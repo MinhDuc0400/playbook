@@ -15,6 +15,13 @@
       "when": 1796952154323,
       "tag": "0001_record_version_seq",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796969812240,
+      "tag": "0002_record_version_counter",
+      "breakpoints": true
     }
   ]
 }

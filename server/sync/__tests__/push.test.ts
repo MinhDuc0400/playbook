@@ -6,7 +6,7 @@ import { cornerRules } from '@/domain/areaRules';
 import { createDefaultSettings } from '@/domain/defaults';
 import { SCHEMA_VERSION } from '@/domain/types';
 import type { Db } from '../../db/client';
-import { memberships, records, spaces, user } from '../../db/schema';
+import { memberships, records, recordVersionCounter, spaces, user } from '../../db/schema';
 import { ensurePersonalSpace } from '../../spaces/personal';
 import { call, createTestApp } from '../../test/client';
 import type { TestApp } from '../../test/client';
@@ -104,6 +104,11 @@ async function accepted(u: SessionUser, change: PushChange): Promise<number> {
   const version = res.accepted[0]?.version;
   if (version === undefined) throw new Error('not accepted');
   return version;
+}
+
+async function counter(): Promise<number> {
+  const [c] = await db.select().from(recordVersionCounter);
+  return c!.v;
 }
 
 async function row(id: string) {
@@ -314,6 +319,16 @@ describe('sync push (FR-SYNC-05)', () => {
     expect(await row('p1')).toBeUndefined();
   });
 
+  it('a newer client schemaVersion → 409 server-outdated, nothing processed', async () => {
+    const res = await call(t.app, 'POST', '/api/sync/push', {
+      user: alice,
+      body: { schemaVersion: SCHEMA_VERSION + 1, changes: [put(alicePersonal, 'p1', play('p1'))] },
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'conflict', message: 'server-outdated' });
+    expect(await row('p1')).toBeUndefined();
+  });
+
   it('T-SYNC-50 201 changes → 413', async () => {
     const changes = (n: number) =>
       Array.from({ length: n }, (_, i) => put('no-such-space', `x${i}`, play(`x${i}`)));
@@ -422,18 +437,44 @@ describe('sync push permissions and settings', () => {
     expect(res.rejected).toEqual([{ id: 'p1', reason: 'invalid' }]);
   });
 
-  it('deletes: unknown id leaves a tombstone, a repeated delete is a no-op, settings are never deleted', async () => {
-    const v = await accepted(alice, del(alicePersonal, 'ghost', null));
-    expect((await row('ghost'))!).toMatchObject({ deleted: true, version: v, spaceId: alicePersonal });
-    expect(await push(alice, del(alicePersonal, 'ghost', null))).toEqual({
-      accepted: [{ id: 'ghost', version: v }],
+  it('a delete of a record the server never had stores nothing; with a baseVersion it is stale', async () => {
+    const before = await counter();
+    expect(await push(bob, del(TEAM, 'ghost', null))).toEqual({
+      accepted: [{ id: 'ghost', version: 0 }],
       rejected: [],
     });
+    expect(await row('ghost')).toBeUndefined();
+    expect(await counter()).toBe(before);
+    // so the id is still free, in this space or any other
+    await accepted(alice, put(alicePersonal, 'ghost', play('ghost')));
+
+    expect(await push(alice, del(alicePersonal, 'ghost2', 5))).toEqual({
+      accepted: [],
+      rejected: [{ id: 'ghost2', reason: 'stale' }],
+    });
+    expect(await row('ghost2')).toBeUndefined();
+    expect(await counter()).toBe(before + 1);
+  });
+
+  it('a put that claims a server version for a record the server never had is stale, without current', async () => {
+    const res = await push(alice, put(alicePersonal, 'lost', play('lost'), 7));
+    expect(res).toEqual({ accepted: [], rejected: [{ id: 'lost', reason: 'stale' }] });
+    expect(res.rejected[0]).not.toHaveProperty('current');
+    expect(await row('lost')).toBeUndefined();
+  });
+
+  it('a repeated delete is a no-op; settings are never deleted; no squatting on the settings id', async () => {
+    const v1 = await accepted(alice, put(alicePersonal, 'p1', play('p1')));
+    const v2 = await accepted(alice, del(alicePersonal, 'p1', v1));
+    expect(await push(alice, del(alicePersonal, 'p1', v1))).toEqual({
+      accepted: [{ id: 'p1', version: v2 }],
+      rejected: [],
+    });
+    expect((await row('p1'))!.version).toBe(v2);
     const sid = `settings:${alicePersonal}`;
     await accepted(alice, put(alicePersonal, sid, { defaultFormat: '5v5' }, null, 'settings'));
     const res = await push(alice, del(alicePersonal, sid, null, 'settings'));
     expect(res.rejected).toEqual([{ id: sid, reason: 'invalid' }]);
-    // a non-settings record cannot squat on the settings id
     const squat = await push(bob, put(TEAM, `settings:${TEAM}`, play(`settings:${TEAM}`)));
     expect(squat.rejected).toEqual([{ id: `settings:${TEAM}`, reason: 'invalid' }]);
   });

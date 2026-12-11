@@ -62,6 +62,11 @@ describe('fake API shares (mirrors the share backend rules)', () => {
     expect(await status(api.createShare({ ...body, title: 'x'.repeat(101) }))).toBe(400);
     expect((await api.createShare({ ...body, title: 'x'.repeat(100) })).title).toHaveLength(100);
     expect(await status(api.createShare({ ...body, recordIds: [] }))).toBe(400);
+    // at most 500 records per share
+    const many = Array.from({ length: 501 }, (_, i) => `m${i}`);
+    for (const id of many) fake.seedRecord({ id, kind: 'play', spaceId: ME });
+    expect(await status(api.createShare({ ...body, recordIds: many }))).toBe(400);
+    expect((await api.createShare({ ...body, recordIds: many.slice(0, 500) })).recordIds).toHaveLength(500);
     expect(await status(api.createShare({ ...body, recordIds: ['nope'] }))).toBe(400);
     expect(await status(api.createShare({ ...body, recordIds: ['gone'] }))).toBe(400);
     expect(await status(api.createShare({ ...body, recordIds: ['i1'] }))).toBe(400);

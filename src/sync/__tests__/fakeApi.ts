@@ -7,7 +7,7 @@
  * schemaVersion gating. References: matchups must point at existing, live plays in the same space.
  *
  * Shares (Task 14.24, the share backend rules): create needs a space I belong to (else 404), a title of 1–100
- * characters after trimming, at least one id (`install`: exactly one), every id a live record of the right kind
+ * characters after trimming, 1–500 ids (`install`: exactly one), every id a live record of the right kind
  * (else 400) in that space (a record of another space 403); it returns 201 with `url = https://flagbook.test/s/<id>`.
  * `myShares` lists my non-revoked shares in spaces I still belong to, newest first. Revoke: creator or space owner,
  * idempotent; another member 403; non-member or unknown id 404. Deleting a team revokes its shares.
@@ -100,6 +100,7 @@ export type FakeApi = AppApi & {
 };
 
 const SHARE_TITLE_MAX = 100;
+const SHARE_RECORDS_MAX = 500;
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const JOINED_AT = '2026-12-01T00:00:00.000Z';
@@ -225,7 +226,7 @@ export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
     const title = typeof b.title === 'string' ? b.title.trim() : '';
     if (title.length < 1 || title.length > SHARE_TITLE_MAX) throw new ApiHttpError(400, 'bad-request');
     const ids = Array.isArray(b.recordIds) ? b.recordIds : [];
-    if (ids.length === 0 || ids.some((id) => typeof id !== 'string'))
+    if (ids.length === 0 || ids.length > SHARE_RECORDS_MAX || ids.some((id) => typeof id !== 'string'))
       throw new ApiHttpError(400, 'bad-request');
     if (b.kind !== 'plays' && b.kind !== 'install') throw new ApiHttpError(400, 'bad-request');
     if (b.kind === 'install' && ids.length !== 1) throw new ApiHttpError(400, 'bad-request');

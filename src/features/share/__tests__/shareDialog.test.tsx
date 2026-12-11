@@ -18,6 +18,7 @@ import { useSyncStore } from '@/store/syncStore';
 import { createApiClient, OfflineError, type AppApi } from '@/sync/apiClient';
 import { refreshSession, resetSession } from '@/sync/session';
 import { createFakeApi } from '@/sync/__tests__/fakeApi';
+import { ShareDialog } from '../ShareDialog';
 
 vi.mock('@/features/playbook/PlayCard', () => ({
   PlayCard: ({ play }: { play: { id: string } }) => <div data-testid={`card-${play.id}`} />,
@@ -258,6 +259,47 @@ describe('ShareDialog (FR-SHR-01)', () => {
     expect(within(d).queryByText(s.dialog.nameInvalid)).toBeNull();
     expect(within(d).getByRole('button', { name: s.dialog.create })).toBeEnabled();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('more than 500 records is blocked before any request; a 400 for it from the server is shown', async () => {
+    const { fake, api } = setup();
+    await signIn(fake);
+    const create = vi.spyOn(api, 'createShare');
+    const ids = Array.from({ length: 501 }, (_, i) => `p${i}`);
+    const view = render(
+      <ShareDialog
+        api={api}
+        spaceId={ME}
+        kind="plays"
+        recordIds={ids}
+        defaultTitle="Many"
+        onClose={() => {}}
+      />,
+    );
+    const d = await dialog();
+    expect(within(d).getByText(s.dialog.tooMany)).toBeInTheDocument();
+    expect(within(d).getByRole('button', { name: s.dialog.create })).toBeDisabled();
+    fireEvent.submit(within(d).getByRole('button', { name: s.dialog.create }).closest('form')!);
+    expect(create).not.toHaveBeenCalled();
+    view.unmount();
+
+    // exactly 500 may be sent; the server's 400 shows visibly
+    const user = userEvent.setup();
+    render(
+      <ShareDialog
+        api={api}
+        spaceId={ME}
+        kind="plays"
+        recordIds={ids.slice(0, 500)}
+        defaultTitle="Many"
+        onClose={() => {}}
+      />,
+    );
+    const d2 = await dialog();
+    expect(within(d2).queryByText(s.dialog.tooMany)).toBeNull();
+    await user.click(within(d2).getByRole('button', { name: s.dialog.create }));
+    expect(await within(d2).findByRole('alert')).toHaveTextContent(s.errors.notSynced);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it('a failed create shows the error (play not on the server yet → 400, offline)', async () => {

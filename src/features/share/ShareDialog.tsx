@@ -2,7 +2,7 @@
  * "Chia sẻ link" (FR-SHR-01, FR-SHR-03): a member shares selected plays or an install of the active space. Only in a
  * synced space and online; otherwise the button is disabled and says "Cần đăng nhập và có mạng". The dialog has the
  * title (default from the records, editable, 1–100 characters), the note that coach notes show in the link, and
- * "Tạo link"; after that the URL with copy. Each create makes one link; the dialog then only offers copy and close.
+ * "Tạo link" (blocked above 500 records, the server's limit); after that the URL with copy. Each create makes one link; the dialog then only offers copy and close.
  */
 import { useId, useMemo, useRef, useState } from 'react';
 import type { ShareKind } from '@/api/contract';
@@ -12,7 +12,7 @@ import type { ID } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { copyText, type CopyResult } from '@/lib/copyText';
 import { createApiClient, type ShareApi } from '@/sync/apiClient';
-import { shareErrorText, useShareSpace, validShareTitle } from './shareActions';
+import { SHARE_RECORDS_MAX, shareErrorText, useShareSpace, validShareTitle } from './shareActions';
 
 export interface ShareButtonProps {
   kind: ShareKind;
@@ -93,10 +93,11 @@ export function ShareDialog({
   const urlRef = useRef<HTMLInputElement>(null);
   const invalidId = useId();
   const valid = validShareTitle(title);
+  const tooMany = recordIds.length > SHARE_RECORDS_MAX;
   const d = t.share.dialog;
 
   const create = async (): Promise<void> => {
-    if (!valid || busy) return;
+    if (!valid || tooMany || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -136,6 +137,7 @@ export function ShareDialog({
               {d.nameInvalid}
             </p>
           )}
+          {tooMany ? <p className="text-sm text-red-700 dark:text-red-300">{d.tooMany}</p> : null}
           <p className="rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-100">
             {d.notesWarning}
           </p>
@@ -149,7 +151,7 @@ export function ShareDialog({
             <Button onClick={close} disabled={busy}>
               {d.cancel}
             </Button>
-            <Button type="submit" variant="primary" disabled={!valid || busy}>
+            <Button type="submit" variant="primary" disabled={!valid || tooMany || busy}>
               {d.create}
             </Button>
           </div>

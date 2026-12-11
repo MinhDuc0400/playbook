@@ -11,6 +11,8 @@ import { ApiHttpError, OfflineError } from '@/sync/apiClient';
 import { useSession } from '@/sync/session';
 
 export const SHARE_TITLE_MAX = 100;
+/** The server takes at most this many records in one share (more is a 400). */
+export const SHARE_RECORDS_MAX = 500;
 
 /** Share titles are 1–100 characters after trimming (same rule as the server). */
 export function validShareTitle(title: string): string | null {

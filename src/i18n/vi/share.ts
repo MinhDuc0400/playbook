@@ -8,6 +8,7 @@ export const share = {
     title: 'Chia sẻ link',
     name: 'Tên link',
     nameInvalid: 'Tên link cần từ 1 đến 100 ký tự.',
+    tooMany: 'Một link chứa tối đa 500 play. Hãy bỏ bớt play đã chọn.',
     notesWarning: 'Ghi chú sẽ hiện trong link',
     privacy:
       'Ai có link đều xem được (chỉ xem, không cần tài khoản). Link không bao giờ có tên hay chỉ số cầu thủ.',
@@ -38,7 +39,7 @@ export const share = {
     offline: 'Không có mạng. Thử lại khi có kết nối.',
     unauthorized: 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.',
     notSynced:
-      'Không tạo được link: có mục chưa được đồng bộ lên máy chủ hoặc đã bị xóa. Đợi đồng bộ xong rồi thử lại.',
+      'Không tạo được link: có mục chưa được đồng bộ lên máy chủ, đã bị xóa, hoặc quá 500 mục. Đợi đồng bộ xong rồi thử lại.',
     forbidden: 'Bạn không có quyền làm việc này.',
     spaceNotFound: 'Không tìm thấy không gian này (có thể bạn không còn là thành viên).',
     shareNotFound: 'Không tìm thấy link (có thể đã bị thu hồi hoặc bạn không còn trong đội).',

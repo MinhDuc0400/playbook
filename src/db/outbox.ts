@@ -1,6 +1,7 @@
 /**
  * Outbox of local changes waiting to be pushed (FR-SYNC-02). One row per record (`&recordId`):
- * - a later change replaces `op` and keeps the earlier `baseVersion` (and `seq`, so push order is stable);
+ * - a later change replaces `op` and keeps the earlier `baseVersion` (and `seq`; the sync engine sends rows in
+ *   reference order by kind, then `seq`, so an older row never goes out before a record it now references);
  * - deleting a record whose row is a never-pushed `put` (`baseVersion: null`) drops the row instead;
  * - `queuedAt` of a coalesced row always moves forward, so the sync engine can tell a row changed mid-push.
  * Writes happen inside the caller's transaction, so a record and its outbox row commit or abort together.

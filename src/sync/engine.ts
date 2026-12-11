@@ -4,7 +4,7 @@
  * A failure never deletes outbox rows. Rejections are resolved in conflicts.ts, pulled data written in
  * applyPull.ts.
  */
-import type { PushChange, PushResponse } from '@/api/contract';
+import type { PushChange, PushResponse, RecordKind } from '@/api/contract';
 import { isSyncedSpace } from '@/db/activeSpace';
 import type { OutboxEntry } from '@/db/outbox';
 import { inSpace } from '@/db/repos/base';
@@ -116,6 +116,8 @@ async function pushAll(
   let pushed = 0;
   let conflicts = 0;
   let last = '';
+  /** Puts the server accepted during this run: a missing-ref pointing at one of them is retried, not marked. */
+  const acceptedPuts = new Set<ID>();
   for (let i = 0; i < MAX_BATCHES; i++) {
     const mine = await userSpaceIds(db, userId);
     const batch = await writeTx(db, (tdb) => nextBatch(tdb, mine));
@@ -126,20 +128,48 @@ async function pushAll(
     const res = await deps.api.push({ schemaVersion: SCHEMA_VERSION, changes: batch.map((b) => b.change) });
     const sent = new Map(batch.map((b) => [b.row.recordId, b.row]));
     pushed += await writeTx(db, (tdb) => applyAccepted(tdb, res.accepted, sent));
+    for (const a of res.accepted) if (sent.get(a.id)?.op === 'put') acceptedPuts.add(a.id);
     conflicts += res.rejected.length;
-    await resolveRejections(res.rejected, sent, { newId: deps.newId, now: deps.now(), notices, userId });
+    await resolveRejections(res.rejected, sent, {
+      newId: deps.newId,
+      now: deps.now(),
+      notices,
+      userId,
+      acceptedPuts,
+    });
   }
   return { pushed, conflicts };
 }
 
+/** Kinds in reference order: each kind's records only reference kinds before it (local.ts WRITE_ORDER). */
+const KIND_ORDER: readonly RecordKind[] = ['play', 'athlete', 'lineup', 'matchup', 'install'];
+
 /**
- * Up to BATCH_SIZE changes in queue order, only for this user's spaces (rows another account left on the device
- * are never sent). Rows whose record has `syncError` are skipped; a put row whose record
- * no longer exists in its space has nothing to send and is dropped.
+ * Position of a row in a push: puts in reference order, then the other kinds (settings), then deletes in reverse
+ * reference order (installs before matchups before plays). The server checks references in request order, and a
+ * coalesced outbox row keeps its old `seq`, so queue order alone can send a referrer before what it references.
+ */
+function pushRank(row: OutboxEntry): number {
+  const i = KIND_ORDER.indexOf(row.kind);
+  const n = KIND_ORDER.length;
+  if (row.op === 'put') return i === -1 ? n : i;
+  return n + 1 + (i === -1 ? n : n - 1 - i);
+}
+
+/** Outbox rows in push order: by pushRank, then queue order (`seq`) within a rank. */
+export function pushOrder(rows: readonly OutboxEntry[]): OutboxEntry[] {
+  return [...rows].sort((a, b) => pushRank(a) - pushRank(b) || (a.seq ?? 0) - (b.seq ?? 0));
+}
+
+/**
+ * Up to BATCH_SIZE changes in push order (pushOrder over the whole outbox, so a referenced record never waits for
+ * a later batch than its referrer), only for this user's spaces (rows another account left on the device are
+ * never sent). Rows whose record has `syncError` are skipped; a put row whose record no longer exists in its
+ * space has nothing to send and is dropped.
  */
 async function nextBatch(db: SyncDb, mine: ReadonlySet<SpaceId>): Promise<Outgoing[]> {
   const out: Outgoing[] = [];
-  for (const row of await db.outbox.orderBy('seq').toArray()) {
+  for (const row of pushOrder(await db.outbox.orderBy('seq').toArray())) {
     if (out.length >= BATCH_SIZE) break;
     if (!isSyncedSpace(row.spaceId) || !mine.has(row.spaceId)) continue; // never another account's rows
     const body = await changeBody(db, row);

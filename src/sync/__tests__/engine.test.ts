@@ -1,11 +1,11 @@
 /** Sync engine against the in-memory fake server (FR-SYNC-05, FR-SYNC-06, FR-SYNC-07). */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PushRequest, ServerRecord, SpaceInfo } from '@/api/contract';
+import type { PushChange, PushRequest, ServerRecord, SpaceInfo } from '@/api/contract';
 import { getActiveSpaceId, setActiveSpaceId } from '@/db/activeSpace';
 import { listOutbox } from '@/db/outbox';
-import { lineupsRepo, matchupsRepo, playsRepo, settingsRepo } from '@/db/repos';
+import { athletesRepo, installsRepo, lineupsRepo, matchupsRepo, playsRepo, settingsRepo } from '@/db/repos';
 import { getDb, resetDb } from '@/db/schema';
-import { makeAthlete, makeLineup, makeMatchup, makePlay } from '@/db/__tests__/fixtures';
+import { makeAthlete, makeInstall, makeLineup, makeMatchup, makePlay } from '@/db/__tests__/fixtures';
 import { SCHEMA_VERSION, type Play } from '@/domain/types';
 import { ApiHttpError, OfflineError } from '../apiClient';
 import { createSyncEngine, type SyncNotice } from '../engine';
@@ -186,6 +186,111 @@ describe('sync engine', () => {
     await engine.syncNow();
     expect(push).toHaveBeenCalledTimes(1);
     expect(push.mock.calls[0]![0].changes.map((c) => c.id)).toEqual(['m1']);
+  });
+
+  it('T-SYNC-90 offline: install edited, then a new matchup added to it → matchup goes first, both accepted', async () => {
+    const { api, engine, notices } = setup();
+    await refreshSession(api);
+    await playsRepo.put(makePlay('p1'));
+    await playsRepo.put(makePlay('p2'));
+    await installsRepo.put(makeInstall('i1', [], { name: 'Install' }));
+    await engine.syncNow();
+    // offline: the install's outbox row is queued first and keeps its seq when the matchup is added to it
+    await installsRepo.put({ ...(await getDb().installs.get('i1'))!, name: 'Install 2' });
+    await matchupsRepo.put(makeMatchup('m1', 'p1', 'p2', { name: 'M' }));
+    await installsRepo.put({
+      ...(await getDb().installs.get('i1'))!,
+      items: makeInstall('i1', ['m1']).items,
+    });
+    expect((await listOutbox()).map((r) => r.recordId)).toEqual(['i1', 'm1']);
+    const push = vi.spyOn(api, 'push');
+
+    const out = await engine.syncNow();
+
+    expect(out).toMatchObject({ ok: true, pushed: 2, conflicts: 0 });
+    expect(push.mock.calls[0]![0].changes.map((c) => c.id)).toEqual(['m1', 'i1']);
+    expect((await getDb().installs.get('i1'))?.syncError).toBeUndefined();
+    expect(api.state.records.get('i1')!.data).toMatchObject({
+      name: 'Install 2',
+      items: [{ matchupId: 'm1' }],
+    });
+    expect(await listOutbox()).toEqual([]);
+    expect(notices.filter((n) => n.kind === 'rejected')).toEqual([]);
+  });
+
+  it('push order: puts by dependency (plays, athletes, lineups, matchups, installs, settings), then deletes in reverse', async () => {
+    const { api, engine } = setup();
+    await refreshSession(api);
+    // queued in the worst order: referrers before what they reference, deletes before puts
+    const db = getDb();
+    const del = (recordId: string, kind: PushChange['kind']) =>
+      db.outbox.add({ recordId, kind, spaceId: ME, op: 'delete', baseVersion: null, queuedAt: 1 });
+    for (const [id, kind] of [
+      ['pX', 'play'],
+      ['aX', 'athlete'],
+      ['lX', 'lineup'],
+      ['mX', 'matchup'],
+      ['iX', 'install'],
+    ] as const)
+      await del(id, kind);
+    await installsRepo.put(makeInstall('i2', ['m2']));
+    await settingsRepo.update({ defaultFormat: '7v7' });
+    await matchupsRepo.put(makeMatchup('m2', 'p2', 'p2', { offenseLineupId: 'l2' }));
+    await lineupsRepo.put(makeLineup('l2', { slots: [{ label: 'X', preset: 'avg', athleteId: 'a2' }] }));
+    await athletesRepo.put(makeAthlete('a2'));
+    await playsRepo.put(makePlay('p2'));
+    const push = vi.spyOn(api, 'push');
+
+    const out = await engine.syncNow();
+
+    expect(push.mock.calls[0]![0].changes.map((c) => `${c.op}:${c.id}`)).toEqual([
+      'put:p2',
+      'put:a2',
+      'put:l2',
+      'put:m2',
+      'put:i2',
+      `put:settings:${ME}`,
+      'delete:iX',
+      'delete:mX',
+      'delete:lX',
+      'delete:aX',
+      'delete:pX',
+    ]);
+    expect(out).toMatchObject({ ok: true, conflicts: 0 });
+    expect(await listOutbox()).toEqual([]);
+  });
+
+  it('missing-ref whose target was accepted in the same push, or is still queued, is retried, not marked', async () => {
+    const { api, engine, notices } = setup();
+    await refreshSession(api);
+    await playsRepo.put(makePlay('p1'));
+    await engine.syncNow();
+    const real = api.push.bind(api);
+
+    // a server that applies the batch in another order: the install is refused, the matchup accepted
+    await matchupsRepo.put(makeMatchup('m1', 'p1', 'p1', { name: 'M' }));
+    await installsRepo.put(makeInstall('i1', ['m1'], { name: 'I1' }));
+    api.push = (b) => real({ ...b, changes: [...b.changes].reverse() });
+    expect(await engine.syncNow()).toMatchObject({ ok: true, conflicts: 1 });
+    expect((await getDb().installs.get('i1'))?.syncError).toBeUndefined();
+    expect(api.state.records.has('i1')).toBe(true);
+
+    // the referenced matchup did not go out with the install: the install waits for it
+    await matchupsRepo.put(makeMatchup('m2', 'p1', 'p1', { name: 'M2' }));
+    await installsRepo.put(makeInstall('i2', ['m2'], { name: 'I2' }));
+    let held = true;
+    api.push = (b) => {
+      const changes = held ? b.changes.filter((c) => c.id !== 'm2') : b.changes;
+      held = false;
+      return real({ ...b, changes });
+    };
+    expect(await engine.syncNow()).toMatchObject({ ok: true });
+    expect((await getDb().installs.get('i2'))?.syncError).toBeUndefined();
+    expect((await listOutbox()).map((r) => r.recordId).sort()).toEqual(['i2', 'm2']);
+    expect(await engine.syncNow()).toMatchObject({ ok: true, pushed: 2, conflicts: 0 });
+    expect(api.state.records.has('i2')).toBe(true);
+    expect(await listOutbox()).toEqual([]);
+    expect(notices.filter((n) => n.kind === 'rejected')).toEqual([]);
   });
 
   it('T-SYNC-75 id-taken re-keys and pushes again', async () => {

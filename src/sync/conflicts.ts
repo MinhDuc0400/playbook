@@ -7,7 +7,9 @@
  *   was lost) is treated as accepted instead;
  * - forbidden edit of an existing record: copied with its closure into the personal space as "(bản của tôi)",
  *   the team copy is pulled back; no personal space: kept with `syncError`;
- * - forbidden new record, invalid, missing-ref, not-member: kept with `syncError`, skipped by later pushes;
+ * - forbidden new record, invalid, missing-ref, not-member: kept with `syncError`, skipped by later pushes. A
+ *   missing-ref whose target was accepted in this run, or still waits in the outbox, is left queued instead (the
+ *   next batch or run sends it after its target);
  * - id-taken: the record and its local referrers are re-keyed and queued again;
  * - settings: never copied; the server copy is kept and a `rejected` notice names "Cài đặt sân".
  * Server data is written directly (never queued); local copies go through the repo helpers (queued).
@@ -29,6 +31,7 @@ import {
   lowerCursor,
   outboxRow,
   personalSpaceId,
+  refsOfRecord,
   sameData,
   sameRow,
   tableOf,
@@ -48,6 +51,8 @@ export interface ConflictContext {
   now: number;
   notices: Notices;
   userId: string;
+  /** Records whose put the server accepted earlier in this run. */
+  acceptedPuts: ReadonlySet<ID>;
 }
 
 interface Case {
@@ -92,6 +97,8 @@ async function resolveOne(r: Rejected, sent: OutboxEntry, ctx: ConflictContext):
         return rekeyTaken(c);
       case 'forbidden':
         return sent.baseVersion === null ? markError(c) : ownCopy(c);
+      case 'missing-ref':
+        return (await waitsForRefs(c)) ? undefined : markError(c);
       default:
         return markError(c);
     }
@@ -140,6 +147,23 @@ async function keepAsConflictCopy(c: Case): Promise<void> {
     await lowerCursor(db, ctx.userId, c.sent.spaceId, cur.version);
   else if (cur) await storeServerRecord(db, cur);
   else if (rec) await c.table.delete(c.r.id); // the server holds no row: the copy keeps the work
+}
+
+/**
+ * A missing-ref that is only an ordering problem: a record it references was accepted earlier in this run, or is
+ * a local record still queued for a put (and not itself stuck with `syncError`). The row stays as it is, so the
+ * next batch or run sends it again after its target.
+ */
+async function waitsForRefs(c: Case): Promise<boolean> {
+  if (!c.rec || !sameRow(c.row, c.sent)) return false;
+  for (const id of refsOfRecord(c.kind, c.rec as AnyRecord)) {
+    if (c.ctx.acceptedPuts.has(id)) return true;
+    const row = await outboxRow(c.db, id);
+    if (!row || row.op !== 'put' || row.kind === 'settings' || row.spaceId !== c.sent.spaceId) continue;
+    const target = inSpace(await tableOf(c.db, row.kind).get(id), row.spaceId);
+    if (target && target.syncError === undefined) return true;
+  }
+  return false;
 }
 
 /** Invalid, missing-ref, not-member, forbidden new record: keep it with `syncError`; later pushes skip it. */

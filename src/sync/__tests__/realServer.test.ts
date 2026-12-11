@@ -9,8 +9,8 @@ import { setActiveSpaceId } from '@/db/activeSpace';
 import { listOutbox } from '@/db/outbox';
 import { getDb, resetDb } from '@/db/schema';
 import { ensureSeeded } from '@/db/seed/seed';
-import { makePlay } from '@/db/__tests__/fixtures';
-import { playsRepo, settingsRepo } from '@/db/repos';
+import { makeInstall, makeMatchup, makePlay } from '@/db/__tests__/fixtures';
+import { installsRepo, matchupsRepo, playsRepo, settingsRepo } from '@/db/repos';
 import { useSyncStore } from '@/store/syncStore';
 import { stripMeta } from '@/domain/spaces';
 import { SCHEMA_VERSION } from '@/domain/types';
@@ -157,6 +157,40 @@ describe('sync against the real server', () => {
     expect(names).toEqual(expect.arrayContaining(['Renamed', 'Brand new']));
     const rows = await server.db.select().from(records);
     expect(rows.filter((r) => (r.data as { name?: string } | null)?.name?.includes('xung đột'))).toEqual([]);
+  });
+
+  it('T-SYNC-90 offline install edit, then a new matchup added to it: the server accepts both', async () => {
+    const personal = await personalId();
+    setActiveSpaceId(personal);
+    await playsRepo.put(makePlay('Ord0000000000000play1', { name: 'O' }));
+    await playsRepo.put(makePlay('Ord0000000000000play2', { name: 'D' }));
+    await installsRepo.put(makeInstall('Ord0000000000install', [], { name: 'Install' }));
+    expect(await engine(api).syncNow()).toMatchObject({ ok: true, conflicts: 0 });
+
+    // offline edits: the install row (older seq) now references a matchup queued after it
+    const install = async () => (await getDb().installs.get('Ord0000000000install'))!;
+    await installsRepo.put({ ...(await install()), name: 'Install 2' });
+    await matchupsRepo.put(
+      makeMatchup('Ord00000000000match1', 'Ord0000000000000play1', 'Ord0000000000000play2', { name: 'M' }),
+    );
+    await installsRepo.put({
+      ...(await install()),
+      items: makeInstall('Ord0000000000install', ['Ord00000000000match1']).items,
+    });
+
+    const notices: SyncNotice[] = [];
+    expect(await engine(api, notices).syncNow()).toMatchObject({ ok: true, pushed: 2, conflicts: 0 });
+
+    expect(notices).toEqual([]);
+    expect(await listOutbox()).toEqual([]);
+    expect((await install()).syncError).toBeUndefined();
+    const rows = await server.db.select().from(records);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect(byId.get('Ord00000000000match1')).toMatchObject({ deleted: false, spaceId: personal });
+    expect(byId.get('Ord0000000000install')!.data).toMatchObject({
+      name: 'Install 2',
+      items: [{ matchupId: 'Ord00000000000match1' }],
+    });
   });
 
   it('cursors: every known space is sent, and a space with no cursor yet gets all its records', async () => {

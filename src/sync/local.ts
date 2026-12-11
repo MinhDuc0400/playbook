@@ -33,6 +33,20 @@ export const WRITE_ORDER: readonly SpaceTableName[] = [
   'installs',
 ];
 
+/** Ids of the records `rec` references (the server's missing-ref check, server/sync/validate.ts refsOf). */
+export function refsOfRecord(kind: DataKind, rec: AnyRecord): ID[] {
+  const out: (ID | undefined)[] = [];
+  if (kind === 'matchup') {
+    const m = rec as Matchup;
+    out.push(m.offensePlayId, m.defensePlayId, m.offenseLineupId, m.defenseLineupId);
+  } else if (kind === 'install') {
+    for (const item of (rec as Install).items) out.push(item.matchupId);
+  } else if (kind === 'lineup') {
+    for (const slot of (rec as Lineup).slots) out.push(slot.athleteId);
+  }
+  return [...new Set(out.filter((id): id is ID => typeof id === 'string' && id.length > 0))];
+}
+
 export function tableOf(db: SyncDb, kind: DataKind): AnyTable {
   return db[TABLE_OF_KIND[kind]] as unknown as AnyTable;
 }

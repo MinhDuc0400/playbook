@@ -25,15 +25,22 @@ export const settings = {
     strategy: 'Khi trùng id',
     strategyNewer: 'Giữ bản mới hơn',
     strategyCopy: 'Tạo bản sao với id mới',
+    rekeyNote: 'Bản ghi được nhập sẽ có id mới',
     import: 'Nhập',
     importing: 'Đang nhập…',
     noFile: 'Hãy chọn một file trước.',
     confirmTitle: 'Thay thế toàn bộ dữ liệu?',
-    confirmBody: 'Toàn bộ dữ liệu hiện có sẽ bị xóa và thay bằng nội dung file. Không thể hoàn tác.',
+    confirmBody: {
+      local: 'Toàn bộ dữ liệu trên máy này sẽ bị thay bằng nội dung file.',
+      personal: 'Toàn bộ dữ liệu trong không gian của bạn sẽ bị thay, kể cả trên máy chủ và các máy khác.',
+    },
     confirmYes: 'Thay thế',
     cancel: 'Hủy',
     reportTitle: 'Kết quả nhập',
     errorsTitle: 'File không hợp lệ, chưa ghi gì vào dữ liệu:',
+    notes: {
+      'space-settings-skipped': 'Cài đặt của team trong file không được áp dụng: chỉ chủ team mới sửa được.',
+    },
     columns: { table: 'Bảng', added: 'Thêm', updated: 'Cập nhật', skipped: 'Bỏ qua' },
     tables: {
       plays: 'Play',

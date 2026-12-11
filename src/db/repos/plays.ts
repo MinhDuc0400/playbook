@@ -1,8 +1,10 @@
 import { nanoid } from 'nanoid';
+import { stripMeta } from '@/domain/spaces';
 import type { ID, Play, Side } from '@/domain/types';
+import { getActiveSpaceId } from '../activeSpace';
 import { withDbErrors } from '../errors';
 import { getDb } from '../schema';
-import { createRepo, type Repo } from './base';
+import { createRepo, inSpace, putRecord, type Repo } from './base';
 
 export interface PlaysRepo extends Repo<Play> {
   listBySide(side: Side): Promise<Play[]>;
@@ -16,29 +18,50 @@ export interface PlaysRepo extends Repo<Play> {
 
 export const playsRepo: PlaysRepo = {
   ...createRepo<Play>(() => getDb().plays),
-  listBySide: (side) => withDbErrors(() => getDb().plays.where('side').equals(side).toArray()),
-  listByTag: (tag) => withDbErrors(() => getDb().plays.where('tags').equals(tag).distinct().toArray()),
+  listBySide: (side) =>
+    withDbErrors(() => {
+      const spaceId = getActiveSpaceId();
+      return getDb()
+        .plays.where('spaceId')
+        .equals(spaceId)
+        .and((p) => p.side === side)
+        .toArray();
+    }),
+  listByTag: (tag) =>
+    withDbErrors(() => {
+      const spaceId = getActiveSpaceId();
+      return getDb()
+        .plays.where('tags')
+        .equals(tag)
+        .and((p) => p.spaceId === spaceId)
+        .distinct()
+        .toArray();
+    }),
   allTags: () =>
     withDbErrors(async () => {
-      const keys = await getDb().plays.orderBy('tags').uniqueKeys();
-      return keys.map(String).sort();
+      const tags = new Set<string>();
+      await getDb()
+        .plays.where('spaceId')
+        .equals(getActiveSpaceId())
+        .each((p) => p.tags.forEach((t) => tags.add(t)));
+      return [...tags].sort();
     }),
   duplicate: (id) =>
     withDbErrors(async () => {
       const db = getDb();
-      return db.transaction('rw', db.plays, async () => {
-        const src = await db.plays.get(id);
+      const spaceId = getActiveSpaceId();
+      return db.transaction('rw', db.plays, db.outbox, async (tx) => {
+        const src = inSpace(await db.plays.get(id), spaceId);
         if (!src) throw new Error(`play not found: ${id}`);
         const now = Date.now();
         const copy: Play = {
-          ...structuredClone(src),
+          ...structuredClone(stripMeta(src)),
           id: nanoid(),
           name: `${src.name} (bản sao)`,
           createdAt: now,
           updatedAt: now,
         };
-        await db.plays.put(copy);
-        return copy;
+        return putRecord(tx, db.plays, copy, spaceId);
       });
     }),
 };

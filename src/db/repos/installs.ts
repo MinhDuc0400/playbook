@@ -1,4 +1,5 @@
 import type { ID, Install } from '@/domain/types';
+import { getActiveSpaceId } from '../activeSpace';
 import { withDbErrors } from '../errors';
 import { getDb } from '../schema';
 import { createRepo, type Repo } from './base';
@@ -13,7 +14,9 @@ export const installsRepo: InstallsRepo = {
   listByMatchup: (matchupId) =>
     withDbErrors(() =>
       getDb()
-        .installs.filter((inst) => inst.items.some((it) => it.matchupId === matchupId))
+        .installs.where('spaceId')
+        .equals(getActiveSpaceId())
+        .filter((inst) => inst.items.some((it) => it.matchupId === matchupId))
         .toArray(),
     ),
 };

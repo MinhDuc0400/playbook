@@ -86,7 +86,7 @@ describe('EditorPage: loading', () => {
     const play = await seed();
     renderAt(`/play/${play.id}`);
     expect(await screen.findByTestId('editor-page')).toBeInTheDocument();
-    expect(useEditorStore.getState().play).toEqual(play);
+    expect(useEditorStore.getState().play).toEqual({ ...play, spaceId: 'local' });
     expect(screen.getByTestId('play-name')).toHaveValue('Smash');
     expect(screen.getByTestId('play-side')).toHaveTextContent('Offense');
     expect(screen.getByTestId('btn-preview')).toBeInTheDocument();

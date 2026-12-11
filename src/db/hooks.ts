@@ -1,9 +1,10 @@
 /**
  * Live-query hooks for components (dexie-react-hooks useLiveQuery over the repositories).
- * Each returns undefined while loading.
+ * Each returns undefined while loading. Every query re-runs when the active space changes (FR-SYNC-02).
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Athlete, DbSnapshot, ID, Install, Lineup, Matchup, Play, Settings } from '@/domain/types';
+import { useActiveSpaceId } from './activeSpace';
 import { athletesRepo } from './repos/athletes';
 import { loadDbSnapshot, loadMatchupBundle, type MatchupBundle } from './repos/bundle';
 import { installsRepo } from './repos/installs';
@@ -11,52 +12,73 @@ import { lineupsRepo } from './repos/lineups';
 import { matchupsRepo } from './repos/matchups';
 import { playsRepo } from './repos/plays';
 import { settingsRepo } from './repos/settings';
+import { getSpaceKind, type SpaceKindOrLocal } from './spaces';
 
 export function usePlays(): Play[] | undefined {
-  return useLiveQuery(() => playsRepo.list(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => playsRepo.list(), [space]);
 }
 /** null when the play does not exist. */
 export function usePlay(id: ID | undefined): Play | null | undefined {
+  const space = useActiveSpaceId();
   const found = useLiveQuery(
     async () => (id === undefined ? null : ((await playsRepo.get(id)) ?? null)),
-    [id],
+    [id, space],
   );
   return id === undefined ? null : found;
 }
 export function useAllTags(): string[] | undefined {
-  return useLiveQuery(() => playsRepo.allTags(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => playsRepo.allTags(), [space]);
 }
 export function useMatchups(): Matchup[] | undefined {
-  return useLiveQuery(() => matchupsRepo.list(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => matchupsRepo.list(), [space]);
 }
 export function useMatchupBundle(id: ID | undefined): MatchupBundle | undefined {
-  const bundle = useLiveQuery(async () => (id === undefined ? undefined : await loadMatchupBundle(id)), [id]);
+  const space = useActiveSpaceId();
+  const bundle = useLiveQuery(
+    async () => (id === undefined ? undefined : await loadMatchupBundle(id)),
+    [id, space],
+  );
   return id === undefined ? undefined : bundle;
 }
 export function useMatchupCountByPlay(): Record<ID, number> | undefined {
-  return useLiveQuery(() => matchupsRepo.countByPlay(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => matchupsRepo.countByPlay(), [space]);
 }
 export function useInstalls(): Install[] | undefined {
-  return useLiveQuery(() => installsRepo.list(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => installsRepo.list(), [space]);
 }
 /** null when the install does not exist. */
 export function useInstall(id: ID | undefined): Install | null | undefined {
+  const space = useActiveSpaceId();
   const found = useLiveQuery(
     async () => (id === undefined ? null : ((await installsRepo.get(id)) ?? null)),
-    [id],
+    [id, space],
   );
   return id === undefined ? null : found;
 }
 export function useAthletes(): Athlete[] | undefined {
-  return useLiveQuery(() => athletesRepo.list(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => athletesRepo.list(), [space]);
 }
 export function useLineups(): Lineup[] | undefined {
-  return useLiveQuery(() => lineupsRepo.list(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => lineupsRepo.list(), [space]);
 }
 /** Stored settings or defaults. */
 export function useSettings(): Settings | undefined {
-  return useLiveQuery(() => settingsRepo.getOrDefault(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => settingsRepo.getOrDefault(), [space]);
 }
 export function useDbSnapshot(): DbSnapshot | undefined {
-  return useLiveQuery(() => loadDbSnapshot(), []);
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => loadDbSnapshot(), [space]);
+}
+/** Kind of the active space ('local', 'personal' or 'team'); undefined while loading. */
+export function useActiveSpaceKind(): SpaceKindOrLocal | undefined {
+  const space = useActiveSpaceId();
+  return useLiveQuery(() => getSpaceKind(space), [space]);
 }

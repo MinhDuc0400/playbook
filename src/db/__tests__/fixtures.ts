@@ -101,3 +101,8 @@ export function makeInstall(id: ID, matchupIds: ID[], over: Partial<Install> = {
 export function makeSettings(over: Partial<Settings> = {}): Settings {
   return { ...createDefaultSettings(), ...over };
 }
+
+/** What the repos return for a record of the `local` space (FR-SYNC-02 stamps `spaceId`). */
+export function local<T extends object>(rec: T): T & { spaceId: 'local' } {
+  return { ...rec, spaceId: 'local' };
+}

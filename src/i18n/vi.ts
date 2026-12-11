@@ -26,6 +26,7 @@ import { tools } from './vi/tools';
 import { openWindows } from './vi/openWindows';
 import { freestyle } from './vi/freestyle';
 import { wristband } from './vi/wristband';
+import { pwa } from './vi/pwa';
 
 export const vi = {
   common,
@@ -52,6 +53,7 @@ export const vi = {
   exportx,
   freestyle,
   wristband,
+  pwa,
 } as const;
 export const t = vi;
 export type Strings = typeof vi;

@@ -5,6 +5,7 @@ import { t } from '@/i18n/vi';
 import { bootstrap } from './bootstrap';
 import { createAppRouter } from './router';
 import { useApplyTheme } from './theme';
+import { UpdateBanner } from './UpdateBanner';
 
 function ThemeApplier(): null {
   useApplyTheme();
@@ -21,6 +22,7 @@ export function App(): JSX.Element {
   return (
     <>
       <ThemeApplier />
+      <UpdateBanner />
       <RouterProvider router={router} />
     </>
   );

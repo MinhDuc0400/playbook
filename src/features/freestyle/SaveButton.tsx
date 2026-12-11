@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { matchupsRepo, playsRepo } from '@/db/repos';
+import { stripMeta, type Stored } from '@/domain/spaces';
 import type { Play } from '@/domain/types';
 import { createMatchup } from '@/features/matchup/buildSimInput';
 import { t } from '@/i18n/vi';
@@ -17,9 +18,11 @@ export function freestyleName(now: number): string {
   return `${t.freestyle.boardName} ${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** A new record: no sync meta of the source (it lands in the active space). */
 function fresh(src: Play, name: string, now: number): Play {
   const tags = src.tags.includes('freestyle') ? src.tags : [...src.tags, 'freestyle'];
-  return { ...structuredClone(src), id: nanoid(), name, tags, createdAt: now, updatedAt: now };
+  const plain = stripMeta(src as Stored<Play>);
+  return { ...structuredClone(plain), id: nanoid(), name, tags, createdAt: now, updatedAt: now };
 }
 
 export function SaveButton({ btnClass }: { btnClass: string }): JSX.Element {

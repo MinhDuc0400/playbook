@@ -762,3 +762,56 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   without a reload. There is no `skipWaiting`, so a later version still waits for the user's "update" prompt
   (`registerType: 'prompt'`, `src/app/pwa.ts`). Every JS chunk is in the precache manifest (`globPatterns`).
 - Code: `server/sync/`, `src/sync/`, `src/store/syncStore.ts`, `pwa.config.ts`. SRS §16 (FR-SYNC-04) points here.
+
+## D-74 Team rules as built (Phase 14, T14.17–T14.22, checked end to end in T14.I3)
+- Context: D-71 and the spec describe the team plan. This records what was built and tested against the real
+  server: `src/sync/__tests__/realServerTeams.test.ts` (the browser API client and sync engine over the in-process
+  server app) and e2e `23-teams` (an owner and a member, two browser contexts of two test users).
+- **Roles** are `owner` and `member`. Any signed-in user can create a team (name trimmed, 1 to 60 characters,
+  create answers 201 with the new space) and becomes its owner. The owner renames, deletes, invites and removes
+  members; a member can leave. The owner can neither leave nor be removed (409 `conflict`).
+- **Status codes.** A caller who is not a member of a live team gets 404 `not-found` on every team route, so a
+  team id reveals nothing. A member calling an owner action gets 403 `forbidden`. Lists answer JSON arrays;
+  delete team, remove member, leave and revoke invite answer 204; rename answers 200 with the space (the client
+  ignores the body).
+- **Delete is soft.** `spaces.deleted_at` is set once; records and memberships are kept, and every live share link
+  of the team is revoked in the same transaction. A deleted team answers like a missing one (404), and members'
+  clients drop it on their next pull.
+- **Invite links.** 32 random bytes (base64url), stored only as a SHA-256 hash; the URL `/join/<token>` is returned
+  once, by create (201). The list answers `url: ''` and the client drops the field. A link is valid 7 days and
+  has unlimited uses until revoked; `uses` counts only joins that added a member (accepting twice changes
+  nothing). A revoked or expired link, or one of a deleted team, answers 410 `gone`; an unknown token 404. A removed
+  member can rejoin with a link that is still valid.
+- **Write rights** use one rule, `canWriteRecord` (`src/api/permissions.ts`), on both sides: personal always; team
+  owner always; a member only for new records or records whose stored `createdBy` is theirs, never `settings`.
+  The server reads `createdBy` from the stored row (never from the push), and stamps it with the session user on
+  insert. A refused change answers HTTP 200 with `rejected [{ id, reason: 'forbidden', current }]`, where
+  `current` is the stored record. The client turns a refused edit of an existing record into a "(bản của tôi)" copy
+  in the personal space and takes the team copy back (D-73).
+- **Read-only UI.** A team record the user may not write opens read-only: the editor shows "Play của <tên> —
+  Nhân bản về của tôi để sửa" with the copy-out button, disables its tools and turns auto-save off; the matchup
+  page disables the controls that save; the card's delete explains that only the creator or the owner may delete.
+  While the rights are loading (session snapshot, `spaces` row) the editor and matchup page stay on "loading" and
+  the editor store refuses edits, so no write can slip through before the rule answers.
+- **Copy rules** (`planCopy` in `src/domain/copy.ts`, applied by `src/db/repos/copy.ts`):
+  - closure: a play copies itself; a matchup copies its two plays, its lineups and their athletes; an install
+    copies its matchups and everything they need;
+  - matching: two records are the same when one is the other's origin, either way, or they share an origin. A
+    matched dependency is reused, not copied again;
+  - "Đưa vào đội" shows only in the personal space (the team picker shows even with one team). When the team
+    already holds a match the user may write, it asks "Cập nhật bản trong đội" or "Thêm bản mới". Update keeps the
+    match's id, `createdBy`, `originId` and version, and lists matched dependencies the user may not write, which
+    stay as they are. When the match is another member's, a new copy is added with a notice. The user stays in the
+    personal space;
+  - "Nhân bản về của tôi" shows in a team, always adds a new copy, switches to "Của tôi" and opens it;
+  - new copies get new ids, rewritten references, `originId` = source id and no `createdBy`: the server stamps the
+    pushing user.
+- **Removal on the client.** When a pull no longer lists a team (left, removed, deleted), the space-removal path of
+  D-73 runs: pending puts become "(bản của tôi)" copies in the personal space, the team's rows go, a
+  "Đã rời không gian: <tên>" notice shows, and the active space moves to "Của tôi". A push of a removed member
+  answers `not-member`; that refusal is quiet because the pull that follows removes the space with its own notice.
+- **Known gaps.** Roster records (athletes, lineups) of another member are not read-only in the UI for members.
+  The server still refuses the edit, and the client keeps it as a "(bản của tôi)" copy. The owner's open team page
+  does not refresh its member list when someone joins; it shows on the next visit.
+- Code: `server/teams/`, `src/api/permissions.ts`, `src/features/team/`, `src/db/permissions.ts`,
+  `src/db/repos/copy.ts`, `src/domain/copy.ts`. SRS §16 (FR-TEAM) points here.

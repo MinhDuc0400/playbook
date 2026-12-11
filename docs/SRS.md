@@ -1158,6 +1158,8 @@ Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-11-teams-sync-design.
 
 Luật sync đã làm (version check, bản "(xung đột)", cursor, trigger, nhắc tải lại khi app cũ, đăng nhập lần đầu, đăng xuất): xem D-73.
 
+Luật đội đã làm (vai trò owner/member, mã lỗi 404/403, xóa đội mềm, link mời, quyền sửa theo `createdBy`, UI chỉ-đọc, luật copy, khi bị xóa khỏi đội): xem D-74.
+
 ## 17. Câu hỏi mở
 
 Cần chốt trước phase 0. Chưa chốt thì dùng giá trị mặc định đã ghi trong tài liệu.

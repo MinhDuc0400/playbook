@@ -154,6 +154,17 @@ Live tracker. Status: todo / in progress / review / done.
     removed.
   - Tests: unit 2044 passed (194 files); e2e 87 passed, 11 skipped, 2 failed (only the known `05-player-level`).
   - Next: phase 3 (teams).
+- Phase 3 (teams) done. BE track T14.17–T14.19 (teams, members, invite links, team write rights in push) and FE
+  track T14.20–T14.22 (space switcher, team and join pages, read-only records, "Đưa vào đội" / "Nhân bản về của
+  tôi") merged in T14.I3. T14.I3 adds e2e `23-teams` (an owner and a member, two browser contexts of two test users
+  against the local API: create a team and an invite link, join through `/join/<token>`, the owner's play shows
+  read-only with the banner, the member's direct push of it is refused as `forbidden` with `current`, copy out, edit
+  and copy back in as a new play, then removal drops the team with a notice and keeps a pending edit as "(bản của
+  tôi)") and `src/sync/__tests__/realServerTeams.test.ts` (API client and engine against the in-process server:
+  every team route's shape and status code, and removal with a pending edit). No product fix was needed. Team
+  rules as built: D-74. Tests: unit 2182 passed (210 files); e2e 89 passed, 11 skipped, 2 failed (only the known
+  `05-player-level`, chromium and webkit).
+  - Next: phase 4 (share links).
 
 ### Checklist phía người dùng (Phase 14, agent không chạy)
 

@@ -88,17 +88,7 @@ function match(
  * Routes whose task has not landed yet answer 501 until their module registers the real handler.
  * Listed by name on purpose: a new `API` key with neither a handler nor an entry here makes createApp throw.
  */
-const PENDING_ROUTES: readonly RouteKey[] = [
-  'createInvite',
-  'listInvites',
-  'revokeInvite',
-  'previewInvite',
-  'acceptInvite',
-  'createShare',
-  'myShares',
-  'revokeShare',
-  'publicShare',
-];
+const PENDING_ROUTES: readonly RouteKey[] = ['createShare', 'myShares', 'revokeShare', 'publicShare'];
 const notImplemented: Handler = () => Promise.resolve(json({}, 501));
 registerRoutes(Object.fromEntries(PENDING_ROUTES.map((key) => [key, notImplemented])));
 

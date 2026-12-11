@@ -408,24 +408,50 @@ describe('copy closure, origin matching and rekey (FR-TEAM-05)', () => {
     expect(plan.update.matchups[0]!.defensePlayId).toBe('tp2');
     expect(plan.create.plays).toEqual([]);
     expect(plan.reuse).toEqual({ p1: 'tp1' });
+
+    // The root's own match unwritable: update is not offered, and no partial plan is produced.
+    expect(() =>
+      planCopy({
+        root: { kind: 'matchup', id: 'm1' },
+        src,
+        target,
+        targetSpaceId: 'team',
+        userId: 'u2',
+        mode: 'update',
+        canWrite: (r) => r.createdBy === 'u2',
+        newId: counter('n'),
+        now: 500,
+      }),
+    ).toThrow();
   });
 
   it('T-SYNC-30 rekey replaces seed ids and rewrites references', () => {
     const nano = (i: number, k: string): ID => `${k}${String(i).padStart(20, '0')}`;
+    // Three id styles. Expected rule, written independently of the implementation: only 'nano' ids are kept;
+    // every `seed-…` id is replaced, including 21-character ones that look like a nanoid.
     // Seed ids deliberately repeat across kinds ('seed-0' can be a play and an athlete).
-    const idArb = (k: string) => (i: number, seed: boolean) => (seed ? `seed-${i}` : nano(i, k));
+    type Style = 'seed' | 'seed21' | 'nano';
+    const style = fc.constantFrom<Style>('seed', 'seed21', 'nano');
+    const portable = new Set<ID>();
+    const idArb = (k: string) => (i: number, st: Style) => {
+      if (st === 'seed') return `seed-${i}`;
+      if (st === 'seed21') return `seed-x${String(i).padStart(15, '0')}`; // 21 chars, nanoid-shaped
+      const id = nano(i, k);
+      portable.add(id);
+      return id;
+    };
     const spec = fc.record({
-      plays: fc.array(fc.boolean(), { minLength: 1, maxLength: 5 }),
-      athletes: fc.array(fc.boolean(), { maxLength: 5 }),
+      plays: fc.array(style, { minLength: 1, maxLength: 5 }),
+      athletes: fc.array(style, { maxLength: 5 }),
       lineups: fc.array(
-        fc.tuple(fc.boolean(), fc.array(fc.option(fc.nat(), { nil: undefined }), { maxLength: 4 })),
+        fc.tuple(style, fc.array(fc.option(fc.nat(), { nil: undefined }), { maxLength: 4 })),
         {
           maxLength: 3,
         },
       ),
       matchups: fc.array(
         fc.tuple(
-          fc.boolean(),
+          style,
           fc.nat(),
           fc.nat(),
           fc.option(fc.nat(), { nil: undefined }),
@@ -433,11 +459,12 @@ describe('copy closure, origin matching and rekey (FR-TEAM-05)', () => {
         ),
         { maxLength: 4 },
       ),
-      installs: fc.array(fc.tuple(fc.boolean(), fc.array(fc.nat(), { maxLength: 4 })), { maxLength: 3 }),
+      installs: fc.array(fc.tuple(style, fc.array(fc.nat(), { maxLength: 4 })), { maxLength: 3 }),
     });
 
     fc.assert(
       fc.property(spec, (s) => {
+        portable.clear();
         const pick = <T>(arr: T[], n: number): T | undefined =>
           arr.length ? arr[n % arr.length] : undefined;
         const plays = s.plays.map((seed, i) => play(idArb('P')(i, seed)));
@@ -464,13 +491,12 @@ describe('copy closure, origin matching and rekey (FR-TEAM-05)', () => {
         expect(JSON.stringify(recs)).toBe(before);
 
         const tables = ['plays', 'matchups', 'installs', 'lineups', 'athletes'] as const;
-        const isNano = (id: ID) => /^[A-Za-z0-9_-]{21}$/.test(id);
         for (const t of tables) {
           const a = recs[t] as { id: ID }[];
           const b = out[t] as { id: ID }[];
           expect(b).toHaveLength(a.length);
           a.forEach((r, i) => {
-            if (isNano(r.id)) expect(b[i]!.id).toBe(r.id);
+            if (portable.has(r.id)) expect(b[i]!.id).toBe(r.id);
             else {
               expect(b[i]!.id).not.toBe(r.id);
               expect(idMap[r.id]).toBeDefined();

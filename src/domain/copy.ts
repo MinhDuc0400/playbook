@@ -142,10 +142,12 @@ function setOrDelete<K extends 'createdBy' | 'originId' | 'version'>(
 /**
  * Plans copying `root` and its closure into `targetSpaceId`.
  * - 'new': matched dependencies are reused; the rest (always including the root) are created with new ids.
- * - 'update': the root must have a match. Matched records the user may write are overwritten in place (id,
+ * - 'update': the root must have a match the user may write (throws otherwise). Matched records the user may write are overwritten in place (id,
  *   createdBy, originId, spaceId, createdAt and version of the match kept); unwritable ones are left as they are
  *   and listed in `blocked`. Unmatched records are created as in 'new'.
- * `reuse` maps source id → target id for every closure record that is referenced but not written.
+ * `reuse` maps source id → target id for every closure record that is referenced but not written. It is keyed by
+ * source id only: ids are unique across kinds.
+ * Copies are shallow; callers must not mutate the returned nested objects (they are shared with `src`).
  */
 export function planCopy(a: {
   root: RecordRef;
@@ -185,11 +187,15 @@ export function planCopy(a: {
       }
       maps[t].set(r.id, matchId);
       const match = targetRows.find((x) => x.id === matchId)!;
-      if (a.mode === 'update' && a.canWrite({ ...match, kind: KIND_OF_TABLE[t] })) {
-        toUpdate[t].push([r, match]);
-        continue;
+      if (a.mode === 'update') {
+        if (a.canWrite({ ...match, kind: KIND_OF_TABLE[t] })) {
+          toUpdate[t].push([r, match]);
+          continue;
+        }
+        // Update is offered only when the root's match is writable; never plan a half-applied update.
+        if (isRoot) throw new Error(`planCopy: may not write ${a.root.kind} ${matchId}, the match to update`);
+        plan.blocked.push({ kind: KIND_OF_TABLE[t], id: matchId });
       }
-      if (a.mode === 'update') plan.blocked.push({ kind: KIND_OF_TABLE[t], id: matchId });
       plan.reuse[r.id] = matchId;
     }
   });
@@ -232,15 +238,24 @@ export function planCopy(a: {
 const NANOID = /^[A-Za-z0-9_-]{21}$/;
 
 /**
- * Gives a new id to every record whose id fails `keep` (default: keep nanoid-looking ids) and rewrites every
+ * True for an id that can go to a synced space as it is: nanoid-shaped and not a built-in seed id. Seed ids
+ * (`seed-…`) are fixed, so every user has the same ones; one of them is itself 21 characters long.
+ */
+export function isPortableId(id: string): boolean {
+  return NANOID.test(id) && !id.startsWith('seed-');
+}
+
+/**
+ * Gives a new id to every record whose id fails `keep` (default: `isPortableId`) and rewrites every
  * reference inside `recs`. References to ids outside `recs` stay as they are. Meta (incl. originId) is untouched.
- * `idMap` is old id → new id of the re-keyed records. It is flat: if two kinds share an old id the last one wins
- * there, but the records themselves are rewritten per kind.
+ * `idMap` is old id → new id of the re-keyed records, keyed by source id only: ids are unique across kinds (if two
+ * kinds did share an old id the last one would win there; the records themselves are still rewritten per kind).
+ * Copies are shallow; callers must not mutate the returned nested objects (they are shared with `recs`).
  */
 export function rekeyRecords(
   recs: SpaceRecords,
   newId: () => ID,
-  keep: (id: ID) => boolean = (id) => NANOID.test(id),
+  keep: (id: ID) => boolean = isPortableId,
 ): { recs: SpaceRecords; idMap: Record<ID, ID> } {
   const maps = emptyMaps();
   const idMap: Record<ID, ID> = {};

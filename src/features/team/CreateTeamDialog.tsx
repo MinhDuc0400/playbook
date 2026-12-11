@@ -17,29 +17,41 @@ export function CreateTeamDialog({ open, onClose, api, onCreated }: CreateTeamDi
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Set once the server created the team. A submit after "not ready" only retries entering it: createTeam is
+   * never called twice from one dialog (no duplicate team).
+   */
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const valid = validTeamName(name);
 
   const close = (): void => {
     if (busy) return;
     setName('');
     setError(null);
+    setCreatedId(null);
     onClose();
   };
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
-    if (!valid || busy) return;
+    if ((!valid && !createdId) || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const space = await api.createTeam(valid);
-      if (!(await enterSpace(api, space.id))) {
+      let id = createdId;
+      if (id === null && valid) {
+        id = (await api.createTeam(valid)).id;
+        setCreatedId(id);
+      }
+      if (id === null) return;
+      if (!(await enterSpace(api, id))) {
         setError(t.team.errors.notReady);
         return;
       }
       setName('');
+      setCreatedId(null);
       onClose();
-      onCreated(space.id);
+      onCreated(id);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -55,6 +67,7 @@ export function CreateTeamDialog({ open, onClose, api, onCreated }: CreateTeamDi
           value={name}
           maxLength={TEAM_NAME_MAX}
           autoComplete="off"
+          readOnly={createdId !== null}
           onChange={(e) => setName(e.target.value)}
         />
         {error ? (
@@ -66,7 +79,7 @@ export function CreateTeamDialog({ open, onClose, api, onCreated }: CreateTeamDi
           <Button onClick={close} disabled={busy}>
             {t.team.create.cancel}
           </Button>
-          <Button type="submit" variant="primary" disabled={!valid || busy}>
+          <Button type="submit" variant="primary" disabled={(!valid && !createdId) || busy}>
             {t.team.create.submit}
           </Button>
         </div>

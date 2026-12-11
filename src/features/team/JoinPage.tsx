@@ -1,6 +1,6 @@
 /**
- * `/join/<token>` (FR-TEAM-03). Signed out: "Đăng nhập để tham gia" (Google sign-in comes back here; the token is
- * also kept in sessionStorage). Signed in: preview "Tham gia <tên đội>" → accept → session refresh + sync →
+ * `/join/<token>` (FR-TEAM-03). Signed out: "Đăng nhập để tham gia" (Google sign-in comes back here; clicking it
+ * also keeps the token in sessionStorage). Signed in: preview "Tham gia <tên đội>" → accept → session refresh + sync →
  * the team is the active space → playbook. Already a member: "Mở đội". 410 → gone, offline → offline message.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -27,7 +27,6 @@ export default function JoinPage({ api: injected }: { api?: AppApi } = {}): JSX.
   const status = session.status;
 
   useEffect(() => {
-    if (status === 'signed-out') rememberJoinToken(token);
     if (status !== 'signed-in') return;
     clearPendingJoin();
     let live = true;
@@ -68,6 +67,8 @@ export default function JoinPage({ api: injected }: { api?: AppApi } = {}): JSX.
     setActionError(null);
     try {
       await open(spaceId);
+    } catch (e) {
+      setActionError(errorText(e, 'join'));
     } finally {
       setBusy(false);
     }
@@ -80,7 +81,14 @@ export default function JoinPage({ api: injected }: { api?: AppApi } = {}): JSX.
       <>
         <p>{t.team.join.signInHint}</p>
         <div>
-          <Button variant="primary" onClick={() => void signIn()}>
+          <Button
+            variant="primary"
+            onClick={() => {
+              // only a deliberate sign-in from this page brings the app back here afterwards
+              rememberJoinToken(token);
+              void signIn();
+            }}
+          >
             {t.team.join.signIn}
           </Button>
         </div>

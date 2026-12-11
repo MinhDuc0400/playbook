@@ -104,6 +104,11 @@ function Members({
     void load();
   }, [load]);
 
+  const closeRemove = (): void => {
+    setRemoving(null);
+    action.clear();
+  };
+
   const remove = async (): Promise<void> => {
     const target = removing;
     if (!target) return;
@@ -140,18 +145,11 @@ function Members({
           ))}
         </ul>
       ) : null}
-      <Dialog
-        open={removing !== null}
-        onClose={() => {
-          setRemoving(null);
-          action.clear();
-        }}
-        title={t.team.page.removeConfirm.title}
-      >
+      <Dialog open={removing !== null} onClose={closeRemove} title={t.team.page.removeConfirm.title}>
         <p className="mb-4 text-sm">{t.team.page.removeConfirm.message(removing?.name ?? '')}</p>
         <Alert text={action.error} />
         <div className="mt-2 flex flex-wrap justify-end gap-2">
-          <Button onClick={() => setRemoving(null)}>{t.team.page.removeConfirm.cancel}</Button>
+          <Button onClick={closeRemove}>{t.team.page.removeConfirm.cancel}</Button>
           <Button variant="danger" disabled={action.busy} onClick={() => void remove()}>
             {t.team.page.removeConfirm.confirm}
           </Button>
@@ -168,7 +166,8 @@ function formatDate(iso: string): string {
 
 function Invites({ api, spaceId }: { api: AppApi; spaceId: string }): JSX.Element {
   const [invites, setInvites] = useState<ListedInvite[] | null>(null);
-  const [created, setCreated] = useState<string | null>(null);
+  /** The one-time URL of the invite created last (`id` to drop it when that invite is revoked). */
+  const [created, setCreated] = useState<{ id: string; url: string } | null>(null);
   const [copy, setCopy] = useState<'idle' | 'copied' | 'fallback'>('idle');
   const urlRef = useRef<HTMLInputElement>(null);
   const action = useAction();
@@ -186,7 +185,7 @@ function Invites({ api, spaceId }: { api: AppApi; spaceId: string }): JSX.Elemen
   const create = (): Promise<boolean> =>
     action.run(async () => {
       const inv = await api.createInvite(spaceId);
-      setCreated(inv.url);
+      setCreated({ id: inv.id, url: inv.url });
       setCopy('idle');
       await load();
     });
@@ -194,13 +193,14 @@ function Invites({ api, spaceId }: { api: AppApi; spaceId: string }): JSX.Elemen
   const revoke = (id: string): Promise<boolean> =>
     action.run(async () => {
       await api.revokeInvite(spaceId, id);
+      setCreated((c) => (c?.id === id ? null : c));
       await load();
     });
 
   const copyUrl = async (): Promise<void> => {
     if (!created) return;
     try {
-      await navigator.clipboard.writeText(created);
+      await navigator.clipboard.writeText(created.url);
       setCopy('copied');
     } catch {
       urlRef.current?.focus();
@@ -224,7 +224,7 @@ function Invites({ api, spaceId }: { api: AppApi; spaceId: string }): JSX.Elemen
               <TextInput
                 ref={urlRef}
                 label={t.team.page.inviteUrl}
-                value={created}
+                value={created.url}
                 readOnly
                 onFocus={(e) => e.currentTarget.select()}
               />

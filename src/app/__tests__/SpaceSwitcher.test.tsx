@@ -10,7 +10,7 @@ import { makePlay } from '@/db/__tests__/fixtures';
 import PlaybookPage from '@/features/playbook/PlaybookPage';
 import { settleTeamActions } from '@/features/team/teamActions';
 import { t } from '@/i18n/vi';
-import { createApiClient } from '@/sync/apiClient';
+import { createApiClient, OfflineError, type AppApi } from '@/sync/apiClient';
 import { refreshSession, resetSession } from '@/sync/session';
 import { createFakeApi } from '@/sync/__tests__/fakeApi';
 import { SpaceSwitcher } from '../SpaceSwitcher';
@@ -31,8 +31,11 @@ function Where(): JSX.Element {
   return <div data-testid="where">{l.pathname}</div>;
 }
 
-function mount(fake: ReturnType<typeof createFakeApi>, path = '/') {
-  const api = createApiClient(fake.fetch);
+function mount(
+  fake: ReturnType<typeof createFakeApi>,
+  path = '/',
+  api: AppApi = createApiClient(fake.fetch),
+) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <SpaceSwitcher api={api} />
@@ -174,9 +177,49 @@ describe('SpaceSwitcher', () => {
     await user.type(within(dialog).getByLabelText(t.team.create.name), 'Ravens');
 
     fake.state.user = null; // the session expired on the server
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await user.click(submit);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(t.team.errors.generic);
+    expect(warn).toHaveBeenCalledWith('team action failed', expect.objectContaining({ status: 401 }));
+    warn.mockRestore();
     expect(getActiveSpaceId()).toBe(ME);
     expect(fake.state.spaces.some((s) => s.kind === 'team')).toBe(false);
+  });
+
+  it('a retry after "not ready" only re-enters the created team, never creates a second one', async () => {
+    const fake = createFakeApi({ user: USER });
+    await act(async () => {
+      await refreshSession(fake);
+    });
+    setActiveSpaceId(ME);
+    const real = createApiClient(fake.fetch);
+    let meFails = 1;
+    const api: AppApi = {
+      ...real,
+      me: async () => {
+        if (meFails-- > 0) throw new OfflineError(); // the refresh right after create falls back offline
+        return real.me();
+      },
+    };
+    mount(fake, '/', api);
+    const user = userEvent.setup();
+    const select = await screen.findByRole('combobox', { name: t.team.switcher.label });
+    await waitFor(() => expect(options()).toContain(t.team.switcher.create));
+    await user.selectOptions(select, screen.getByRole('option', { name: t.team.switcher.create }));
+    const dialog = await screen.findByRole('dialog', { name: t.team.create.title });
+    await user.type(within(dialog).getByLabelText(t.team.create.name), 'Ravens');
+    const submit = within(dialog).getByRole('button', { name: t.team.create.submit });
+
+    await user.click(submit);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(t.team.errors.notReady);
+    expect(getActiveSpaceId()).toBe(ME);
+    expect(fake.state.spaces.filter((s) => s.kind === 'team')).toHaveLength(1);
+
+    await user.click(submit);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const teams = fake.state.spaces.filter((s) => s.kind === 'team');
+    expect(teams).toHaveLength(1);
+    expect(getActiveSpaceId()).toBe(teams[0]!.id);
+    expect(screen.getByTestId('where')).toHaveTextContent(`/team/${teams[0]!.id}`);
   });
 });

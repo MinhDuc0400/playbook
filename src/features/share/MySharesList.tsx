@@ -1,6 +1,7 @@
 /**
  * "Link chia sẻ của tôi" (FR-SHR-01, FR-SHR-02): my active share links, newest first, with title (opens the link),
- * kind, creation date and "Thu hồi" (confirm step; the row goes once the server agreed). With `spaceId` only that
+ * kind, creation date and "Thu hồi" (confirm step; the row goes once the server agreed, or when the server says the
+ * link is not there any more, 404). With `spaceId` only that
  * space's links (team page); with `showSpace` each row names its space (Settings, across spaces). The server lists
  * only the caller's own links, so a team owner sees theirs, not the members'.
  */
@@ -9,7 +10,7 @@ import type { ShareInfo, SpaceInfo } from '@/api/contract';
 import { Button, Dialog } from '@/components/ui';
 import type { SpaceId } from '@/domain/spaces';
 import { t } from '@/i18n/vi';
-import { createApiClient, type ShareApi } from '@/sync/apiClient';
+import { ApiHttpError, createApiClient, type ShareApi } from '@/sync/apiClient';
 import { useSession } from '@/sync/session';
 import { shareErrorText } from './shareActions';
 
@@ -49,6 +50,8 @@ export function MySharesList({ api: injected, spaceId, showSpace = false }: MySh
   const [revoking, setRevoking] = useState<ShareInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A revoke found the link already gone (404) and dropped its row. */
+  const [goneNotice, setGoneNotice] = useState(false);
   const l = t.share.list;
 
   useEffect(() => {
@@ -79,12 +82,19 @@ export function MySharesList({ api: injected, spaceId, showSpace = false }: MySh
     if (!target || busy) return;
     setBusy(true);
     setError(null);
-    try {
-      await api.revokeShare(target.id);
+    setGoneNotice(false);
+    const drop = (): void => {
       setShares((list) => list?.filter((s) => s.id !== target.id) ?? null);
       setRevoking(null);
+    };
+    try {
+      await api.revokeShare(target.id);
+      drop();
     } catch (e) {
-      setError(shareErrorText(e, 'revoke'));
+      if (e instanceof ApiHttpError && e.status === 404) {
+        drop(); // the link is gone for me anyway (unknown, or I left the team)
+        setGoneNotice(true);
+      } else setError(shareErrorText(e, 'revoke'));
     } finally {
       setBusy(false);
     }
@@ -103,6 +113,11 @@ export function MySharesList({ api: injected, spaceId, showSpace = false }: MySh
     <div className="flex flex-col gap-2">
       {spaceId ? <p className="text-xs text-slate-600 dark:text-slate-300">{l.onlyMine}</p> : null}
       <Alert text={loadError} />
+      {goneNotice ? (
+        <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
+          {l.goneRemoved}
+        </p>
+      ) : null}
       {shares === null && !loadError ? <p className="text-sm">{l.loading}</p> : null}
       {shares && shares.length === 0 ? (
         <p className="text-sm text-slate-600 dark:text-slate-300">{l.empty}</p>

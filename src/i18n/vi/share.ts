@@ -28,6 +28,7 @@ export const share = {
     kindInstall: 'Install',
     created: (date: string): string => `Tạo ngày ${date}`,
     revoke: 'Thu hồi',
+    goneRemoved: 'Link đó không còn trên máy chủ nên đã được bỏ khỏi danh sách.',
   },
   revokeConfirm: {
     title: 'Thu hồi link',
@@ -39,7 +40,7 @@ export const share = {
     offline: 'Không có mạng. Thử lại khi có kết nối.',
     unauthorized: 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.',
     notSynced:
-      'Không tạo được link: có mục chưa được đồng bộ lên máy chủ, đã bị xóa, hoặc quá 500 mục. Đợi đồng bộ xong rồi thử lại.',
+      'Không tạo được link: có mục chưa được đồng bộ lên máy chủ hoặc đã bị xóa. Đợi đồng bộ xong rồi thử lại.',
     forbidden: 'Bạn không có quyền làm việc này.',
     spaceNotFound: 'Không tìm thấy không gian này (có thể bạn không còn là thành viên).',
     shareNotFound: 'Không tìm thấy link (có thể đã bị thu hồi hoặc bạn không còn trong đội).',

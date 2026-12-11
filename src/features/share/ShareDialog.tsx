@@ -2,24 +2,39 @@
  * "Chia sẻ link" (FR-SHR-01, FR-SHR-03): a member shares selected plays or an install of the active space. Only in a
  * synced space and online; otherwise the button is disabled and says "Cần đăng nhập và có mạng". The dialog has the
  * title (default from the records, editable, 1–100 characters), the note that coach notes show in the link, and
- * "Tạo link" (blocked above 500 records, the server's limit); after that the URL with copy. Each create makes one link; the dialog then only offers copy and close.
+ * "Tạo link" (blocked above 500 records, the server's limit); after that the URL with copy. Each create makes one
+ * link; the dialog then only offers copy and close.
+ *
+ * The dialog shares what was selected when it opened (records and space are a snapshot) and closes if the active
+ * space changes. A 400 on create usually means a record was drawn but not pushed yet: one sync run, then one retry.
  */
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ShareKind } from '@/api/contract';
 import { Button, Dialog, TextInput, type ButtonSize } from '@/components/ui';
+import { useActiveSpaceId } from '@/db/activeSpace';
 import type { SpaceId } from '@/domain/spaces';
 import type { ID } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { copyText, type CopyResult } from '@/lib/copyText';
-import { createApiClient, type ShareApi } from '@/sync/apiClient';
+import { syncSoon } from '@/features/team/teamActions';
+import { ApiHttpError, createApiClient, type ApiClient, type ShareApi } from '@/sync/apiClient';
 import { SHARE_RECORDS_MAX, shareErrorText, useShareSpace, validShareTitle } from './shareActions';
+
+/** Create a share, and sync (the retry path) with the same client. */
+export type ShareSyncApi = ApiClient & ShareApi;
+
+interface OpenShare {
+  spaceId: SpaceId;
+  recordIds: readonly ID[];
+  defaultTitle: string;
+}
 
 export interface ShareButtonProps {
   kind: ShareKind;
   recordIds: readonly ID[];
   /** Initial title in the dialog; the user can edit it. */
   defaultTitle: string;
-  api?: ShareApi;
+  api?: ShareSyncApi;
   'data-testid'?: string;
   size?: ButtonSize;
 }
@@ -33,9 +48,17 @@ export function ShareButton({
   size = 'md',
 }: ShareButtonProps): JSX.Element {
   const spaceId = useShareSpace();
+  const active = useActiveSpaceId();
   const api = useMemo(() => injected ?? createApiClient(), [injected]);
-  /** The space the dialog was opened for (kept if the network drops meanwhile; the create then fails visibly). */
-  const [openFor, setOpenFor] = useState<SpaceId | null>(null);
+  /**
+   * What the dialog was opened for. Kept if the network drops meanwhile (the create then fails visibly); dropped as
+   * soon as the active space is another one, so the dialog never sends one space's ids under another's id.
+   */
+  const [open, setOpen] = useState<OpenShare | null>(null);
+  useEffect(() => {
+    if (open && open.spaceId !== active) setOpen(null);
+  }, [open, active]);
+  const showing = open && open.spaceId === active ? open : null;
   const hintId = useId();
   const unavailable = spaceId === null;
   return (
@@ -45,7 +68,9 @@ export function ShareButton({
         data-testid={testId}
         disabled={unavailable || recordIds.length === 0}
         aria-describedby={unavailable ? hintId : undefined}
-        onClick={() => setOpenFor(spaceId)}
+        onClick={() => {
+          if (spaceId) setOpen({ spaceId, recordIds: [...recordIds], defaultTitle });
+        }}
       >
         {t.share.button}
       </Button>
@@ -54,14 +79,14 @@ export function ShareButton({
           {t.share.needOnline}
         </span>
       ) : null}
-      {openFor ? (
+      {showing ? (
         <ShareDialog
           api={api}
-          spaceId={openFor}
+          spaceId={showing.spaceId}
           kind={kind}
-          recordIds={recordIds}
-          defaultTitle={defaultTitle}
-          onClose={() => setOpenFor(null)}
+          recordIds={showing.recordIds}
+          defaultTitle={showing.defaultTitle}
+          onClose={() => setOpen(null)}
         />
       ) : null}
     </>
@@ -69,7 +94,7 @@ export function ShareButton({
 }
 
 export interface ShareDialogProps {
-  api: ShareApi;
+  api: ShareSyncApi;
   spaceId: SpaceId;
   kind: ShareKind;
   recordIds: readonly ID[];
@@ -101,7 +126,16 @@ export function ShareDialog({
     setBusy(true);
     setError(null);
     try {
-      const share = await api.createShare({ spaceId, kind, recordIds: [...recordIds], title: valid });
+      const send = () => api.createShare({ spaceId, kind, recordIds: [...recordIds], title: valid });
+      let share;
+      try {
+        share = await send();
+      } catch (e) {
+        if (!(e instanceof ApiHttpError && e.status === 400)) throw e;
+        // probably drawn here and not pushed yet: one sync run (never throws), then one retry
+        await syncSoon(api);
+        share = await send();
+      }
       setUrl(share.url);
     } catch (e) {
       setError(shareErrorText(e, 'create'));
@@ -170,7 +204,9 @@ export function ShareDialog({
             </div>
             <Button onClick={() => void copyText(url, urlRef.current).then(setCopy)}>{d.copy}</Button>
           </div>
-          {copy === 'copied' ? <p className="text-sm text-green-700">{d.copied}</p> : null}
+          {copy === 'copied' ? (
+            <p className="text-sm text-green-700 dark:text-green-300">{d.copied}</p>
+          ) : null}
           {copy === 'fallback' ? <p className="text-sm">{d.copyFallback}</p> : null}
           <div className="flex justify-end">
             <Button onClick={close}>{d.close}</Button>

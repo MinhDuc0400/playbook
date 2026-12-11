@@ -15,7 +15,8 @@ import SettingsPage from '@/features/settings/SettingsPage';
 import TeamPage from '@/features/team/TeamPage';
 import { t } from '@/i18n/vi';
 import { useSyncStore } from '@/store/syncStore';
-import { createApiClient, OfflineError, type AppApi } from '@/sync/apiClient';
+import { settleTeamActions } from '@/features/team/teamActions';
+import { ApiHttpError, createApiClient, OfflineError, type AppApi } from '@/sync/apiClient';
 import { refreshSession, resetSession } from '@/sync/session';
 import { createFakeApi } from '@/sync/__tests__/fakeApi';
 import { ShareDialog } from '../ShareDialog';
@@ -48,10 +49,11 @@ async function signIn(fake: Fake, space = ME): Promise<void> {
 
 /** Plays stored locally (as a pull leaves them) and on the fake server. */
 async function seedPlays(fake: Fake, plays: { id: string; name: string }[], spaceId = ME): Promise<void> {
-  await putStored({
-    plays: plays.map((p) => ({ ...makePlay(p.id, { name: p.name }), spaceId, createdBy: 'u1', version: 1 })),
-  });
-  for (const p of plays) fake.seedRecord({ id: p.id, kind: 'play', spaceId });
+  for (const p of plays) {
+    const play = makePlay(p.id, { name: p.name });
+    const { version } = fake.seedRecord({ id: p.id, kind: 'play', spaceId, data: play });
+    await putStored({ plays: [{ ...play, spaceId, createdBy: 'u1', version }] });
+  }
 }
 
 function renderPlaybook(api: AppApi) {
@@ -79,7 +81,8 @@ beforeEach(async () => {
   useSyncStore.getState().reset();
   setActiveSpaceId(LOCAL_SPACE_ID);
 });
-afterEach(() => {
+afterEach(async () => {
+  await settleTeamActions(); // no background sync may outlive its test's database
   vi.restoreAllMocks();
   setActiveSpaceId(LOCAL_SPACE_ID);
 });
@@ -155,6 +158,23 @@ describe('ShareDialog (FR-SHR-01)', () => {
     expect(screen.getByText(s.needOnline)).toBeInTheDocument();
   });
 
+  it('Simple mode: no select toggle where sharing is not possible (local while signed in, offline)', async () => {
+    setFeatureOverride(false);
+    const { fake, api } = setup();
+    await signIn(fake, LOCAL_SPACE_ID);
+    await putStored({ plays: [{ ...makePlay('p1'), spaceId: LOCAL_SPACE_ID }] });
+    const view = renderPlaybook(api);
+    expect(await screen.findByTestId('card-p1')).toBeInTheDocument();
+    expect(screen.queryByTestId('pb-select-mode')).toBeNull();
+    view.unmount();
+    setActiveSpaceId(ME);
+    act(() => useSyncStore.setState({ state: 'offline' }));
+    await seedPlays(fake, [{ id: 'p2', name: 'Smash' }]);
+    renderPlaybook(api);
+    expect(await screen.findByTestId('card-p2')).toBeInTheDocument();
+    expect(screen.queryByTestId('pb-select-mode')).toBeNull();
+  });
+
   it('Simple mode: signed in, select mode offers share but not export', async () => {
     setFeatureOverride(false);
     const { fake, api } = setup();
@@ -220,7 +240,12 @@ describe('ShareDialog (FR-SHR-01)', () => {
     await putStored({
       installs: [{ ...makeInstall('i1', [], { name: 'Week 3' }), spaceId: ME, createdBy: 'u1', version: 1 }],
     });
-    fake.seedRecord({ id: 'i1', kind: 'install', spaceId: ME });
+    fake.seedRecord({
+      id: 'i1',
+      kind: 'install',
+      spaceId: ME,
+      data: makeInstall('i1', [], { name: 'Week 3' }),
+    });
     render(
       <MemoryRouter initialEntries={['/install/i1']}>
         <Routes>
@@ -299,28 +324,91 @@ describe('ShareDialog (FR-SHR-01)', () => {
     expect(within(d2).queryByText(s.dialog.tooMany)).toBeNull();
     await user.click(within(d2).getByRole('button', { name: s.dialog.create }));
     expect(await within(d2).findByRole('alert')).toHaveTextContent(s.errors.notSynced);
-    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(2); // the 400 is retried once after a sync
   });
 
-  it('a failed create shows the error (play not on the server yet → 400, offline)', async () => {
+  it('a play drawn but not pushed yet: the 400 runs a sync, which pushes it, and the retry succeeds', async () => {
     const { fake, api } = setup();
     await signIn(fake);
-    await seedPlays(fake, [{ id: 'p1', name: 'Mesh' }]);
-    // drawn locally, not pushed yet
-    await playsRepo.put(makePlay('fresh', { name: 'Fresh' }));
+    await playsRepo.put(makePlay('fresh', { name: 'Fresh' })); // drawn locally, still in the outbox
+    expect(fake.state.records.has('fresh')).toBe(false);
+    const create = vi.spyOn(api, 'createShare');
+    const push = vi.spyOn(api, 'push');
     const user = userEvent.setup();
     renderPlaybook(api);
     await selectPlays(user, ['fresh']);
     await user.click(shareButton());
     const d = await dialog();
     await user.click(within(d).getByRole('button', { name: s.dialog.create }));
-    expect(await within(d).findByRole('alert')).toHaveTextContent(s.errors.notSynced);
-    expect(within(d).queryByLabelText(s.dialog.url)).toBeNull();
+    const url = (await within(d).findByLabelText(s.dialog.url)) as HTMLInputElement;
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(push).toHaveBeenCalled();
+    expect(fake.state.records.get('fresh')).toMatchObject({ kind: 'play', spaceId: ME, deleted: false });
+    expect(fake.state.shares).toHaveLength(1);
+    expect(fake.state.shares[0]!.recordIds).toEqual(['fresh']);
+    expect(url.value).toBe(`https://flagbook.test/s/${fake.state.shares[0]!.id}`);
+    expect(within(d).queryByRole('alert')).toBeNull();
+  });
 
-    vi.spyOn(api, 'createShare').mockRejectedValueOnce(new OfflineError());
+  it('a failed create shows the error (still 400 after the sync, offline)', async () => {
+    const { fake, api } = setup();
+    await signIn(fake);
+    await seedPlays(fake, [{ id: 'p1', name: 'Mesh' }]);
+    const create = vi.spyOn(api, 'createShare');
+    create.mockRejectedValue(new ApiHttpError(400, 'bad-request'));
+    const user = userEvent.setup();
+    renderPlaybook(api);
+    await selectPlays(user, ['p1']);
+    await user.click(shareButton());
+    const d = await dialog();
+    await user.click(within(d).getByRole('button', { name: s.dialog.create }));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(s.errors.notSynced);
+    expect(create).toHaveBeenCalledTimes(2); // one retry, then the error stays
+    expect(within(d).queryByLabelText(s.dialog.url)).toBeNull();
+    create.mockReset();
+
+    create.mockRejectedValueOnce(new OfflineError());
     await user.click(within(d).getByRole('button', { name: s.dialog.create }));
     await waitFor(() => expect(within(d).getByRole('alert')).toHaveTextContent(s.errors.offline));
+    expect(create).toHaveBeenCalledTimes(1); // offline is not retried
     expect(fake.state.shares).toHaveLength(0);
+  });
+
+  it('the dialog keeps the selection it opened with and closes on a space switch', async () => {
+    const { fake, api } = setup();
+    fake.seedTeam({ id: 'team', name: 'Ravens' });
+    await signIn(fake);
+    await seedPlays(fake, [
+      { id: 'p1', name: 'Mesh' },
+      { id: 'p2', name: 'Smash' },
+    ]);
+    await seedPlays(fake, [{ id: 't1', name: 'Team play' }], 'team');
+    const create = vi.spyOn(api, 'createShare');
+    const user = userEvent.setup();
+    renderPlaybook(api);
+    await selectPlays(user, ['p1']);
+    await user.click(shareButton());
+    let d = await dialog();
+    // the selection behind the dialog changes: the dialog still shares what it opened with
+    fireEvent.click(screen.getByTestId('pb-select-p2'));
+    await user.click(within(d).getByRole('button', { name: s.dialog.create }));
+    await within(d).findByLabelText(s.dialog.url);
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ spaceId: ME, recordIds: ['p1'] }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(shareButton());
+    d = await dialog();
+    expect(within(d).getByLabelText(s.dialog.name)).toHaveValue(s.nPlays(2));
+    act(() => setActiveSpaceId('team'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // the selection and select mode are cleared in the new space
+    expect(await screen.findByTestId('card-t1')).toBeInTheDocument();
+    expect(screen.getByTestId('pb-select-mode')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('pb-select-t1')).toBeNull();
+    expect(create).toHaveBeenCalledTimes(1);
+    act(() => setActiveSpaceId(ME));
+    expect(screen.queryByRole('dialog')).toBeNull(); // switching back does not reopen it
   });
 });
 
@@ -414,7 +502,11 @@ describe('MySharesList (FR-SHR-01)', () => {
     await user.click(within(row).getByRole('button', { name: s.list.revoke }));
     confirm = await screen.findByRole('dialog', { name: s.revokeConfirm.title });
     await user.click(within(confirm).getByRole('button', { name: s.revokeConfirm.confirm }));
-    expect(await within(confirm).findByRole('alert')).toHaveTextContent(s.errors.shareNotFound);
+    // 404: the link is gone anyway, so the row goes and the list says why
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(1));
+    expect(list).not.toHaveTextContent('Team install');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(s.list.goneRemoved);
   });
 
   it('a failed load is visible; the list is hidden when signed out', async () => {

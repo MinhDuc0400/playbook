@@ -13,7 +13,7 @@ import { useInstall, useMatchups, usePlays } from '@/db/hooks';
 import { useCanWrite } from '@/db/permissions';
 import { installsRepo } from '@/db/repos/installs';
 import { CopyOutButton } from '@/features/team/CopyOutButton';
-import { ShareButton } from '@/features/share/ShareDialog';
+import { ShareButton, type ShareSyncApi } from '@/features/share/ShareDialog';
 import { installShareTitle } from '@/features/share/shareActions';
 import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
 import type { ID, Install } from '@/domain/types';
@@ -23,7 +23,6 @@ import { downloadBlob } from '@/lib/export/download';
 import { exportInstallPdf } from '@/lib/export/pdf';
 import { exportInstallBundle } from '@/lib/export/selective';
 import { serializeExport } from '@/lib/io/exportData';
-import type { ShareApi } from '@/sync/apiClient';
 import { addItems, moveItem, removeItem, setNote, sortedItems } from './items';
 import { MatchupPicker, matchupLabel } from './MatchupPicker';
 
@@ -37,7 +36,7 @@ function InstallEditor({
 }: {
   initial: Install;
   readOnly: boolean;
-  api?: ShareApi;
+  api?: ShareSyncApi;
 }): JSX.Element {
   const { advanced } = useFeatures();
   const [working, setWorking] = useState<Install>(initial);
@@ -248,7 +247,7 @@ function InstallEditor({
   );
 }
 
-export default function InstallDetailPage({ api }: { api?: ShareApi } = {}): JSX.Element {
+export default function InstallDetailPage({ api }: { api?: ShareSyncApi } = {}): JSX.Element {
   const { id } = useParams();
   const install = useInstall(id);
   const canWrite = useCanWrite(install);

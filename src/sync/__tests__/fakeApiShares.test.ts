@@ -75,6 +75,8 @@ describe('fake API shares (mirrors the share backend rules)', () => {
     expect(await status(api.createShare({ ...body, recordIds: ['p1', 'far'] }))).toBe(403);
     expect(await status(api.createShare({ ...body, spaceId: 'other', recordIds: ['far'] }))).toBe(404);
     expect(await status(api.createShare({ ...body, spaceId: 'local' }))).toBe(404);
+    // membership is checked before the body: a non-member with a bad body still gets 404
+    expect(await status(api.createShare({ ...body, spaceId: 'other', title: ' ', recordIds: [] }))).toBe(404);
     expect((await api.createShare({ ...body, kind: 'install', recordIds: ['i1'] })).kind).toBe('install');
     fake.state.user = null;
     expect(await status(api.createShare(body))).toBe(401);

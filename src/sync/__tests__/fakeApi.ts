@@ -6,7 +6,7 @@
  * write rights on push go through `canWriteRecord` with that role. Delete of an unknown record with a null base is reported as accepted with `version: 0` (accepted, nothing stored; no version is issued). Skips: Zod data validation (`invalid` is never returned) and
  * schemaVersion gating. References: matchups must point at existing, live plays in the same space.
  *
- * Shares (Task 14.24, the share backend rules): create needs a space I belong to (else 404), a title of 1–100
+ * Shares (Task 14.24, the share backend rules): create needs a space I belong to (else 404, checked first), a title of 1–100
  * characters after trimming, 1–500 ids (`install`: exactly one), every id a live record of the right kind
  * (else 400) in that space (a record of another space 403); it returns 201 with `url = https://flagbook.test/s/<id>`.
  * `myShares` lists my non-revoked shares in spaces I still belong to, newest first. Revoke: creator or space owner,
@@ -220,9 +220,12 @@ export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
     recordIds: [...info.recordIds],
   });
 
-  /** Checks a create body as the server does (400 / 403 / 404); returns the trimmed title. */
+  /** Checks a create as the server does: membership first (404), then the body (400), then records (400 / 403). */
   function checkShare(b: CreateShareInput): string {
     signedIn();
+    const space = state.spaces.find((s) => s.id === b.spaceId);
+    const team = space?.kind === 'team' ? teamOf(space) : undefined;
+    if (!space || team?.deleted) throw new ApiHttpError(404, 'not-found');
     const title = typeof b.title === 'string' ? b.title.trim() : '';
     if (title.length < 1 || title.length > SHARE_TITLE_MAX) throw new ApiHttpError(400, 'bad-request');
     const ids = Array.isArray(b.recordIds) ? b.recordIds : [];
@@ -230,9 +233,6 @@ export function createFakeApi(opts: FakeApiOptions = {}): FakeApi {
       throw new ApiHttpError(400, 'bad-request');
     if (b.kind !== 'plays' && b.kind !== 'install') throw new ApiHttpError(400, 'bad-request');
     if (b.kind === 'install' && ids.length !== 1) throw new ApiHttpError(400, 'bad-request');
-    const space = state.spaces.find((s) => s.id === b.spaceId);
-    const team = space?.kind === 'team' ? teamOf(space) : undefined;
-    if (!space || team?.deleted) throw new ApiHttpError(404, 'not-found');
     const want: RecordKind = b.kind === 'install' ? 'install' : 'play';
     for (const id of ids) {
       const r = state.records.get(id);

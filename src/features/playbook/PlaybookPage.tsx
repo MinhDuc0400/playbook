@@ -1,9 +1,10 @@
 /**
  * Playbook home (FR-PB-01, FR-PB-02): filterable play grid + Matchup tab. Filter state lives in the URL.
- * Select mode (FR-PB-06, FR-SHR-01): "Export đã chọn" (Advanced) and "Chia sẻ link" (signed in, or Advanced so the
- * disabled button explains why). Signed out in Simple mode there is nothing to do with a selection, so no toggle.
+ * Select mode (FR-PB-06, FR-SHR-01): "Export đã chọn" (Advanced) and "Chia sẻ link". The toggle shows in Advanced
+ * (the share button then explains when it cannot be used) or wherever sharing is possible; in Simple mode with no
+ * way to share there is nothing to do with a selection, so no toggle. A space switch clears the selection.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Select, TextInput } from '@/components/ui';
 import { useFeatures } from '@/config/features';
@@ -16,17 +17,17 @@ import { exportPlays } from '@/lib/export/selective';
 import { serializeExport } from '@/lib/io/exportData';
 import { facets, filterPlays, type PlayFilter } from './filterPlays';
 import { ShareButton } from '@/features/share/ShareDialog';
-import { playsShareTitle } from '@/features/share/shareActions';
+import { playsShareTitle, useShareSpace } from '@/features/share/shareActions';
+import { useActiveSpaceId } from '@/db/activeSpace';
 import { CopySpacesProvider } from '@/features/team/copySpaces';
-import type { ShareApi } from '@/sync/apiClient';
-import { useSession } from '@/sync/session';
+import type { ShareSyncApi } from '@/features/share/ShareDialog';
 import { MatchupList } from './MatchupList';
 import { PlayCard } from './PlayCard';
 
 const FORMATS: Format[] = ['5v5', '7v7', 'custom'];
 
 /** One spaces query for every card and matchup row's copy actions (FR-TEAM-03, FR-TEAM-04). */
-export default function PlaybookPage({ api }: { api?: ShareApi } = {}): JSX.Element {
+export default function PlaybookPage({ api }: { api?: ShareSyncApi } = {}): JSX.Element {
   return (
     <CopySpacesProvider>
       <Playbook api={api} />
@@ -34,18 +35,27 @@ export default function PlaybookPage({ api }: { api?: ShareApi } = {}): JSX.Elem
   );
 }
 
-function Playbook({ api }: { api?: ShareApi }): JSX.Element {
+function Playbook({ api }: { api?: ShareSyncApi }): JSX.Element {
   const [params, setParams] = useSearchParams();
   const plays = usePlays();
   const settings = useSettings();
   const counts = useMatchupCountByPlay();
   const isDesktop = useIsDesktop();
   const { advanced } = useFeatures();
-  const signedIn = useSession().status === 'signed-in';
-  const canSelect = advanced || signedIn;
+  const shareSpace = useShareSpace();
+  const canSelect = advanced || shareSpace !== null;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<ID>>(new Set());
+  // a selection belongs to one space: drop it (and select mode) when the active space changes
+  const activeSpace = useActiveSpaceId();
+  const shownSpace = useRef(activeSpace);
+  useEffect(() => {
+    if (shownSpace.current === activeSpace) return;
+    shownSpace.current = activeSpace;
+    setSelected(new Set());
+    setSelectMode(false);
+  }, [activeSpace]);
   const toggleSelected = (id: ID): void =>
     setSelected((prev) => {
       const next = new Set(prev);

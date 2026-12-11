@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PushResponseSchema, ServerRecordSchema } from '@/api/contract';
 import type { PushChange, PushResponse, SessionUser } from '@/api/contract';
 import { cornerRules } from '@/domain/areaRules';
@@ -313,6 +313,37 @@ describe('sync push (FR-SYNC-05)', () => {
     await accepted(alice, del(alicePersonal, 'd1', d1));
     const gone = await push(alice, put(alicePersonal, 'm5', matchup('m5', 'o1', 'd1'), null, 'matchup'));
     expect(gone.rejected).toEqual([{ id: 'm5', reason: 'missing-ref' }]);
+  });
+
+  it('T-SYNC-52 a change the database refuses (\\u0000 in a note) is rejected as invalid; the rest commit', async () => {
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const res = await call(t.app, 'POST', '/api/sync/push', {
+        user: alice,
+        body: {
+          schemaVersion: SCHEMA_VERSION,
+          changes: [
+            put(alicePersonal, 'p-before', play('p-before')),
+            put(alicePersonal, 'p-nul', play('p-nul', { notes: 'line\u0000break' })),
+            put(alicePersonal, 'p-after', play('p-after')),
+          ],
+        },
+      });
+      expect(res.status).toBe(200);
+      const body = PushResponseSchema.parse(await res.json());
+      expect(body.rejected).toEqual([{ id: 'p-nul', reason: 'invalid' }]);
+      expect(body.accepted.map((a) => a.id)).toEqual(['p-before', 'p-after']);
+      expect(await row('p-nul')).toBeUndefined();
+      expect(await row('p-before')).toMatchObject({ deleted: false });
+      expect(await row('p-after')).toMatchObject({ deleted: false });
+    } finally {
+      quiet.mockRestore();
+    }
+  });
+
+  it('a database that is down still fails the whole push (the route answers 500), nothing is refused as invalid', async () => {
+    await (db as unknown as { $client: { close(): Promise<void> } }).$client.close();
+    await expect(push(alice, put(alicePersonal, 'p1', play('p1')))).rejects.toThrow();
   });
 
   it('T-SYNC-49 old client schemaVersion → 426', async () => {

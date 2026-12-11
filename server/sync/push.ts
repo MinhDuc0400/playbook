@@ -1,7 +1,9 @@
 /**
  * Sync push (FR-SYNC-05): apply each queued client change with membership, id, permission, validation,
  * reference and version checks. One transaction per change, in request order: a rejected change never undoes
- * an accepted one, and a record can reference one created earlier in the same request.
+ * an accepted one, and a record can reference one created earlier in the same request. A change whose data the
+ * database itself refuses (e.g. `\u0000` in a string, which jsonb cannot store) is rejected as `invalid`; the
+ * other changes still commit, so one bad record cannot fail every push of the batch forever.
  */
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type {
@@ -54,7 +56,7 @@ export const UNSTORED_VERSION = 0;
 export async function pushChanges(db: Db, user: SessionUser, body: PushRequest): Promise<PushResponse> {
   const out: PushResponse = { accepted: [], rejected: [] };
   for (const change of body.changes) {
-    const result = await applyWithRetry(db, user, change, body.schemaVersion);
+    const result = await applyOrRefuse(db, user, change, body.schemaVersion);
     if (result.ok) out.accepted.push({ id: change.id, version: result.version });
     else
       out.rejected.push(
@@ -64,6 +66,42 @@ export async function pushChanges(db: Db, user: SessionUser, body: PushRequest):
       );
   }
   return out;
+}
+
+/** Postgres SQLSTATE of `err` or of an error in its cause chain (drizzle wraps the driver's error). */
+function sqlState(err: unknown): string | undefined {
+  let e: unknown = err;
+  for (let depth = 0; e && depth < 5; depth++) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return code;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+/**
+ * The database refused the change's data: SQLSTATE class 22 (data exception, e.g. 22P05 for `\u0000` in jsonb) or
+ * 54 (program limit exceeded). Connection and server failures are not: they still fail the request (500), so
+ * the client keeps the change queued instead of marking it with `syncError`.
+ */
+function isDataError(err: unknown): boolean {
+  const state = sqlState(err);
+  return state !== undefined && (state.startsWith('22') || state.startsWith('54'));
+}
+
+async function applyOrRefuse(
+  db: Db,
+  user: SessionUser,
+  change: PushChange,
+  schemaVersion: number,
+): Promise<Outcome> {
+  try {
+    return await applyWithRetry(db, user, change, schemaVersion);
+  } catch (err) {
+    if (!isDataError(err)) throw err;
+    console.warn(`sync push: change ${change.id} refused by the database (${sqlState(err)})`);
+    return reject('invalid');
+  }
 }
 
 async function applyWithRetry(

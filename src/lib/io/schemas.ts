@@ -252,7 +252,7 @@ export const InstallSchema: z.ZodType<Install> = z.object({
   updatedAt: num,
 });
 
-const FieldConfigSchema: z.ZodType<FieldConfig> = z.object({
+export const FieldConfigSchema: z.ZodType<FieldConfig> = z.object({
   format: FormatSchema,
   playersPerSide: num,
   width: num,

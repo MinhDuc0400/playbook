@@ -6,12 +6,14 @@ import {
   InvitePreviewSchema,
   MemberInfoSchema,
   ShareInfoSchema,
+  ShareKindSchema,
   SpaceInfoSchema,
   type ApiErrorCode,
   type InviteInfo,
   type InvitePreview,
   type MeResponse,
   type MemberInfo,
+  type PublicShare,
   type PullRequest,
   type PullResponse,
   type PushRequest,
@@ -21,6 +23,7 @@ import {
   type SpaceInfo,
 } from '@/api/contract';
 import { API } from '@/api/routes';
+import { FieldConfigSchema, FormatSchema, InstallSchema, MatchupSchema, PlaySchema } from '@/lib/io/schemas';
 
 export interface ApiClient {
   me(): Promise<MeResponse | null>;
@@ -160,10 +163,10 @@ export const REQUEST_TIMEOUT_MS = 30_000;
 
 const ListedInviteSchema = InviteInfoSchema.transform(({ url: _url, ...rest }): ListedInvite => rest);
 
-export function createApiClient(
-  fetchImpl: typeof fetch = (...a) => fetch(...a),
-  timeoutMs = REQUEST_TIMEOUT_MS,
-): AppApi {
+type Credentials = 'include' | 'omit';
+
+/** fetch with the shared timeout and error mapping; `credentials` decides whether the session cookie goes along. */
+function createTransport(fetchImpl: typeof fetch, timeoutMs: number, credentials: Credentials) {
   async function call(route: string, payload?: unknown): Promise<Response> {
     const { method, path } = split(route);
     // CSRF guard on the server: every non-GET needs a JSON content type, so it always sends a JSON body.
@@ -183,7 +186,7 @@ export function createApiClient(
         fetchImpl(path, {
           signal: ctl.signal,
           method,
-          credentials: 'include',
+          credentials,
           headers:
             body === undefined
               ? { accept: 'application/json' }
@@ -205,7 +208,11 @@ export function createApiClient(
   }
 
   /** A JSON response checked against `schema`; a body that does not match is an ApiParseError. */
-  async function parsed<T>(schema: z.ZodType<T>, route: string, body?: unknown): Promise<T> {
+  async function parsed<T>(
+    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    route: string,
+    body?: unknown,
+  ): Promise<T> {
     const r = schema.safeParse(await json<unknown>(route, body));
     if (!r.success) throw new ApiParseError(`unexpected response for ${route}`);
     return r.data;
@@ -216,6 +223,15 @@ export function createApiClient(
     const res = await call(route, body);
     if (!res.ok) throw await errorFrom(res);
   }
+
+  return { call, json, parsed, send };
+}
+
+export function createApiClient(
+  fetchImpl: typeof fetch = (...a) => fetch(...a),
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): AppApi {
+  const { call, json, parsed, send } = createTransport(fetchImpl, timeoutMs, 'include');
 
   return {
     async me() {
@@ -240,5 +256,53 @@ export function createApiClient(
     createShare: (b) => parsed(ShareInfoSchema, API.createShare, b),
     myShares: () => parsed(z.array(ShareInfoSchema), API.myShares),
     revokeShare: (id) => send(fill(API.revokeShare, { id })),
+  };
+}
+
+/**
+ * A share matchup as the viewer uses it: lineup ids and stat overrides never survive parsing, whatever the server
+ * sent (the server already leaves them out). `overrides: []` keeps the record schema; every slot then runs the
+ * default preset (FR-SHR-04).
+ */
+const PublicMatchupSchema = z.preprocess((v) => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return v;
+  const { offenseLineupId: _o, defenseLineupId: _d, overrides: _x, ...rest } = v as Record<string, unknown>;
+  return { ...rest, overrides: [] };
+}, MatchupSchema);
+
+/**
+ * `PublicShare` with its records checked by the import / push record schemas (unknown keys dropped). Any record
+ * that does not match rejects the whole payload, so nothing malformed is rendered.
+ */
+export const PublicShareDataSchema = z.object({
+  title: z.string(),
+  kind: ShareKindSchema,
+  plays: z.array(PlaySchema),
+  matchups: z.array(PublicMatchupSchema),
+  install: InstallSchema.nullable(),
+  field: z.object({
+    fields: z.object({ '5v5': FieldConfigSchema, '7v7': FieldConfigSchema, custom: FieldConfigSchema }),
+    defaultFormat: FormatSchema,
+  }),
+});
+export type PublicShareData = z.infer<typeof PublicShareDataSchema>;
+// a parsed share is still a contract `PublicShare`
+const _publicShareCheck = (s: PublicShareData): PublicShare => s;
+void _publicShareCheck;
+
+/** The public share read (FR-SHR-02): no session needed, works signed out. */
+export interface PublicShareApi {
+  /** 404 (revoked, unknown, team deleted) → ApiHttpError `not-found`; malformed body → ApiParseError. */
+  publicShare(id: string): Promise<PublicShareData>;
+}
+
+/** Client for `/s/<id>`: sends no cookies (the read is public). */
+export function createPublicShareClient(
+  fetchImpl: typeof fetch = (...a) => fetch(...a),
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): PublicShareApi {
+  const { parsed } = createTransport(fetchImpl, timeoutMs, 'omit');
+  return {
+    publicShare: (id) => parsed(PublicShareDataSchema, fill(API.publicShare, { id })),
   };
 }

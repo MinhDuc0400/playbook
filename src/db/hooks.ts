@@ -69,10 +69,10 @@ export function useLineups(): Lineup[] | undefined {
   const space = useActiveSpaceId();
   return useLiveQuery(() => lineupsRepo.list(), [space]);
 }
-/** Stored settings or defaults. */
-export function useSettings(): Settings | undefined {
+/** Stored settings or defaults. `enabled: false` reads nothing (the DB is not opened) and stays undefined. */
+export function useSettings(enabled = true): Settings | undefined {
   const space = useActiveSpaceId();
-  return useLiveQuery(() => settingsRepo.getOrDefault(), [space]);
+  return useLiveQuery(() => (enabled ? settingsRepo.getOrDefault() : undefined), [space, enabled]);
 }
 export function useDbSnapshot(): DbSnapshot | undefined {
   const space = useActiveSpaceId();

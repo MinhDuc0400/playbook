@@ -2,6 +2,7 @@
  * Feature flags (D-26). "Simple mode" is the default; `Settings.ui.advanced = true` shows everything.
  * Components read these flags and do not mount hidden panels.
  */
+import { createContext, useContext } from 'react';
 import { useSettings } from '@/db/hooks';
 
 export interface Features {
@@ -42,9 +43,17 @@ export function setFeatureOverride(advanced: boolean | null): void {
   override = advanced;
 }
 
+/**
+ * Fixed flags for a subtree that has no local database (the public share viewer): when set, settings are not read
+ * and the DB is never opened. Wins over the test override.
+ */
+export const FixedFeaturesContext = createContext<Features | null>(null);
+
 /** Flags plus a loading marker, from a single settings read (no separate queries that can resolve apart). */
 export function useFeatureState(): { loading: boolean; features: Features } {
-  const settings = useSettings();
+  const fixed = useContext(FixedFeaturesContext);
+  const settings = useSettings(fixed === null);
+  if (fixed) return { loading: false, features: fixed };
   const loading = override === null && settings === undefined;
   return { loading, features: featuresFor(override ?? settings?.ui.advanced === true) };
 }

@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { API } from '@/api/routes';
-import { ApiHttpError, ApiParseError, OfflineError, createApiClient } from '../apiClient';
+import { installShare, offensePlay, playsShare } from '@/features/share/__tests__/fixtures';
+import {
+  ApiHttpError,
+  ApiParseError,
+  OfflineError,
+  createApiClient,
+  createPublicShareClient,
+} from '../apiClient';
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -175,5 +182,68 @@ describe('createApiClient: teams and invites (FR-TEAM-01, FR-TEAM-02)', () => {
       throw new TypeError('Failed to fetch');
     });
     await expect(off.previewInvite('tok')).rejects.toBeInstanceOf(OfflineError);
+  });
+});
+
+describe('createPublicShareClient (FR-SHR-02, FR-SHR-04)', () => {
+  it('GETs /api/shares/:id with no body and no cookies, and returns the parsed share', async () => {
+    const body = playsShare([offensePlay('Mesh', 'Read the flat')]);
+    const f = vi.fn(async (..._a: Parameters<typeof fetch>) => json(body));
+    const share = await createPublicShareClient(f as unknown as typeof fetch).publicShare('a b');
+    const [url, init] = f.mock.calls[0]!;
+    expect(`${init?.method} ${url}`).toBe(API.publicShare.replace(':id', 'a%20b'));
+    expect(init?.body).toBeUndefined();
+    expect(init?.credentials).toBe('omit');
+    expect(share.title).toBe('Red zone');
+    expect(share.plays.map((p) => [p.name, p.notes])).toEqual([['Mesh', 'Read the flat']]);
+    expect(share.field.fields['5v5'].width).toBeGreaterThan(0);
+  });
+
+  it('parses an install share; matchups come back with no overrides and no lineup ids', async () => {
+    const { body } = installShare();
+    const matchups = (body.matchups as Record<string, unknown>[]).map((m) => ({
+      ...m,
+      offenseLineupId: 'L1',
+      overrides: [{ side: 'offense', label: 'QB', preset: 'good' }],
+    }));
+    const share = await createPublicShareClient(async () => json({ ...body, matchups })).publicShare('s');
+    expect(share.install?.items).toHaveLength(2);
+    expect(share.matchups).toHaveLength(2);
+    for (const m of share.matchups) {
+      expect(m.overrides).toEqual([]);
+      expect('offenseLineupId' in m).toBe(false);
+    }
+  });
+
+  it('drops keys a record schema does not know (allow-list on the client too)', async () => {
+    const play = { ...offensePlay('Mesh'), stats: { speed: 1 }, athleteName: 'Nam' };
+    const share = await createPublicShareClient(async () => json(playsShare([play as never]))).publicShare(
+      's',
+    );
+    expect(JSON.stringify(share)).not.toContain('Nam');
+    expect('stats' in share.plays[0]!).toBe(false);
+  });
+
+  it('a malformed payload is ApiParseError (never rendered)', async () => {
+    const bad = [
+      { ...playsShare([]), plays: [{ id: 'x', name: 'Evil' }] },
+      { ...installShare().body, install: { id: 'i' } },
+      { ...playsShare([]), field: { fields: {}, defaultFormat: '5v5' } },
+      { ...playsShare([]), kind: 'nope' },
+    ];
+    for (const body of bad) {
+      await expect(createPublicShareClient(async () => json(body)).publicShare('s')).rejects.toBeInstanceOf(
+        ApiParseError,
+      );
+    }
+  });
+
+  it('404 is ApiHttpError not-found; a rejected fetch is OfflineError', async () => {
+    const gone = createPublicShareClient(async () => json({ error: 'not-found' }, 404));
+    await expect(gone.publicShare('s')).rejects.toMatchObject({ status: 404, code: 'not-found' });
+    const off = createPublicShareClient(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await expect(off.publicShare('s')).rejects.toBeInstanceOf(OfflineError);
   });
 });

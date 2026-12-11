@@ -1,4 +1,4 @@
-/** Share links (FR-SHR-01..03): the share dialog and the lists of my links. */
+/** Share links (FR-SHR-01..04): the share dialog, the lists of my links and the public viewer at /s/<id>. */
 export const share = {
   button: 'Chia sẻ link',
   needOnline: 'Cần đăng nhập và có mạng',
@@ -35,6 +35,17 @@ export const share = {
     message: (title: string): string => `Thu hồi link "${title}"? Người có link sẽ không xem được nữa.`,
     confirm: 'Thu hồi link',
     cancel: 'Hủy',
+  },
+  viewer: {
+    loading: 'Đang tải link…',
+    gone: 'Link không còn hiệu lực',
+    offline: 'Không có mạng nên chưa tải được link.',
+    failed: 'Không tải được link. Thử lại sau.',
+    invalid: 'Không đọc được nội dung của link này.',
+    retry: 'Thử lại',
+    empty: 'Link này hiện không còn play nào để xem.',
+    notes: 'Ghi chú',
+    footer: 'Flagbook',
   },
   errors: {
     offline: 'Không có mạng. Thử lại khi có kết nối.',

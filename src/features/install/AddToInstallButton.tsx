@@ -1,8 +1,12 @@
-/** "Thêm vào Install" button for the Matchup page (FR-IN-02). */
+/**
+ * "Thêm vào Install" button for the Matchup page (FR-IN-02). In a team only installs the user may write are
+ * offered (FR-TEAM-04): adding to another member's install would be refused.
+ */
 import { nanoid } from 'nanoid';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Dialog, TextInput } from '@/components/ui';
 import { useInstalls } from '@/db/hooks';
+import { canWriteWith, useActiveWriteContext } from '@/db/permissions';
 import { installsRepo } from '@/db/repos/installs';
 import { SCHEMA_VERSION, type ID, type Install } from '@/domain/types';
 import { t } from '@/i18n/vi';
@@ -11,7 +15,12 @@ import { addItems } from './items';
 export function AddToInstallButton({ matchupId }: { matchupId: ID }): JSX.Element {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
-  const installs = useInstalls();
+  const all = useInstalls();
+  const ctx = useActiveWriteContext();
+  const installs = useMemo(
+    () => (all && ctx ? all.filter((i) => canWriteWith(ctx, i, 'install')) : undefined),
+    [all, ctx],
+  );
 
   const append = async (inst: Install): Promise<void> => {
     await installsRepo.put({ ...addItems(inst, [matchupId], nanoid), updatedAt: Date.now() });

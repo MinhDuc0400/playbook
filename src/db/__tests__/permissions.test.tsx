@@ -95,4 +95,38 @@ describe('useCanWriteSpaceSettings', () => {
     rerender();
     await waitFor(() => expect(result.current).toBe(true));
   });
+
+  it("right after a space switch the previous space's rights never show (no stale owner tick)", async () => {
+    await setSessionSnapshot(ME, [MEMBER_TEAM, OWNER_TEAM]);
+    setActiveSpaceId(OWNER_TEAM.id);
+    const seen: (boolean | undefined)[] = [];
+    const { rerender } = renderHook(() => {
+      const v = useCanWriteSpaceSettings();
+      seen.push(v);
+      return v;
+    });
+    await waitFor(() => expect(seen.at(-1)).toBe(true));
+    const from = seen.length;
+    act(() => setActiveSpaceId(MEMBER_TEAM.id));
+    rerender();
+    await waitFor(() => expect(seen.at(-1)).toBe(false));
+    expect(seen.slice(from)).not.toContain(true);
+  });
+
+  it('useCanWrite: a record of the new space is read-only until its rights load', async () => {
+    await setSessionSnapshot(ME, [MEMBER_TEAM, OWNER_TEAM]);
+    setActiveSpaceId(OWNER_TEAM.id);
+    const seen: (boolean | undefined)[] = [];
+    const { rerender } = renderHook(() => {
+      const v = useCanWrite({ id: 'r', createdBy: 'u2' });
+      seen.push(v);
+      return v;
+    });
+    await waitFor(() => expect(seen.at(-1)).toBe(true));
+    const from = seen.length;
+    act(() => setActiveSpaceId(MEMBER_TEAM.id));
+    rerender();
+    await waitFor(() => expect(seen.at(-1)).toBe(false));
+    expect(seen.slice(from)).not.toContain(true);
+  });
 });

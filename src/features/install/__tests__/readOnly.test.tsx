@@ -1,5 +1,6 @@
 /** Read-only team install (FR-TEAM-04): present works, nothing that edits the install is enabled. */
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_SPACE_ID, type SpaceInfo } from '@/api/contract';
@@ -8,7 +9,9 @@ import { freshDb, outboxCount, putStored, setSessionSnapshot } from '@/db/__test
 import { setActiveSpaceId } from '@/db/activeSpace';
 import { installsRepo } from '@/db/repos/installs';
 import { t } from '@/i18n/vi';
+import { AddToInstallButton } from '../AddToInstallButton';
 import InstallDetailPage from '../InstallDetailPage';
+import InstallListPage from '../InstallListPage';
 
 const TEAM = 'team-1';
 const ME = { id: 'u1', name: 'Coach', email: 'coach@example.com' };
@@ -73,5 +76,32 @@ describe('install in a team', () => {
     await waitFor(() => expect(screen.getByTestId('install-name')).toBeEnabled());
     expect(screen.queryByTestId('install-readonly')).toBeNull();
     expect(screen.getByTestId('install-save-status')).toBeInTheDocument();
+  });
+
+  it('the add-to-install picker lists only installs the user may write', async () => {
+    await putStored({
+      installs: [by(makeInstall('mine', []), 'u1'), by(makeInstall('lan', []), 'u2')],
+    });
+    await installsRepo.put(makeInstall('fresh', [])); // created here, not pushed yet: no createdBy
+    const user = userEvent.setup();
+    render(<AddToInstallButton matchupId="m" />);
+    await user.click(screen.getByTestId('btn-add-to-install'));
+    await waitFor(() => expect(screen.getByTestId('add-to-install-mine')).toBeInTheDocument());
+    expect(screen.getByTestId('add-to-install-fresh')).toBeInTheDocument();
+    expect(screen.queryByTestId('add-to-install-lan')).toBeNull();
+  });
+
+  it('the install list offers delete only on installs the user may write', async () => {
+    await putStored({
+      installs: [by(makeInstall('mine', []), 'u1'), by(makeInstall('lan', []), 'u2')],
+    });
+    render(
+      <MemoryRouter>
+        <InstallListPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByTestId('install-delete-mine')).toBeInTheDocument());
+    expect(screen.getByTestId('install-row-lan')).toBeInTheDocument();
+    expect(screen.queryByTestId('install-delete-lan')).toBeNull();
   });
 });

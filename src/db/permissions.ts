@@ -74,10 +74,20 @@ export function canWriteLocal(
   });
 }
 
-/** Live context of `spaceId`; `local` answers at once (no loading state, so local screens never wait). */
+/**
+ * Live context of `spaceId`; `local` answers at once (no loading state, so local screens never wait).
+ * useLiveQuery keeps its previous result while the query for new deps runs, so the result carries the space it
+ * was read for: a result of another space (right after a switch) reads as loading, never as that space's rights.
+ */
 function useWriteContext(spaceId: SpaceId): WriteContext | undefined {
-  const live = useLiveQuery(() => readWriteContext(spaceId), [spaceId]);
-  return spaceId === LOCAL_SPACE_ID ? LOCAL_WRITE_CONTEXT : live;
+  const live = useLiveQuery(async () => ({ spaceId, ctx: await readWriteContext(spaceId) }), [spaceId]);
+  if (spaceId === LOCAL_SPACE_ID) return LOCAL_WRITE_CONTEXT;
+  return live?.spaceId === spaceId ? live.ctx : undefined;
+}
+
+/** Live write context of the active space (for filtering lists with canWriteWith); undefined while loading. */
+export function useActiveWriteContext(): WriteContext | undefined {
+  return useWriteContext(useActiveSpaceId());
 }
 
 /**

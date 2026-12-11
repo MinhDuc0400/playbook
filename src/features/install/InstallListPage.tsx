@@ -1,12 +1,45 @@
-/** Install list (SRS §12.1, FR-IN-01). */
+/**
+ * Install list (SRS §12.1, FR-IN-01). FR-TEAM-04: delete is offered only on installs the user may write (not on
+ * another member's team install, nor while the rights are loading).
+ */
 import { nanoid } from 'nanoid';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Dialog, TextInput } from '@/components/ui';
 import { useInstalls } from '@/db/hooks';
+import { useCanWrite } from '@/db/permissions';
 import { installsRepo } from '@/db/repos/installs';
 import { SCHEMA_VERSION, type Install } from '@/domain/types';
 import { t } from '@/i18n/vi';
+
+function InstallRow({
+  install: i,
+  onDelete,
+}: {
+  install: Install;
+  onDelete: (i: Install) => void;
+}): JSX.Element {
+  const canWrite = useCanWrite(i);
+  return (
+    <li className="flex flex-wrap items-center gap-2 rounded-md border p-2">
+      <Link
+        to={`/install/${i.id}`}
+        data-testid={`install-row-${i.id}`}
+        className="flex min-h-[44px] min-w-0 flex-1 flex-col justify-center break-words"
+      >
+        <span className="font-medium">{i.name}</span>
+        <span className="text-sm text-slate-600 dark:text-slate-300">
+          {t.install.itemCount(i.items.length)}
+        </span>
+      </Link>
+      {canWrite === true ? (
+        <Button variant="danger" data-testid={`install-delete-${i.id}`} onClick={() => onDelete(i)}>
+          {t.install.delete}
+        </Button>
+      ) : null}
+    </li>
+  );
+}
 
 export default function InstallListPage(): JSX.Element {
   const installs = useInstalls();
@@ -58,21 +91,7 @@ export default function InstallListPage(): JSX.Element {
       {installs && installs.length === 0 ? <p>{t.install.empty}</p> : null}
       <ul className="flex flex-col gap-2">
         {(installs ?? []).map((i) => (
-          <li key={i.id} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
-            <Link
-              to={`/install/${i.id}`}
-              data-testid={`install-row-${i.id}`}
-              className="flex min-h-[44px] min-w-0 flex-1 flex-col justify-center break-words"
-            >
-              <span className="font-medium">{i.name}</span>
-              <span className="text-sm text-slate-600 dark:text-slate-300">
-                {t.install.itemCount(i.items.length)}
-              </span>
-            </Link>
-            <Button variant="danger" data-testid={`install-delete-${i.id}`} onClick={() => setToDelete(i)}>
-              {t.install.delete}
-            </Button>
-          </li>
+          <InstallRow key={i.id} install={i} onDelete={setToDelete} />
         ))}
       </ul>
       <Dialog open={toDelete !== null} onClose={() => setToDelete(null)} title={t.install.deleteTitle}>

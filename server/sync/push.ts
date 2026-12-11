@@ -116,7 +116,9 @@ async function applyChange(
     kind: existing?.kind ?? change.kind,
     createdBy: existing?.createdBy,
   });
-  if (!allowed) return reject('forbidden');
+  // check order: not-member, id-taken, forbidden (with the stored record, before any delete or put checks),
+  // invalid, missing-ref, deleted, stale
+  if (!allowed) return reject('forbidden', existing);
 
   if (change.op === 'delete') return applyDelete(tx, user, change, existing);
 

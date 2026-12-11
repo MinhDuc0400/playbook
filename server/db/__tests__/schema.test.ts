@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb } from '../../test/testDb';
 import type { Db } from '../client';
-import { nextVersion, rowsOf } from '../client';
+import { createNeonDb, nextVersion, rowsOf } from '../client';
 import { spaces, user } from '../schema';
 
 let db: Db;
@@ -54,5 +54,17 @@ describe('server db schema', () => {
     expect(typeof a).toBe('number');
     expect(b).toBeGreaterThan(a);
     expect(c).toBeGreaterThan(b);
+  });
+});
+
+describe('neon client', () => {
+  it('T-SRV-04 Neon client supports transactions', () => {
+    const neonDb = createNeonDb('postgres://u:p@localhost/db') as unknown as {
+      session: { constructor: { name: string } };
+      $client: { end: () => Promise<void> };
+    };
+    // neon-serverless session (neon-http throws on transaction())
+    expect(neonDb.session.constructor.name).toBe('NeonSession');
+    void neonDb.$client.end().catch(() => undefined);
   });
 });

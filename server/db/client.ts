@@ -1,7 +1,7 @@
-import { neon } from '@neondatabase/serverless';
+import { Pool, neonConfig } from '@neondatabase/serverless';
 import { PGlite } from '@electric-sql/pglite';
 import { sql } from 'drizzle-orm';
-import { drizzle as drizzleNeon } from 'drizzle-orm/neon-http';
+import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
@@ -13,8 +13,17 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 export const migrationsFolder = fileURLToPath(new URL('./migrations', import.meta.url));
 
+/** Pool over WebSocket: unlike neon-http it supports transactions. */
+export function createNeonPool(url: string): Pool {
+  if (typeof globalThis.WebSocket !== 'undefined') {
+    neonConfig.webSocketConstructor ??=
+      globalThis.WebSocket as unknown as typeof neonConfig.webSocketConstructor;
+  }
+  return new Pool({ connectionString: url });
+}
+
 export function createNeonDb(url: string): Db {
-  return drizzleNeon(neon(url), { schema }) as unknown as Db;
+  return drizzleNeon(createNeonPool(url), { schema }) as unknown as Db;
 }
 
 /** PGlite database with all migrations applied. In memory when `dataDir` is omitted. */

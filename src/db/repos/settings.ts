@@ -7,7 +7,7 @@
 import { createDefaultSettings, normalizeSettings } from '@/domain/defaults';
 import type { SpaceId } from '@/domain/spaces';
 import type { ID, Settings, WristbandLayout } from '@/domain/types';
-import { DEFAULT_LAYOUT } from '@/features/wristband/layout';
+import { DEFAULT_LAYOUT } from '@/domain/wristbandLayout';
 import type { Transaction } from 'dexie';
 import { LOCAL_SPACE_ID } from '@/api/contract';
 import { getActiveSpaceId, isSyncedSpace } from '../activeSpace';

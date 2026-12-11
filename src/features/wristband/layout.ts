@@ -9,15 +9,7 @@ export const CSS_PX_PER_MM = 96 / 25.4;
 export const MAX_COLS = 6;
 export const MAX_ROWS = 8;
 
-export const DEFAULT_LAYOUT: WristbandLayout = {
-  paper: 'a6',
-  orientation: 'landscape',
-  cols: 3,
-  rows: 2,
-  numberSize: 'md',
-  showName: true,
-  cutLines: true,
-};
+export { DEFAULT_LAYOUT } from '@/domain/wristbandLayout';
 
 export const PAPERS: readonly Paper[] = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'];
 

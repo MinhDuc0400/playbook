@@ -1,15 +1,52 @@
 /** Root: bootstrap once, then render the router. Lead-owned wiring. */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { RouterProvider } from 'react-router-dom';
+import type { SpaceId } from '@/domain/spaces';
 import { t } from '@/i18n/vi';
+import { createApiClient } from '@/sync/apiClient';
+import { afterSignIn } from '@/sync/firstSignIn';
+import { useSession } from '@/sync/session';
 import { bootstrap } from './bootstrap';
+import { MergeLocalDialog } from './MergeLocalDialog';
 import { createAppRouter } from './router';
 import { useApplyTheme } from './theme';
+import { SyncNotices } from './SyncNotices';
+import { SyncRuntime } from './SyncRuntime';
 import { UpdateBanner } from './UpdateBanner';
 
 function ThemeApplier(): null {
   useApplyTheme();
   return null;
+}
+
+/**
+ * When the session is signed in online: clear other accounts' leftovers and, once per user and device, move the
+ * local playbook into the account (FR-ACC-02). A second device gets the merge question. A failure (offline) is
+ * retried on the next start; until then the active space stays `local`.
+ */
+export function FirstSignIn(): JSX.Element | null {
+  const session = useSession();
+  const userId = session.status === 'signed-in' && !session.offline ? session.user.id : null;
+  const api = useMemo(() => createApiClient(), []);
+  const started = useRef<string | null>(null);
+  const [ask, setAsk] = useState<SpaceId | null>(null);
+  useEffect(() => {
+    if (!userId || started.current === userId) return;
+    started.current = userId;
+    afterSignIn(api)
+      .then((out) => {
+        if (out?.result === 'needs-choice') setAsk(out.personalSpaceId);
+      })
+      .catch((e: unknown) => console.warn('first sign-in migration failed, retried on next start', e));
+  }, [api, userId]);
+  useEffect(() => {
+    if (!userId) {
+      started.current = null;
+      setAsk(null);
+    }
+  }, [userId]);
+  if (!ask) return null;
+  return <MergeLocalDialog api={api} personalSpaceId={ask} onDone={() => setAsk(null)} />;
 }
 
 export function App(): JSX.Element {
@@ -23,6 +60,9 @@ export function App(): JSX.Element {
     <>
       <ThemeApplier />
       <UpdateBanner />
+      <SyncRuntime />
+      <FirstSignIn />
+      <SyncNotices />
       <RouterProvider router={router} />
     </>
   );

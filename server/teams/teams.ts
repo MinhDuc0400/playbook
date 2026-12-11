@@ -34,19 +34,33 @@ export async function teamRole(db: Db, teamId: string, userId: string): Promise<
   return row?.role ?? null;
 }
 
-export async function renameTeam(db: Db, teamId: string, name: string): Promise<SpaceInfo> {
-  const [row] = await db.update(spaces).set({ name }).where(eq(spaces.id, teamId)).returning();
-  if (!row) throw new Error('team vanished during rename');
+/** Renames a live team; null when the team is deleted (or gone) by the time of the update. */
+export async function renameTeam(db: Db, teamId: string, name: string): Promise<SpaceInfo | null> {
+  const [row] = await db
+    .update(spaces)
+    .set({ name })
+    .where(and(eq(spaces.id, teamId), isNull(spaces.deletedAt)))
+    .returning();
+  if (!row) return null;
   return { id: row.id, kind: 'team', name: row.name, role: 'owner', ownerId: row.ownerId };
 }
 
-/** Soft delete: sets `deleted_at`, keeps records and memberships, revokes the team's live shares. */
-export async function deleteTeam(db: Db, teamId: string, now: Date): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.update(spaces).set({ deletedAt: now }).where(eq(spaces.id, teamId));
+/**
+ * Soft delete: sets `deleted_at` once, keeps records and memberships, revokes the team's live shares.
+ * Returns false (and revokes nothing) when the team was already deleted.
+ */
+export async function deleteTeam(db: Db, teamId: string, now: Date): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const changed = await tx
+      .update(spaces)
+      .set({ deletedAt: now })
+      .where(and(eq(spaces.id, teamId), isNull(spaces.deletedAt)))
+      .returning({ id: spaces.id });
+    if (changed.length === 0) return false;
     await tx
       .update(shares)
       .set({ revokedAt: now })
       .where(and(eq(shares.spaceId, teamId), isNull(shares.revokedAt)));
+    return true;
   });
 }

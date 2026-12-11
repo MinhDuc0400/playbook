@@ -29,7 +29,8 @@ const renameTeamHandler: Handler = async ({ req, params, user, deps }) => {
   if (role !== 'owner') return errorResponse('forbidden');
   const name = await readName(req);
   if (name === null) return errorResponse('bad-request');
-  return json(await renameTeam(deps.db, id, name));
+  const renamed = await renameTeam(deps.db, id, name);
+  return renamed ? json(renamed) : errorResponse('not-found');
 };
 
 const deleteTeamHandler: Handler = async ({ params, user, deps }) => {
@@ -39,8 +40,7 @@ const deleteTeamHandler: Handler = async ({ params, user, deps }) => {
   const role = await teamRole(deps.db, id, u.id);
   if (!role) return errorResponse('not-found');
   if (role !== 'owner') return errorResponse('forbidden');
-  await deleteTeam(deps.db, id, deps.now());
-  return noContent();
+  return (await deleteTeam(deps.db, id, deps.now())) ? noContent() : errorResponse('not-found');
 };
 
 const membersHandler: Handler = async ({ params, user, deps }) => {

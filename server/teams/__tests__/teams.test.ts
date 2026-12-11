@@ -4,6 +4,7 @@ import { MemberInfoSchema, MeResponseSchema, PullResponseSchema, SpaceInfoSchema
 import type { SessionUser } from '@/api/contract';
 import { SCHEMA_VERSION } from '@/domain/types';
 import { memberships, shares, spaces, user } from '../../db/schema';
+import { deleteTeam, renameTeam } from '../teams';
 import { call, createTestApp } from '../../test/client';
 import type { TestApp } from '../../test/client';
 
@@ -225,5 +226,71 @@ describe('teams', () => {
     expect(
       (await call(t.app, 'DELETE', `/api/teams/${personal?.id}`, { user: alice, body: {} })).status,
     ).toBe(404);
+  });
+
+  it('rename and delete lose a race with an earlier delete (data layer, bypassing the role check)', async () => {
+    const id = await createTeam(alice);
+    await t.db.insert(shares).values({
+      id: 'sh-2',
+      spaceId: id,
+      createdBy: alice.id,
+      title: 'Pack',
+      kind: 'plays',
+      recordIds: ['p1'],
+    });
+    const first = new Date('2026-01-01T00:00:00Z');
+    expect(await deleteTeam(t.db, id, first)).toBe(true);
+    const [after] = await t.db.select().from(spaces).where(eq(spaces.id, id));
+
+    expect(await renameTeam(t.db, id, 'Late')).toBeNull();
+    expect(await deleteTeam(t.db, id, new Date('2026-06-01T00:00:00Z'))).toBe(false);
+
+    const [row] = await t.db.select().from(spaces).where(eq(spaces.id, id));
+    expect(row?.name).toBe('Falcons');
+    expect(row?.deletedAt?.toISOString()).toBe(first.toISOString());
+    expect(row?.deletedAt).toEqual(after?.deletedAt);
+    const [share] = await t.db.select().from(shares).where(eq(shares.id, 'sh-2'));
+    expect(share?.revokedAt?.toISOString()).toBe(first.toISOString());
+  });
+
+  describe('push after losing access', () => {
+    async function pushPlay(u: SessionUser, spaceId: string): Promise<unknown> {
+      const data = {
+        id: 'px1',
+        schemaVersion: SCHEMA_VERSION,
+        name: 'P',
+        side: 'offense',
+        format: '5v5',
+        formation: 'custom',
+        strength: 'balanced',
+        players: [],
+        tags: [],
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      const res = await call(t.app, 'POST', '/api/sync/push', {
+        user: u,
+        body: {
+          schemaVersion: SCHEMA_VERSION,
+          changes: [{ id: 'px1', kind: 'play', spaceId, op: 'put', baseVersion: null, data }],
+        },
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { rejected: unknown }).rejected;
+    }
+
+    it('a removed member is rejected with not-member', async () => {
+      const id = await createTeam(alice);
+      await addMember(id, bob);
+      await call(t.app, 'DELETE', `/api/teams/${id}/members/${bob.id}`, { user: alice, body: {} });
+      expect(await pushPlay(bob, id)).toEqual([{ id: 'px1', reason: 'not-member' }]);
+    });
+
+    it('a member of a deleted team is rejected with not-member', async () => {
+      const id = await createTeam(alice);
+      await addMember(id, bob);
+      await call(t.app, 'DELETE', `/api/teams/${id}`, { user: alice, body: {} });
+      expect(await pushPlay(bob, id)).toEqual([{ id: 'px1', reason: 'not-member' }]);
+    });
   });
 });

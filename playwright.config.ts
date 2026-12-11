@@ -19,7 +19,11 @@ export default defineConfig({
     { name: 'tablet', testMatch: /16-responsive\.spec\.ts/, use: { ...devices['iPad Mini'] } },
   ],
   webServer: {
-    command: 'pnpm build && pnpm preview --port 4173 --strictPort',
+    // `vite preview` defaults NODE_ENV to production, which (correctly) turns test sign-in off. Only the
+    // preview step runs as `test`; the build must stay a production build (PWA registers only in PROD).
+    command: 'pnpm build && NODE_ENV=test pnpm preview --port 4173 --strictPort',
+    // Local API (server/dev/vitePlugin.ts): test sign-in, fresh in-memory PGlite per server start.
+    env: { FLAGBOOK_TEST_AUTH: '1', FLAGBOOK_PGLITE: 'memory' },
     url: 'http://localhost:4173',
     reuseExistingServer: true,
     timeout: 180_000,

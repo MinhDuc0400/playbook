@@ -31,6 +31,16 @@ export function registerRoutes(routes: RouteTable): void {
   Object.assign(table, routes);
 }
 
+/** Snapshot of the current route table. */
+export function registeredRoutes(): Readonly<RouteTable> {
+  return { ...table };
+}
+
+/** Keys of `API` that have no handler in `routes`, in `API` order. */
+export function missingRoutes(routes: Readonly<RouteTable>): RouteKey[] {
+  return (Object.keys(API) as RouteKey[]).filter((key) => !routes[key]);
+}
+
 /** Routes that work without a session. */
 const PUBLIC_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>(['publicShare', 'testSignIn']);
 
@@ -74,6 +84,32 @@ function match(
   return null;
 }
 
+/**
+ * Routes whose task has not landed yet answer 501 until their module registers the real handler.
+ * Listed by name on purpose: a new `API` key with neither a handler nor an entry here makes createApp throw.
+ */
+const PENDING_ROUTES: readonly RouteKey[] = [
+  'push',
+  'pull',
+  'createTeam',
+  'renameTeam',
+  'deleteTeam',
+  'members',
+  'removeMember',
+  'leave',
+  'createInvite',
+  'listInvites',
+  'revokeInvite',
+  'previewInvite',
+  'acceptInvite',
+  'createShare',
+  'myShares',
+  'revokeShare',
+  'publicShare',
+];
+const notImplemented: Handler = () => Promise.resolve(json({}, 501));
+registerRoutes(Object.fromEntries(PENDING_ROUTES.map((key) => [key, notImplemented])));
+
 registerRoutes({
   me: async ({ user, deps }) => {
     const u = requireUser(user);
@@ -96,6 +132,8 @@ function withCookies(res: Response, cookies: string[]): Response {
 }
 
 export function createApp(deps: AppDeps): (req: Request) => Promise<Response> {
+  const missing = missingRoutes(table);
+  if (missing.length > 0) throw new Error(`API routes without a handler: ${missing.join(', ')}`);
   const run = async (req: Request, cookies: string[]): Promise<Response> => {
     const { pathname } = new URL(req.url);
     if (pathname.startsWith('/api/auth/')) return deps.auth.handle(req);

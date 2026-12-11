@@ -354,7 +354,8 @@ test('18 a zone sits on its defender and moves with it (FR-DEF-03, D-29)', async
   const start = await tokenCenter(page, 'FS');
   await page.mouse.click(start.x, start.y);
   await page.getByTestId('def-make-zone').click();
-  await page.getByTestId('def-zone-preset').selectOption('deep-middle');
+  // Not deep-middle: since D-70 it spans the whole width, so a sideways drag cannot move its box.
+  await page.getByTestId('def-zone-preset').selectOption('deep-third-M');
 
   const area = page.getByTestId('zone-FS').locator('[data-part="area"]');
   const contains = async (p: { x: number; y: number }): Promise<boolean> => {

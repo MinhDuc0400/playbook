@@ -231,6 +231,7 @@ function Ready({ share }: { share: PublicShareData }): JSX.Element {
   const slides = useMemo(() => publicMatchups(share), [share]);
   if (share.kind === 'install' && slides.length > 0) return <Slides share={share} slides={slides} />;
   const empty = share.kind === 'install' || share.plays.length === 0;
+  const count = t.share.nPlays(share.plays.length);
   return (
     <Page>
       <h1 data-testid="share-title" className="px-4 pt-4 text-xl font-semibold">
@@ -240,7 +241,8 @@ function Ready({ share }: { share: PublicShareData }): JSX.Element {
         <Message testId="share-empty" text={t.share.viewer.empty} />
       ) : (
         <>
-          <p className="px-4 text-sm text-slate-500">{t.share.nPlays(share.plays.length)}</p>
+          {/* a multi-play share's default title is the count itself: no second copy under it */}
+          {share.title.trim() === count ? null : <p className="px-4 text-sm text-slate-500">{count}</p>}
           <PlaysGrid share={share} />
         </>
       )}

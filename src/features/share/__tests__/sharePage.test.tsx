@@ -149,6 +149,19 @@ describe('SharePage (FR-SHR-02, FR-SHR-04)', () => {
     expect(screen.queryByTestId('present-title')).toBeNull();
   });
 
+  it('the play count shows under a custom title, not under the default "<n> play" title', async () => {
+    const plays = [offensePlay('Mesh'), offensePlay('Smash')];
+    const view = renderShare(async () => jsonResponse(playsShare(plays, 'Red zone')));
+    expect(await screen.findByText('Mesh')).toBeInTheDocument();
+    expect(screen.getByText(t.share.nPlays(2))).toBeInTheDocument();
+    view.unmount();
+    // the default title of a multi-play share is the count itself (playsShareTitle): shown once, as the heading
+    renderShare(async () => jsonResponse(playsShare(plays, t.share.nPlays(2))));
+    expect(await screen.findByText('Mesh')).toBeInTheDocument();
+    expect(screen.getByTestId('share-title')).toHaveTextContent(t.share.nPlays(2));
+    expect(screen.getAllByText(t.share.nPlays(2))).toHaveLength(1);
+  });
+
   it('a plays share whose plays are all deleted shows the empty state', async () => {
     renderShare(async () => jsonResponse(playsShare([])));
     expect(await screen.findByText(t.share.viewer.empty)).toBeInTheDocument();

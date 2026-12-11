@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { API } from '@/api/routes';
 import { call, createTestApp } from '../../test/client';
-import { createApp, missingRoutes, registeredRoutes } from '../app';
+import { createApp, missingRoutes, registerRoutes, registeredRoutes } from '../app';
 import type { Handler, RouteKey } from '../app';
 
 const ALICE = { id: 'u-alice', name: 'Alice', email: 'alice@example.com' };
@@ -26,17 +26,35 @@ describe('route registry', () => {
     expect(() => createApp(deps)).not.toThrow();
   });
 
-  it('a route without its implementation answers 501, not 404', async () => {
-    const { app } = await createTestApp();
-    // pick any route whose task has not landed yet
-    const res = await call(app, 'POST', '/api/shares', { user: ALICE, body: {} });
-    expect(res.status).toBe(501);
-    expect(res.headers.get('content-type')).toBe('application/json');
+  it('createApp throws when an API key has no handler', async () => {
+    const { deps } = await createTestApp();
+    const original = registeredRoutes().myShares;
+    registerRoutes({ myShares: undefined });
+    try {
+      expect(() => createApp(deps)).toThrow('API routes without a handler: myShares');
+    } finally {
+      registerRoutes({ myShares: original });
+    }
+    expect(() => createApp(deps)).not.toThrow();
   });
 
-  it('the 501 stubs still require a session', async () => {
+  it('share routes need a session, except the public read', async () => {
     const { app } = await createTestApp();
-    const res = await call(app, 'GET', '/api/shares');
-    expect(res.status).toBe(401);
+    expect((await call(app, 'GET', '/api/shares')).status).toBe(401);
+    expect((await call(app, 'POST', '/api/shares', { body: {} })).status).toBe(401);
+    expect((await call(app, 'DELETE', '/api/shares/abc', { body: {} })).status).toBe(401);
+    const pub = await call(app, 'GET', '/api/shares/abc');
+    expect(pub.status).toBe(404);
+    expect(await pub.json()).toEqual({ error: 'not-found' });
+  });
+
+  it('GET /api/shares lists mine and GET /api/shares/:id is the public read', async () => {
+    const { app } = await createTestApp();
+    const mine = await call(app, 'GET', '/api/shares', { user: ALICE });
+    expect(mine.status).toBe(200);
+    expect(await mine.json()).toEqual([]);
+    const one = await call(app, 'GET', '/api/shares/abc', { user: ALICE });
+    expect(one.status).toBe(404);
+    expect(one.headers.get('cache-control')).toBe('no-store');
   });
 });

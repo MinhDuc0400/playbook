@@ -1,7 +1,7 @@
 /**
  * One play in the Playbook grid (FR-PB-01, FR-PB-03, FR-PB-05): thumbnail, name, side/format/formation,
  * tags, matchup count, actions open / duplicate / delete (DeletePlayDialog, FR-DAT-02) / create matchup, and the
- * copy actions "Đưa vào đội" (personal space) / "Nhân bản về của tôi" (team) (FR-TEAM-05, FR-TEAM-06).
+ * copy actions "Đưa vào đội" (personal space) / "Nhân bản về của tôi" (team) (FR-TEAM-03, FR-TEAM-04).
  */
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';

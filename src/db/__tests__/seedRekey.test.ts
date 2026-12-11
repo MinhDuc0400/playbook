@@ -10,7 +10,7 @@ const NOW = 1_800_000_000_000;
 const local = <T extends object>(rec: T): Stored<T> => ({ ...rec, spaceId: LOCAL_SPACE_ID });
 
 /** Lives in db/ (not domain/) because it reads the real seed content; domain never imports @/db. */
-describe('seed ids and rekey (FR-SYNC, FR-TEAM-05)', () => {
+describe('seed ids and rekey (FR-SYNC, FR-TEAM-03)', () => {
   it('T-SYNC-31 rekey replaces every real seed id', () => {
     const samples = createSamplePlays(NOW);
     const bangkok = createBangkokContent(NOW, createDefaultFields()['5v5']);

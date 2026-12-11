@@ -1,4 +1,4 @@
-/** "Đưa vào đội" and "Nhân bản về của tôi" in the UI (FR-TEAM-05, FR-TEAM-06, spec "Copy rules"). */
+/** "Đưa vào đội" and "Nhân bản về của tôi" in the UI (FR-TEAM-03, FR-TEAM-04, spec "Copy rules"). */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';

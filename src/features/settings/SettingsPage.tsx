@@ -1,6 +1,6 @@
 /**
  * Settings screen (SRS §12.1). Sections render in order; Phase 5 appends field/tuning/preset/benchmark.
- * FR-TEAM-04: in a team the space sections (field, presets, tuning) are owner-only; a member sees them disabled
+ * FR-TEAM-06: in a team the space sections (field, presets, tuning) are owner-only; a member sees them disabled
  * with a short note (also while the role is loading). Device preferences stay editable.
  */
 import type { ReactNode } from 'react';
@@ -61,7 +61,7 @@ function AppearanceSection(): JSX.Element {
 interface SectionDef {
   id: string;
   title: string;
-  /** `readOnly`: the section writes space settings the user may not change (FR-TEAM-04). */
+  /** `readOnly`: the section writes space settings the user may not change (FR-TEAM-06). */
   render: (readOnly: boolean) => ReactNode;
   /** Writes the active space's settings (owner-only in a team). */
   space?: boolean;

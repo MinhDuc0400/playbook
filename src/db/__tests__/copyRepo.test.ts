@@ -1,4 +1,4 @@
-/** Copy between spaces, db side (FR-TEAM-05, FR-TEAM-06, spec "Copy rules"). */
+/** Copy between spaces, db side (FR-TEAM-03, FR-TEAM-04, spec "Copy rules"). */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LOCAL_SPACE_ID, type SpaceInfo } from '@/api/contract';
 import { planCopy } from '@/domain/copy';

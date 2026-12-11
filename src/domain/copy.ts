@@ -1,6 +1,7 @@
 /**
- * Copying records between spaces (FR-TEAM-05, spec "Copy rules"): the closure a record needs, matching records
- * across spaces by origin, planning a "new" or "update" copy, and re-keying ids with every reference rewritten.
+ * Copying records between spaces (FR-TEAM-03, FR-TEAM-04, spec "Copy rules"): the closure a record needs, matching
+ * records across spaces by origin, planning a "new" or "update" copy, and re-keying ids with every reference
+ * rewritten.
  * Pure TS: callers (repositories) apply the result.
  *
  * Cross-record references: matchup → offensePlayId, defensePlayId, offenseLineupId?, defenseLineupId?;

@@ -1,5 +1,5 @@
 /**
- * "Đưa vào đội" (FR-TEAM-05, spec "Copy rules"): copies a personal play, matchup or install and what it needs into
+ * "Đưa vào đội" (FR-TEAM-03, spec "Copy rules"): copies a personal play, matchup or install and what it needs into
  * a team. Steps: pick a team (the picker shows even with one team); when the team already holds a match the user
  * may write, ask "Cập nhật bản trong đội" / "Thêm bản mới"; a match the user may not write is not offered for
  * update (a new copy is added, with a notice). Afterwards the user stays in the personal space; the notice lists

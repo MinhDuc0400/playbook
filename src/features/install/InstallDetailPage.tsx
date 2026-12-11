@@ -1,7 +1,7 @@
 /**
  * Install detail: ordered matchups with coach notes (SRS §12.1, FR-IN-01..03).
- * FR-TEAM-04: another member's team install is read-only (present and export work; no edit, no auto-save).
- * FR-TEAM-05 / FR-TEAM-06: "Đưa vào đội" in the personal space, "Nhân bản về của tôi" on any team install.
+ * FR-TEAM-05: another member's team install is read-only (present and export work; no edit, no auto-save).
+ * FR-TEAM-03 / FR-TEAM-04: "Đưa vào đội" in the personal space, "Nhân bản về của tôi" on any team install.
  */
 import { nanoid } from 'nanoid';
 import { useMemo, useState } from 'react';

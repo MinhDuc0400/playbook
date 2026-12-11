@@ -1,4 +1,4 @@
-/** Play delete in a team (FR-TEAM-04, FR-DAT-02): the cascade never touches a record the user may not write. */
+/** Play delete in a team (FR-TEAM-05, FR-DAT-02): the cascade never touches a record the user may not write. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SpaceInfo } from '@/api/contract';
 import { setActiveSpaceId } from '../activeSpace';

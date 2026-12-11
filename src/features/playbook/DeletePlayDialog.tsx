@@ -1,6 +1,6 @@
 /**
  * Delete a play; when matchups use it, list them and offer cancel or cascade (FR-DAT-02).
- * In a team (FR-TEAM-04) a member cannot delete another member's play, nor cascade into records of other
+ * In a team (FR-TEAM-05) a member cannot delete another member's play, nor cascade into records of other
  * members: the dialog explains why and offers no delete.
  */
 import { useEffect, useState } from 'react';

@@ -1,5 +1,5 @@
 /**
- * Settings → Sân: per-format FieldConfig editor (FR-TUN-02, SRS §4.2). `readOnly` (a team member, FR-TEAM-04)
+ * Settings → Sân: per-format FieldConfig editor (FR-TUN-02, SRS §4.2). `readOnly` (a team member, FR-TEAM-06)
  * disables every control that writes; picking which format to view stays.
  */
 import { useEffect, useState } from 'react';

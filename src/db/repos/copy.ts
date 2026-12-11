@@ -1,5 +1,5 @@
 /**
- * Copying records between spaces (FR-TEAM-05 "Đưa vào đội", FR-TEAM-06 "Nhân bản về của tôi", spec "Copy rules").
+ * Copying records between spaces (FR-TEAM-03 "Đưa vào đội", FR-TEAM-04 "Nhân bản về của tôi", spec "Copy rules").
  * Planning is the pure `planCopy` (domain/copy); this module loads the two spaces, plans outside any transaction
  * and applies the plan in one rw transaction through the base helpers, so every write queues an outbox put.
  *

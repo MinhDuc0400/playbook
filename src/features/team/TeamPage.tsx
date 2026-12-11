@@ -1,7 +1,7 @@
 /**
- * Team page `/team/:id` (FR-TEAM-01..03). Everyone: name and members (avatar, name, role). Owner: "Tạo link mời"
- * (the URL is shown once, with copy), active links with expiry, uses and revoke, remove member, rename, delete
- * (type the team name). Member: "Rời đội". Role comes from the session's spaces (`me().spaces[].role`); the server
+ * Team page `/team/:id` (FR-TEAM-01, FR-TEAM-02). Everyone: name and members (avatar, name, role). Owner: "Tạo
+ * link mời" (the URL is shown once, with copy), active links with expiry, uses and revoke, remove member, rename,
+ * delete (type the team name). Member: "Rời đội". Role comes from the session's spaces (`me().spaces[].role`); the server
  * re-checks every call. My shares: placeholder until Task 14.24.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

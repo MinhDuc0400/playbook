@@ -1,5 +1,5 @@
 /**
- * Spaces the copy actions need (FR-TEAM-05, FR-TEAM-06): the active space, the personal space and the teams of
+ * Spaces the copy actions need (FR-TEAM-03, FR-TEAM-04): the active space, the personal space and the teams of
  * the signed-in session. Signed out (or the `local` space) `active` is undefined, so no copy action shows.
  *
  * Read once per page: `CopySpacesProvider` runs the one live query and every copy button under it reads the

@@ -87,7 +87,7 @@ async function row(id: string) {
   return r!;
 }
 
-describe('team write rights on push (FR-TEAM-04)', () => {
+describe('team write rights on push (FR-TEAM-05)', () => {
   it('T-TEAM-40 member edits own team play', async () => {
     const v1 = await accepted(bob, put('p1', play('p1')));
     expect((await row('p1')).createdBy).toBe(bob.id);

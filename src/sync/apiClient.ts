@@ -27,11 +27,13 @@ export interface ApiClient {
 
 /**
  * An invite as listed. The server sends `url: ''` in the list (the token is only returned once, by
- * `createInvite`, FR-TEAM-03); the client drops the field so no list entry can ever show or copy a URL.
+ * `createInvite`, FR-TEAM-02); the client drops the field so no list entry can ever show or copy a URL.
  */
 export type ListedInvite = Omit<InviteInfo, 'url'>;
 
-/** Teams, members and invites (FR-TEAM-01..03). Kept apart from `ApiClient` so sync-only stubs stay small. */
+/**
+ * Teams, members and invites (FR-TEAM-01, FR-TEAM-02). Kept apart from `ApiClient` so sync-only stubs stay small.
+ */
 export interface TeamApi {
   createTeam(name: string): Promise<SpaceInfo>;
   renameTeam(spaceId: string, name: string): Promise<void>;

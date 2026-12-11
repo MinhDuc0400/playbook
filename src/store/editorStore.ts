@@ -34,7 +34,7 @@ export interface EditorState {
   ghostFormationId: string | null;
   previewing: boolean;
   /**
-   * Read-only (FR-TEAM-04: another member's team play, or rights still loading). Every change to the play is a
+   * Read-only (FR-TEAM-05: another member's team play, or rights still loading). Every change to the play is a
    * no-op: apply, gestures, undo / redo; only the Select tool can be active. Not cleared by load().
    */
   readOnly: boolean;

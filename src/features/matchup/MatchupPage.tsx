@@ -1,9 +1,9 @@
 /**
  * Matchup screen (SRS §12.1): `/matchup/new` (create dialog) and `/matchup/:id` (simulate, tweak,
  * play back, save). FR-MU-01..04, FR-MU-08, FR-DAT-03, FR-DAT-04.
- * FR-TEAM-04: another member's team matchup is read-only (playback, QB mode and overlays work; auto-save is off
+ * FR-TEAM-05: another member's team matchup is read-only (playback, QB mode and overlays work; auto-save is off
  * and every control that changes the matchup is disabled). While the rights load the page shows "loading".
- * FR-TEAM-06: "Nhân bản về của tôi" in the header on any team matchup.
+ * FR-TEAM-04: "Nhân bản về của tôi" in the header on any team matchup.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -76,7 +76,7 @@ function NewMatchupEntry(): JSX.Element {
   );
 }
 
-/** Controls that change the matchup: all disabled when it is read-only (FR-TEAM-04). */
+/** Controls that change the matchup: all disabled when it is read-only (FR-TEAM-05). */
 function Locked({ readOnly, children }: { readOnly: boolean; children: React.ReactNode }): JSX.Element {
   return (
     <fieldset disabled={readOnly} className="min-w-0">
@@ -107,7 +107,7 @@ function MatchupEditor({
   offense: Play;
   defense: Play;
   snapshot: DbSnapshot;
-  /** Another member's team matchup (FR-TEAM-04): never saved, edit controls disabled. */
+  /** Another member's team matchup (FR-TEAM-05): never saved, edit controls disabled. */
   readOnly: boolean;
 }): JSX.Element {
   // Working copy: initialised once per id (the editor is keyed by id); our own saves do not reset it.
@@ -387,7 +387,7 @@ function MatchupEditor({
       />
     </label>
   );
-  // FR-TEAM-06: on any team matchup (read-only or not); renders nothing outside a team
+  // FR-TEAM-04: on any team matchup (read-only or not); renders nothing outside a team
   const copyOut = (
     <CopyOutButton
       root={{ kind: 'matchup', id: working.id }}

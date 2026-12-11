@@ -1,6 +1,6 @@
 import type { RecordKind, SpaceKind, SpaceRole } from './contract';
 
-/** Write rule (FR-TEAM-04): personal always; team owner always; members only new or own non-settings records. */
+/** Write rule (FR-TEAM-05): personal always; team owner always; members only new or own non-settings records. */
 export function canWriteRecord(a: {
   spaceKind: SpaceKind;
   role: SpaceRole;

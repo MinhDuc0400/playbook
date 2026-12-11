@@ -61,7 +61,7 @@ describe('DeletePlayDialog (FR-DAT-02)', () => {
   });
 });
 
-describe('DeletePlayDialog in a team (FR-TEAM-04)', () => {
+describe('DeletePlayDialog in a team (FR-TEAM-05)', () => {
   const TEAM = 'team-1';
   const ME = { id: 'u1', name: 'Coach', email: 'coach@example.com' };
   const member: SpaceInfo = { id: TEAM, kind: 'team', name: 'A', role: 'member', ownerId: 'boss' };

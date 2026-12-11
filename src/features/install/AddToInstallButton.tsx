@@ -1,6 +1,6 @@
 /**
  * "Thêm vào Install" button for the Matchup page (FR-IN-02). In a team only installs the user may write are
- * offered (FR-TEAM-04): adding to another member's install would be refused.
+ * offered (FR-TEAM-05): adding to another member's install would be refused.
  */
 import { nanoid } from 'nanoid';
 import { useMemo, useState } from 'react';

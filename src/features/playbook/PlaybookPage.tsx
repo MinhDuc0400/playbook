@@ -17,7 +17,7 @@ import { PlayCard } from './PlayCard';
 
 const FORMATS: Format[] = ['5v5', '7v7', 'custom'];
 
-/** One spaces query for every card and matchup row's copy actions (FR-TEAM-05, FR-TEAM-06). */
+/** One spaces query for every card and matchup row's copy actions (FR-TEAM-03, FR-TEAM-04). */
 export default function PlaybookPage(): JSX.Element {
   return (
     <CopySpacesProvider>

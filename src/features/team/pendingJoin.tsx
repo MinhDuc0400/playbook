@@ -1,5 +1,5 @@
 /**
- * Keeps an invite token through the Google sign-in redirect (FR-TEAM-03). The join page's "Đăng nhập để tham gia"
+ * Keeps an invite token through the Google sign-in redirect (FR-TEAM-02). The join page's "Đăng nhập để tham gia"
  * button remembers the token in sessionStorage (same tab, survives the OAuth round trip); once the session is signed in,
  * `PendingJoinRedirect` (in the app frame) sends the app back to `/join/<token>` once, even when the sign-in
  * came back to another page.

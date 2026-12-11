@@ -1,5 +1,5 @@
 /**
- * Install list (SRS §12.1, FR-IN-01). FR-TEAM-04: delete is offered only on installs the user may write (not on
+ * Install list (SRS §12.1, FR-IN-01). FR-TEAM-05: delete is offered only on installs the user may write (not on
  * another member's team install, nor while the rights are loading).
  */
 import { nanoid } from 'nanoid';

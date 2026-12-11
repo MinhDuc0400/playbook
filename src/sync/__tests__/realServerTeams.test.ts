@@ -1,8 +1,8 @@
 /**
  * Teams against the real server app (T14.I3): the browser API client's team calls and the sync engine's
  * space-removal path talking to server/http over an in-memory PGlite database, instead of the fake API. Proves the
- * two sides agree on shapes and status codes (FR-TEAM-01..03) and that a removed member keeps unpushed team work
- * (FR-TEAM-02, FR-SYNC-07).
+ * two sides agree on shapes and status codes (FR-TEAM-01, FR-TEAM-02) and that a removed member keeps unpushed team
+ * work (FR-TEAM-02, FR-SYNC-07).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_SPACE_ID, type SessionUser } from '@/api/contract';

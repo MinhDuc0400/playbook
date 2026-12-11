@@ -1,5 +1,5 @@
 /**
- * Write rights on this device (FR-TEAM-04): the server's rule (`canWriteRecord`) applied to stored rows, the
+ * Write rights on this device (FR-TEAM-05): the server's rule (`canWriteRecord`) applied to stored rows, the
  * signed-in session snapshot (`syncMeta['session']`, what refreshSession saves, also used offline) and the
  * `spaces` rows. The UI uses it to open records read-only; the server re-checks every push.
  *

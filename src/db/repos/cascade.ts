@@ -18,7 +18,7 @@ export interface PlayDeleteImpact {
 export class PlayInUseError extends Error {
   /**
    * True when a dependent matchup or install is a record the user may not write (a team member deleting a play
-   * that another member's matchup or install uses, FR-TEAM-04): the cascade is refused, only the owner can do it.
+   * that another member's matchup or install uses, FR-TEAM-05): the cascade is refused, only the owner can do it.
    */
   readonly blockedByOthers: boolean;
 
@@ -32,7 +32,7 @@ export class PlayInUseError extends Error {
   }
 }
 
-/** The record itself may not be changed or deleted by this user (FR-TEAM-04: another member's team record). */
+/** The record itself may not be changed or deleted by this user (FR-TEAM-05: another member's team record). */
 export class ReadOnlyRecordError extends Error {
   constructor(readonly id: ID) {
     super(`record ${id} belongs to another member`);
@@ -40,7 +40,7 @@ export class ReadOnlyRecordError extends Error {
   }
 }
 
-/** What a delete of the play would do, and whether this user may do it (FR-DAT-02, FR-TEAM-04). */
+/** What a delete of the play would do, and whether this user may do it (FR-DAT-02, FR-TEAM-05). */
 export interface PlayDeleteCheck {
   impact: PlayDeleteImpact;
   /** The play itself is writable (false: another member's team play). */
@@ -140,7 +140,7 @@ export async function getPlayDeleteImpact(playId: ID): Promise<PlayDeleteImpact>
  * Delete a play in one rw transaction over plays/matchups/installs.
  * The play is another member's team record → throws ReadOnlyRecordError, nothing written.
  * A dependent matchup or install is not writable (team member) → throws PlayInUseError with
- * `blockedByOthers: true` whatever `cascade` is, nothing written (FR-TEAM-04).
+ * `blockedByOthers: true` whatever `cascade` is, nothing written (FR-TEAM-05).
  * cascade=false and impact non-empty → throws PlayInUseError, nothing written.
  * cascade=true → also deletes dependent matchups and removes their items from installs (orders re-packed 0..n-1).
  */
@@ -169,7 +169,7 @@ export async function deletePlay(playId: ID, opts: { cascade: boolean }): Promis
 /**
  * Delete a matchup and remove its items from every install (one transaction). In a team, the matchup or an
  * install it sits in being another member's record → throws ReadOnlyRecordError (that record's id), nothing
- * written (FR-TEAM-04).
+ * written (FR-TEAM-05).
  */
 export async function deleteMatchup(matchupId: ID): Promise<void> {
   const refused = await withDbErrors(async () => {

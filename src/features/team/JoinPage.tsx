@@ -1,5 +1,5 @@
 /**
- * `/join/<token>` (FR-TEAM-03). Signed out: "Đăng nhập để tham gia" (Google sign-in comes back here; clicking it
+ * `/join/<token>` (FR-TEAM-02). Signed out: "Đăng nhập để tham gia" (Google sign-in comes back here; clicking it
  * also keeps the token in sessionStorage). Signed in: preview "Tham gia <tên đội>" → accept → session refresh + sync →
  * the team is the active space → playbook. Already a member: "Mở đội". 410 → gone, offline → offline message.
  */

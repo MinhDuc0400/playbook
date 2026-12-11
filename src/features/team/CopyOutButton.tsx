@@ -1,5 +1,5 @@
 /**
- * "Nhân bản về của tôi" (FR-TEAM-06): copies a team record and what it needs into the personal space (mode 'new',
+ * "Nhân bản về của tôi" (FR-TEAM-04): copies a team record and what it needs into the personal space (mode 'new',
  * matched dependencies reused), switches to the personal space and opens the copy. Shown on any team record, not
  * only read-only ones; renders nothing outside a team or without a personal space.
  */

@@ -788,11 +788,13 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   insert. A refused change answers HTTP 200 with `rejected [{ id, reason: 'forbidden', current }]`, where
   `current` is the stored record. The client turns a refused edit of an existing record into a "(bản của tôi)" copy
   in the personal space and takes the team copy back (D-73).
-- **Read-only UI.** A team record the user may not write opens read-only: the editor shows "Play của <tên> —
-  Nhân bản về của tôi để sửa" with the copy-out button, disables its tools and turns auto-save off; the matchup
-  page disables the controls that save; the card's delete explains that only the creator or the owner may delete.
-  While the rights are loading (session snapshot, `spaces` row) the editor and matchup page stay on "loading" and
-  the editor store refuses edits, so no write can slip through before the rule answers.
+- **Read-only UI.** A team record the user may not write opens read-only. The editor shows "Play của <tên> —
+  Nhân bản về của tôi để sửa" with the copy-out button and disables its tools. Its auto-save is enabled only when
+  `useCanWrite` answers `true` (`editable` in `EditorPage`), so it never runs on a read-only play or while the
+  rights load. The matchup page disables the controls that save, and its auto-save is gated on the same rights.
+  The card's delete explains that only the creator or the owner may delete. While the rights are loading (session
+  snapshot, `spaces` row) the editor and matchup page stay on "loading" and the editor store refuses edits, so no
+  write can slip through before the rule answers.
 - **Copy rules** (`planCopy` in `src/domain/copy.ts`, applied by `src/db/repos/copy.ts`):
   - closure: a play copies itself; a matchup copies its two plays, its lineups and their athletes; an install
     copies its matchups and everything they need;
@@ -810,8 +812,17 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   D-73 runs: pending puts become "(bản của tôi)" copies in the personal space, the team's rows go, a
   "Đã rời không gian: <tên>" notice shows, and the active space moves to "Của tôi". A push of a removed member
   answers `not-member`; that refusal is quiet because the pull that follows removes the space with its own notice.
-- **Known gaps.** Roster records (athletes, lineups) of another member are not read-only in the UI for members.
-  The server still refuses the edit, and the client keeps it as a "(bản của tôi)" copy. The owner's open team page
-  does not refresh its member list when someone joins; it shows on the next visit.
+- **Known gaps.**
+  - Roster records (athletes, lineups) of another member are not read-only in the UI for members. The server still
+    refuses the edit, and the client keeps it as a "(bản của tôi)" copy.
+  - The owner's open team page does not refresh its member list when someone joins; it shows on the next visit.
+  - A member who left, was removed, or whose team was deleted sees the same notice, "Đã rời không gian: <tên>".
+    A pull only shows that the space is no longer listed, so the client cannot tell the three cases apart.
+  - Test infra: `server/db/__tests__/schema.test.ts` T-SRV-05 (a PGlite migration test) can hit the 5 s Vitest
+    timeout under the load of a full `pnpm test` run (1 of 6 runs in T14.I3). It passes when run alone.
+- **Requirement tags.** The FR-TEAM ids follow SRS §16: 01 spaces and switcher, 02 teams, members and invite /
+  join, 03 "Đưa vào đội", 04 "Nhân bản về của tôi", 05 write rights and read-only, 06 team settings. The
+  T14.20–T14.22 commit messages used older tags (04 read-only, 05 copy in, 06 copy out). The code comments were
+  retagged to the SRS in T14.I3; invite and join belong to FR-TEAM-02.
 - Code: `server/teams/`, `src/api/permissions.ts`, `src/features/team/`, `src/db/permissions.ts`,
   `src/db/repos/copy.ts`, `src/domain/copy.ts`. SRS §16 (FR-TEAM) points here.

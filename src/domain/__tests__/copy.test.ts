@@ -149,7 +149,7 @@ function sourceSpace(): SpaceRecords {
 
 const allWrite = (): boolean => true;
 
-describe('copy closure, origin matching and rekey (FR-TEAM-05)', () => {
+describe('copy closure, origin matching and rekey (FR-TEAM-03)', () => {
   it('T-TEAM-10 closure of an install', () => {
     const src = sourceSpace();
     const c = collectClosure({ kind: 'install', id: 'i1' }, src);

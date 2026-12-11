@@ -1,4 +1,4 @@
-/** Team page and join page (FR-TEAM-01..03) against the fake server through the real API client. */
+/** Team page and join page (FR-TEAM-01, FR-TEAM-02) against the fake server through the real API client. */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';

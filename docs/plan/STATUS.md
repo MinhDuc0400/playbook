@@ -163,7 +163,10 @@ Live tracker. Status: todo / in progress / review / done.
   tôi)") and `src/sync/__tests__/realServerTeams.test.ts` (API client and engine against the in-process server:
   every team route's shape and status code, and removal with a pending edit). No product fix was needed. Team
   rules as built: D-74. Tests: unit 2182 passed (210 files); e2e 89 passed, 11 skipped, 2 failed (only the known
-  `05-player-level`, chromium and webkit).
+  `05-player-level`, chromium and webkit). Spec 05 has failed since 2026-12-04, independently of the teams and sync
+  work.
+  - T14.I3 fix round 1: FR-TEAM tags in code comments now match SRS §16 (see D-74 "Requirement tags"); D-74 gains
+    the removal-notice and T-SRV-05 timeout notes and an exact auto-save statement.
   - Next: phase 4 (share links).
 
 ### Checklist phía người dùng (Phase 14, agent không chạy)

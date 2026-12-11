@@ -1,6 +1,6 @@
 /**
  * Matchup tab of the Playbook (FR-PB-04): double thumbnails, filter by offense / defense play. Each row has the copy
- * actions "Đưa vào đội" / "Nhân bản về của tôi" (FR-TEAM-05, FR-TEAM-06).
+ * actions "Đưa vào đội" / "Nhân bản về của tôi" (FR-TEAM-03, FR-TEAM-04).
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';

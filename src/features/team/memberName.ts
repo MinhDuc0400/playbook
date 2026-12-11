@@ -1,5 +1,5 @@
 /**
- * Display name of a team member for read-only banners (FR-TEAM-04): from `members(spaceId)`, cached per API and
+ * Display name of a team member for read-only banners (FR-TEAM-05): from `members(spaceId)`, cached per API and
  * space for the session. A failed call (offline) is not cached, and the name stays unknown (null).
  */
 import { useEffect, useState } from 'react';

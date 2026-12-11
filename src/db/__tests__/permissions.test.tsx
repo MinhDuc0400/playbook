@@ -1,4 +1,4 @@
-/** Local write rights (FR-TEAM-04): the server's rule applied to stored rows, the session snapshot and `spaces`. */
+/** Local write rights (FR-TEAM-05): the server's rule applied to stored rows, the session snapshot and `spaces`. */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LOCAL_SPACE_ID, type SpaceInfo } from '@/api/contract';

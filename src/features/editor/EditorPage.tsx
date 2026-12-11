@@ -1,9 +1,9 @@
 /**
  * Editor screen (SRS §12.1): `/play/new` (new-play dialog) and `/play/:id` (load, edit, auto-save).
  * FR-ED-01, FR-ED-04, FR-ED-05, FR-ED-06, FR-ED-07, FR-DAT-04.
- * FR-TEAM-04: another member's team play opens read-only (store flag, auto-save off, banner); while the rights
+ * FR-TEAM-05: another member's team play opens read-only (store flag, auto-save off, banner); while the rights
  * are loading the page stays on "loading" and the store refuses edits.
- * FR-TEAM-05 / FR-TEAM-06: "Đưa vào đội" in the top bar for a personal play; "Nhân bản về của tôi" in the read-only
+ * FR-TEAM-03 / FR-TEAM-04: "Đưa vào đội" in the top bar for a personal play; "Nhân bản về của tôi" in the read-only
  * banner, or in the top bar when the team play is writable.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -54,7 +54,7 @@ function PlayEditor({ id, api }: { id: string; api: MembersApi }): JSX.Element {
   const previewing = useEditorStore((s) => s.previewing);
   const setPreviewing = useEditorStore((s) => s.setPreviewing);
 
-  // Read-only until the rights are known (FR-TEAM-04). Layout effect: set before the first paint of the layout.
+  // Read-only until the rights are known (FR-TEAM-05). Layout effect: set before the first paint of the layout.
   useLayoutEffect(() => {
     useEditorStore.getState().setReadOnly(!editable);
   }, [editable]);
@@ -139,9 +139,9 @@ function PlayEditor({ id, api }: { id: string; api: MembersApi }): JSX.Element {
 }
 
 interface EditorLayoutProps {
-  /** Read-only banner (FR-TEAM-04), or null. */
+  /** Read-only banner (FR-TEAM-05), or null. */
   banner: React.ReactNode;
-  /** Copy actions for the top bar (FR-TEAM-05, FR-TEAM-06). */
+  /** Copy actions for the top bar (FR-TEAM-03, FR-TEAM-04). */
   actions: React.ReactNode;
   autosave: ReturnType<typeof useAutoSave>;
   field: FieldConfig;
@@ -153,7 +153,7 @@ interface EditorLayoutProps {
   onClosePreview: () => void;
 }
 
-/** Panels under a read-only play: every control inside is disabled (FR-TEAM-04). */
+/** Panels under a read-only play: every control inside is disabled (FR-TEAM-05). */
 function Locked({ children }: { children: React.ReactNode }): JSX.Element {
   const readOnly = useEditorStore((s) => s.readOnly);
   return (

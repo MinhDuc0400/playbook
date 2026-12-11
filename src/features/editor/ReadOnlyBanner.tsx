@@ -1,5 +1,5 @@
 /**
- * Banner over another member's team play (FR-TEAM-04): "Play của <tên> — Nhân bản về của tôi để sửa" and the
+ * Banner over another member's team play (FR-TEAM-05): "Play của <tên> — Nhân bản về của tôi để sửa" and the
  * copy-out button. The button is a disabled placeholder until "Nhân bản về của tôi" is wired (Task 14.22): pass
  * `action` to replace it.
  */

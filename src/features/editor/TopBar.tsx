@@ -1,7 +1,7 @@
 /**
  * Editor top bar (SRS §12.1): back, name, side/format badges, save status, Flip, preview, undo/redo, duplicate.
- * Read-only (FR-TEAM-04): name, Flip and undo / redo are disabled; preview, export and duplicate stay.
- * `actions` (the copy actions, FR-TEAM-05 / FR-TEAM-06) sit after duplicate, in the ⋯ menu on phones.
+ * Read-only (FR-TEAM-05): name, Flip and undo / redo are disabled; preview, export and duplicate stay.
+ * `actions` (the copy actions, FR-TEAM-03 / FR-TEAM-04) sit after duplicate, in the ⋯ menu on phones.
  */
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';

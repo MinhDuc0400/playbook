@@ -1,6 +1,6 @@
 /**
- * What the team UI does around a server call (FR-TEAM-01..03): the session refresh that brings a new space row,
- * the sync that brings (or drops) its records, the active-space switch, and the error text. The active space only
+ * What the team UI does around a server call (FR-TEAM-01, FR-TEAM-02): the session refresh that brings a new space
+ * row, the sync that brings (or drops) its records, the active-space switch, and the error text. The active space only
  * changes after the server call succeeded, so a failure never leaves half state.
  */
 import type { SpaceInfo } from '@/api/contract';

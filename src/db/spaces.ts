@@ -1,5 +1,5 @@
 /**
- * Kind and role of a space (FR-SYNC-02, FR-TEAM-04). `local` has no row in `spaces`; a synced space without a
+ * Kind and role of a space (FR-SYNC-02, FR-TEAM-05). `local` has no row in `spaces`; a synced space without a
  * row (not pulled yet, or left) is treated as a team the user does not own, the most restrictive reading.
  */
 import { LOCAL_SPACE_ID, type SpaceInfo, type SpaceKind, type SpaceRole } from '@/api/contract';

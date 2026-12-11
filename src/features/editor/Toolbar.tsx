@@ -1,6 +1,6 @@
 /**
  * Left toolbar: one IconButton per TOOLBAR[side] tool (aria-label, shortcut in title, aria-pressed). Read-only
- * (FR-TEAM-04): only Select stays enabled.
+ * (FR-TEAM-05): only Select stays enabled.
  */
 import { Button, IconButton } from '@/components/ui';
 import { t } from '@/i18n/vi';

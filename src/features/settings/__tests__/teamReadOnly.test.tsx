@@ -1,4 +1,4 @@
-/** Team settings are owner-only (FR-TEAM-04, server rule `kind = 'settings'` needs the owner). */
+/** Team settings are owner-only (FR-TEAM-06, server rule `kind = 'settings'` needs the owner). */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LOCAL_SPACE_ID, type SpaceInfo } from '@/api/contract';

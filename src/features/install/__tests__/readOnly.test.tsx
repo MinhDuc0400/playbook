@@ -1,4 +1,4 @@
-/** Read-only team install (FR-TEAM-04): present works, nothing that edits the install is enabled. */
+/** Read-only team install (FR-TEAM-05): present works, nothing that edits the install is enabled. */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';

@@ -1,4 +1,4 @@
-/** Read-only team matchup (FR-TEAM-04): playback works, nothing that would save the matchup is enabled. */
+/** Read-only team matchup (FR-TEAM-05): playback works, nothing that would save the matchup is enabled. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';

@@ -1,5 +1,5 @@
 /**
- * The copy actions read the session's spaces once per page, not once per card or row (FR-TEAM-05, FR-TEAM-06): a
+ * The copy actions read the session's spaces once per page, not once per card or row (FR-TEAM-03, FR-TEAM-04): a
  * 200-play playbook must not hold one live query per button. A live query reads `spaces` once per run.
  */
 import { render, screen, waitFor } from '@testing-library/react';

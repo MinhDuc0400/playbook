@@ -1,4 +1,4 @@
-/** Read-only team plays in the editor (FR-TEAM-04, spec "Permissions in the UI"). */
+/** Read-only team plays in the editor (FR-TEAM-05, spec "Permissions in the UI"). */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';

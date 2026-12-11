@@ -72,7 +72,7 @@ describe('createApiClient', () => {
   });
 });
 
-describe('createApiClient: teams and invites (FR-TEAM-01..03)', () => {
+describe('createApiClient: teams and invites (FR-TEAM-01, FR-TEAM-02)', () => {
   const calls = (f: ReturnType<typeof vi.fn>) =>
     f.mock.calls.map(([url, init]) => {
       const i = init as RequestInit | undefined;

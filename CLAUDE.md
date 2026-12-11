@@ -1,7 +1,9 @@
 # Flagbook
 
 Personal web app to draw, save, combine and animate flag football plays (offense vs defense).
-Runs fully in the browser. No backend.
+Runs in the browser and works offline without an account (data in IndexedDB). An optional backend adds
+sign-in, sync, teams and share links: one Vercel function (`api/`, code in `server/`) on Neon Postgres with
+Better Auth (Google).
 
 - Source of truth: `docs/SRS.md` (Vietnamese). Cite requirement IDs (FR-xxx, NFR-xxx, T-xxx).
 - Plan and status: `docs/plan/PLAN.md`, `docs/plan/STATUS.md`, `docs/plan/DECISIONS.md`.
@@ -10,19 +12,22 @@ Runs fully in the browser. No backend.
 
 Vite, React 18, TypeScript strict, React Router, Zustand + immer (+ zundo for undo), Dexie +
 dexie-react-hooks, SVG + d3-shape, Zod, nanoid, Comlink + Web Worker, html-to-image, jsPDF,
-Tailwind CSS, Vitest + Testing Library + fast-check + fake-indexeddb, Playwright. Package manager: pnpm.
+Tailwind CSS, vite-plugin-pwa, Vitest + Testing Library + fast-check + fake-indexeddb, Playwright. Backend: Drizzle
+ORM + drizzle-kit, Neon (`@neondatabase/serverless`), Better Auth, PGlite for tests. Package manager: pnpm.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `pnpm dev` | Dev server |
-| `pnpm build` | Production build |
+| `pnpm dev` | Dev server (also serves `/api/*`; PGlite at `.data/pg` unless `DATABASE_URL` is set) |
+| `pnpm build` | Production build (app, then the API bundle `api/_bundle/app.mjs`) |
 | `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm lint` | ESLint + Prettier check |
 | `pnpm test` | Vitest run (unit + db) |
 | `pnpm test:e2e` | Playwright |
 | `pnpm bench` | Vitest bench (engine perf) |
+| `pnpm db:migrate` | Apply `server/db/migrations` to `DATABASE_URL` (Neon) |
+| `pnpm db:generate` | drizzle-kit: new migration from `server/db/schema.ts` |
 
 ## Layout
 
@@ -33,9 +38,13 @@ src/suggest/   scoring, mismatch  (pure TS)
 src/db/        Dexie schema, migrations, repositories
 src/workers/   sim.worker.ts
 src/store/     Zustand stores
-src/features/  editor/ matchup/ playbook/ install/ roster/ settings/ suggest/
+src/features/  editor/ matchup/ playbook/ install/ roster/ settings/ suggest/ team/ share/
 src/components/field/  FieldSvg, PlayerToken, RoutePath, ZoneShape, Timeline
+src/api/       API contract (routes, Zod schemas, permissions) shared by client and server
+src/sync/      API client, session, sync engine, first sign-in
 src/i18n/vi.ts all UI strings
+server/        HTTP app, auth, db (Drizzle schema, migrations), sync, teams, shares (never React or Dexie)
+api/           Vercel function entry; loads the esbuild bundle of server/http/vercel.ts
 ```
 
 ## Rules (NFR-ARC)

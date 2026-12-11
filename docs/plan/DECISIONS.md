@@ -3,8 +3,9 @@
 One entry per decision: context → decision → reason. IDs are stable; later entries may supersede earlier
 ones (marked "supersedes D-xx").
 
-## D-01 SRS §16 open questions use orchestrator defaults
-- Context: §16 has 5 open items.
+## D-01 SRS open questions (now §17) use orchestrator defaults
+- Context: the open questions section (§16 when written, §17 since §16 became accounts, teams and sync) has 5
+  open items.
 - Decision: 5v5 NFL FLAG is the main format (sample plays are 5v5); one player may motion before the snap;
   sample plays are generic (Cover 1, Cover 2, Cover 3; Trips Flood, Mesh, Smash); pass plays only (no run
   play); tablet is view-only (Matchup + Present usable by touch, Editor needs ≥ 1024 px).
@@ -826,3 +827,61 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   retagged to the SRS in T14.I3; invite and join belong to FR-TEAM-02.
 - Code: `server/teams/`, `src/api/permissions.ts`, `src/features/team/`, `src/db/permissions.ts`,
   `src/db/repos/copy.ts`, `src/domain/copy.ts`. SRS §16 (FR-TEAM) points here.
+
+## D-75 Share link rules as built (Phase 14, T14.23–T14.25, checked end to end in T14.I4)
+- Context: D-71 and the spec describe share links. This records what was built and tested against the real
+  server: `server/shares/__tests__` (create, list, revoke, public view, the no-names test over a seeded space) and
+  e2e `24-share` (a member shares an install whose matchup uses a lineup of named athletes; a fresh browser with no
+  cookies and no storage opens it; the owner revokes; the owner shares plays in Simple mode and revokes in
+  Settings).
+- **What a link holds.** A share stores record ids, not a copy: the viewer sees the live records, and a deleted
+  record drops out. `GET /api/shares/<id>` (no session, `cache-control: no-store`) answers the title, the kind, the
+  plays, for an install its playable items, their matchups and those matchups' plays, and the space's `fields` and
+  `defaultFormat`. The response is built by `toPublicShare` (`server/shares/publicShare.ts`), which copies named
+  fields only (an allow-list): a field added to a record later stays out of links until it is named there.
+- **What a link never holds:** athletes, lineups, a matchup's `offenseLineupId` / `defenseLineupId`, stat
+  `overrides`, stats of any kind, and the space's `presets`, `tuning` and `routePriors`. Players show by their
+  slot label (X, Y, CB1…). An install item stays only when its matchup and both plays are live.
+- **Viewer** (`/s/<id>`, `src/features/share/SharePage.tsx`). The app skips its startup on `/s/` paths: it never
+  opens or creates the local IndexedDB and registers no service worker; there is no session, sync, nav or sign-in
+  prompt, only a "Flagbook" footer link (a full page load into the normal app). Feature flags are fixed to Simple
+  mode, and the engine runs with the forced Simple sim input (D-26: avg stats for every slot, noise off, seed 1,
+  anticipation 0.5) over default presets and tuning with the share's field settings, so playback can differ
+  slightly from what the team sees with its own roster. A plays link shows a grid of read-only diagrams; an install
+  link shows present-mode slides (← → items, N notes, L loop; no exit). Unknown, revoked and deleted-team links
+  answer 404 and show "Link không còn hiệu lực"; so do `/s/` and `/s/a/b`, without a request. The page adds
+  `<meta name="robots" content="noindex">`, and `vercel.json` sends `X-Robots-Tag: noindex` for `/s/(.*)`.
+- **Create** (`POST /api/shares {spaceId, kind, recordIds, title}`): any member of the space (personal or team)
+  may create. Not a member of a live space: 404. An id stored in another space: 403. An id that is missing,
+  deleted or of the wrong kind, or an install share with other than one id: 400. At most 500 records (more is
+  400; the dialog blocks it first). Title trimmed, 1 to 100 characters. Answers 201 with the share and its URL.
+- **Revoke** (`DELETE /api/shares/<id>`): the creator or the space owner, while they belong to the live space.
+  Another member: 403; unknown share or a caller outside the space: 404. Idempotent: a second revoke answers 204
+  and keeps the first `revokedAt`. Deleting a team revokes all its links in the same transaction (D-74). A link
+  keeps working after its creator leaves or is removed; the owner can still revoke it.
+- **Deleted install.** An install link whose install was deleted answers 200 with `install: null` and no
+  matchups; the viewer shows "Link này hiện không còn play nào để xem". A plays link whose plays are all deleted
+  shows the same message.
+- **Unsynced records.** A record drawn on this device may not be on the server yet, which the server answers with
+  400. The dialog then runs one sync and retries once; a second failure shows "Không tạo được link: có mục chưa
+  được đồng bộ…".
+- **D-26 amendment.** The playbook's select mode ("Chọn play") also shows in Simple mode when a share space is
+  available (signed in, online, a synced space), so plays can be shared without Advanced mode. "Xuất JSON" of the
+  selection stays Advanced-only.
+- **T-SHR-12.** Where sharing is not possible (signed out, the `local` space, offline) the "Chia sẻ link" control
+  is disabled with the reason "Cần đăng nhập và có mạng" next to it, not hidden. (The test names still say
+  "hidden"; the assertions check disabled plus the reason.) In Simple mode the select toggle itself stays hidden
+  there, so the playbook shows no share control at all.
+- **Lists.** "Link chia sẻ của tôi" on the team page (that team's links) and in Settings (every space, each row
+  names its space) lists the caller's own live links with revoke.
+- **Known gaps.**
+  - The list shows only the caller's own links, also to the owner. The owner can revoke a member's link through
+    the API but has no UI for it, so a departed member's link can be revoked from the UI only by deleting the team.
+  - Free text the coach typed goes out in the link as written: play, matchup and install names, tags, player slot
+    labels, play and matchup notes, install descriptions and coach notes, and the link title. The dialog warns
+    only about notes ("Ghi chú sẽ hiện trong link").
+  - No rate limit on the public endpoint. The 21-character random id (about 126 bits) is the only secret.
+  - The server does not stop a non-owner from deleting a team play that another member's matchup uses; the
+    matchup (and any link showing it) then loses that slide.
+- Code: `server/shares/`, `src/features/share/`, `src/app/App.tsx` (`PublicApp`), `src/app/router.tsx`,
+  `vercel.json`. SRS §16 (FR-SHR) points here.

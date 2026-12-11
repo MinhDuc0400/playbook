@@ -1160,6 +1160,10 @@ Luật sync đã làm (version check, bản "(xung đột)", cursor, trigger, nh
 
 Luật đội đã làm (vai trò owner/member, mã lỗi 404/403, xóa đội mềm, link mời, quyền sửa theo `createdBy`, UI chỉ-đọc, luật copy, khi bị xóa khỏi đội): xem D-74.
 
+Luật share link đã làm (link chứa gì và không bao giờ chứa gì, viewer không mở IndexedDB và không đăng ký service worker, input sim Simple, quyền tạo và thu hồi, giới hạn 500 bản ghi, install bị xóa, bản ghi chưa đồng bộ, chỗ còn thiếu): xem D-75.
+
+Trạng thái: FR-ACC-01..03, FR-TEAM-01..06, FR-SYNC-01..08, FR-SHR-01..04 và NFR-OFF-01 đã làm (Phase 14, T14.1–T14.I4; luật sync D-73, luật đội D-74, luật share link D-75; test và checklist deploy trong `docs/plan/STATUS.md`).
+
 ## 17. Câu hỏi mở
 
 Cần chốt trước phase 0. Chưa chốt thì dùng giá trị mặc định đã ghi trong tài liệu.

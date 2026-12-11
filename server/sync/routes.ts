@@ -1,10 +1,11 @@
 /** Sync routes (FR-SYNC-05). Registered on import; server/http/routeModules.ts imports this module. */
-import { PushRequestSchema } from '@/api/contract';
+import { PullRequestSchema, PushRequestSchema } from '@/api/contract';
 import { SCHEMA_VERSION } from '@/domain/types';
 import { registerRoutes } from '../http/app';
 import type { Handler } from '../http/app';
 import { requireUser } from '../http/guards';
 import { errorResponse, json } from '../http/respond';
+import { pullChanges } from './pull';
 import { pushChanges } from './push';
 
 export const MAX_PUSH_CHANGES = 200;
@@ -40,4 +41,17 @@ export const pushHandler: Handler = async ({ req, user, deps }) => {
   return json(await pushChanges(deps.db, u, parsed.data));
 };
 
-registerRoutes({ push: pushHandler });
+/** `POST /api/sync/pull`: same 426 / 409 version rule as push, then a Zod-checked body. */
+export const pullHandler: Handler = async ({ req, user, deps }) => {
+  const u = requireUser(user);
+  if (u instanceof Response) return u;
+  const raw: unknown = await req.json().catch(() => null);
+  if (!isObject(raw)) return errorResponse('bad-request');
+  const versionError = clientVersionError(raw.schemaVersion);
+  if (versionError) return versionError;
+  const parsed = PullRequestSchema.safeParse(raw);
+  if (!parsed.success) return errorResponse('bad-request');
+  return json(await pullChanges(deps.db, u, parsed.data));
+};
+
+registerRoutes({ push: pushHandler, pull: pullHandler });

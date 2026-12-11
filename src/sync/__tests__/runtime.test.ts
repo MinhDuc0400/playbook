@@ -21,6 +21,26 @@ describe('trackSyncEngine', () => {
     expect(useSyncStore.getState().state).toBe('error');
   });
 
+  it('426 update-required: status "Cần tải lại" state and one update prompt across runs', async () => {
+    const engine = trackSyncEngine({
+      syncNow: async () => {
+        useSyncStore.getState().pushNotice({ kind: 'update-required', names: [] });
+        return { ok: false, reason: 'update-required' };
+      },
+    });
+    await engine.syncNow();
+    await engine.syncNow();
+    const s = useSyncStore.getState();
+    expect(s.state).toBe('update-required');
+    expect(s.notices.map((n) => n.kind)).toEqual(['update-required']);
+  });
+
+  it('409 server-outdated: its own error state, no update prompt', async () => {
+    const engine = trackSyncEngine({ syncNow: async () => ({ ok: false, reason: 'server-outdated' }) });
+    await engine.syncNow();
+    expect(useSyncStore.getState()).toMatchObject({ state: 'server-outdated', notices: [] });
+  });
+
   it('shows syncing only when a run lasts over 500 ms', async () => {
     vi.useFakeTimers();
     let release: () => void = () => undefined;

@@ -3,7 +3,11 @@ import { create } from 'zustand';
 import { countOutbox } from '@/db/outbox';
 import type { SyncNotice, SyncOutcome } from '@/sync/engine';
 
-export type SyncState = 'synced' | 'syncing' | 'offline' | 'error';
+/**
+ * `update-required`: the server refused this (older) app version, 426; `server-outdated`: the server is older than
+ * the app, 409. In both the outbox is kept and retried by later runs.
+ */
+export type SyncState = 'synced' | 'syncing' | 'offline' | 'error' | 'update-required' | 'server-outdated';
 
 export interface ToastNotice extends SyncNotice {
   id: number;
@@ -28,6 +32,17 @@ interface SyncStore {
 
 let nextNoticeId = 1;
 
+function failedState(reason: Extract<SyncOutcome, { ok: false }>['reason']): SyncState {
+  switch (reason) {
+    case 'offline':
+    case 'update-required':
+    case 'server-outdated':
+      return reason;
+    default:
+      return 'error';
+  }
+}
+
 export const useSyncStore = create<SyncStore>((set) => ({
   state: 'synced',
   pending: 0,
@@ -40,9 +55,16 @@ export const useSyncStore = create<SyncStore>((set) => ({
     set(
       outcome.ok
         ? { state: 'synced', pending, lastSyncAt: at }
-        : { state: outcome.reason === 'offline' ? 'offline' : 'error', pending },
+        : { state: failedState(outcome.reason), pending },
     ),
-  pushNotice: (n) => set((s) => ({ notices: [...s.notices, { ...n, id: nextNoticeId++ }] })),
+  pushNotice: (n) =>
+    set((s) => {
+      // one update prompt at a time: later ones (every run while outdated) merge into the one shown
+      const shown = n.kind === 'update-required' ? s.notices.find((x) => x.kind === n.kind) : undefined;
+      if (!shown) return { notices: [...s.notices, { ...n, id: nextNoticeId++ }] };
+      const names = [...shown.names, ...n.names.filter((x) => !shown.names.includes(x))];
+      return { notices: s.notices.map((x) => (x === shown ? { ...x, names } : x)) };
+    }),
   dismissNotice: (id) => set((s) => ({ notices: s.notices.filter((x) => x.id !== id) })),
   reset: () => set({ state: 'synced', pending: 0, lastSyncAt: undefined, notices: [] }),
 }));

@@ -28,7 +28,11 @@ import {
 
 export type SyncOutcome =
   | { ok: true; pushed: number; pulled: number; conflicts: number }
-  | { ok: false; reason: 'offline' | 'signed-out' | 'update-required' | 'error'; message?: string };
+  | {
+      ok: false;
+      reason: 'offline' | 'signed-out' | 'update-required' | 'server-outdated' | 'error';
+      message?: string;
+    };
 
 export interface SyncEngine {
   syncNow(): Promise<SyncOutcome>;
@@ -77,15 +81,23 @@ async function run(deps: Deps): Promise<SyncOutcome> {
     await notices.resolve(getDb());
     return { ok: true, pushed, pulled, conflicts };
   } catch (e) {
-    return failure(e);
+    const out = failure(e);
+    // the app is older than the server: the outbox stays, the user is asked to reload (spec "Versions")
+    if (!out.ok && out.reason === 'update-required') deps.notify({ kind: 'update-required', names: [] });
+    return out;
   } finally {
     notices.flush(deps.notify);
   }
 }
 
+/** Message of the server's 409 when the client's schemaVersion is newer than the deployment's. */
+export const SERVER_OUTDATED = 'server-outdated';
+
 function failure(e: unknown): SyncOutcome {
   if (e instanceof OfflineError) return { ok: false, reason: 'offline' };
   if (e instanceof ApiHttpError && e.status === 426) return { ok: false, reason: 'update-required' };
+  if (e instanceof ApiHttpError && e.status === 409 && e.message === SERVER_OUTDATED)
+    return { ok: false, reason: 'server-outdated' };
   if (e instanceof ApiHttpError && e.status === 401) return { ok: false, reason: 'signed-out' };
   return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
 }

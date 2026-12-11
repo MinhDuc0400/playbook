@@ -211,8 +211,8 @@ describe('sync engine', () => {
     expect((await settingsRepo.wristband(ME).get())?.playIds).toEqual(['new-1', 'p9']);
   });
 
-  it('T-SYNC-76 update-required keeps the outbox', async () => {
-    const { api, engine } = setup();
+  it('T-SYNC-76 update-required keeps the outbox and raises the update prompt', async () => {
+    const { api, engine, notices } = setup();
     await refreshSession(api);
     await playsRepo.put(makePlay('p1'));
     api.push = async () => {
@@ -221,6 +221,23 @@ describe('sync engine', () => {
 
     expect(await engine.syncNow()).toEqual({ ok: false, reason: 'update-required' });
     expect((await listOutbox()).map((r) => [r.recordId, r.op, r.baseVersion])).toEqual([['p1', 'put', null]]);
+    expect(notices).toEqual([{ kind: 'update-required', names: [] }]);
+  });
+
+  it('409 server-outdated (server older than the app) keeps the outbox, no update prompt', async () => {
+    const { api, engine, notices } = setup();
+    await refreshSession(api);
+    await playsRepo.put(makePlay('p1'));
+    api.pull = async () => {
+      throw new ApiHttpError(409, 'conflict', 'server-outdated');
+    };
+    api.push = async () => {
+      throw new ApiHttpError(409, 'conflict', 'server-outdated');
+    };
+
+    expect(await engine.syncNow()).toEqual({ ok: false, reason: 'server-outdated' });
+    expect((await listOutbox()).map((r) => r.recordId)).toEqual(['p1']);
+    expect(notices).toEqual([]);
   });
 
   it('T-SYNC-77 newer schemaVersion record is not stored', async () => {
@@ -671,8 +688,8 @@ describe('sync engine', () => {
     expect(await engine.syncNow()).toEqual({ ok: false, reason: 'offline' });
     push.mockRejectedValueOnce(new ApiHttpError(500, 'bad-request', 'boom'));
     expect(await engine.syncNow()).toEqual({ ok: false, reason: 'error', message: 'boom' });
-    push.mockRejectedValueOnce(new ApiHttpError(409, 'conflict', 'server outdated'));
-    expect(await engine.syncNow()).toEqual({ ok: false, reason: 'error', message: 'server outdated' });
+    push.mockRejectedValueOnce(new ApiHttpError(409, 'conflict', 'something else'));
+    expect(await engine.syncNow()).toEqual({ ok: false, reason: 'error', message: 'something else' });
     api.state.user = null;
     expect(await engine.syncNow()).toEqual({ ok: false, reason: 'signed-out' });
     expect((await listOutbox()).map((r) => r.recordId)).toEqual(['p1']);

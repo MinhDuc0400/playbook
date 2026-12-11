@@ -13,20 +13,25 @@ export function SyncStatus(): JSX.Element | null {
   }, [sessionOffline]);
   if (session.status !== 'signed-in') return null;
   const state = raw === 'synced' && session.offline ? 'offline' : raw;
+  const st = t.sync.status;
   const label =
     state === 'offline'
       ? pending > 0
-        ? t.sync.status.offline(pending)
-        : t.sync.status.offlineEmpty
+        ? st.offline(pending)
+        : st.offlineEmpty
       : state === 'syncing'
-        ? t.sync.status.syncing
+        ? st.syncing
         : state === 'error'
-          ? t.sync.status.error
-          : t.sync.status.synced;
+          ? st.error
+          : state === 'update-required'
+            ? st.updateRequired
+            : state === 'server-outdated'
+              ? st.serverOutdated
+              : st.synced;
   const color =
-    state === 'error'
+    state === 'error' || state === 'server-outdated'
       ? 'text-red-600 dark:text-red-400'
-      : state === 'offline'
+      : state === 'offline' || state === 'update-required'
         ? 'text-amber-700 dark:text-amber-400'
         : 'text-slate-600 dark:text-slate-300';
   return (
@@ -36,6 +41,7 @@ export function SyncStatus(): JSX.Element | null {
       data-testid="sync-status"
       data-state={state}
       data-pending={pending}
+      title={state === 'server-outdated' ? st.serverOutdatedHint : undefined}
       className={`whitespace-nowrap text-xs font-medium ${color}`}
     >
       {label}

@@ -34,6 +34,19 @@ describe('SyncStatus', () => {
     expect(screen.getByText('Lỗi đồng bộ')).toBeInTheDocument();
   });
 
+  it('update-required reads "Cần tải lại"; server-outdated is a sync error with a server hint', async () => {
+    await signIn();
+    render(<SyncStatus />);
+    act(() => useSyncStore.setState({ state: 'update-required', pending: 2 }));
+    expect(screen.getByText('Cần tải lại')).toBeInTheDocument();
+    act(() => useSyncStore.setState({ state: 'server-outdated' }));
+    const status = screen.getByText('Lỗi đồng bộ (máy chủ cũ)');
+    expect(status).toHaveAttribute(
+      'title',
+      'Máy chủ cũ hơn ứng dụng. Thay đổi vẫn được giữ và sẽ đồng bộ khi máy chủ được cập nhật.',
+    );
+  });
+
   it('offline with nothing pending shows just "Offline"; session offline refreshes the count', async () => {
     await signIn();
     act(() => useSyncStore.setState({ state: 'offline', pending: 0 }));
@@ -73,6 +86,10 @@ describe('SyncStatus', () => {
     s.applyOutcome({ ok: false, reason: 'offline' }, 2, 10);
     expect(useSyncStore.getState()).toMatchObject({ state: 'offline', pending: 2 });
     s.applyOutcome({ ok: false, reason: 'update-required' }, 2, 11);
+    expect(useSyncStore.getState()).toMatchObject({ state: 'update-required', pending: 2 });
+    s.applyOutcome({ ok: false, reason: 'server-outdated' }, 2, 11);
+    expect(useSyncStore.getState()).toMatchObject({ state: 'server-outdated', pending: 2 });
+    s.applyOutcome({ ok: false, reason: 'error' }, 2, 11);
     expect(useSyncStore.getState().state).toBe('error');
     s.applyOutcome({ ok: true, pushed: 1, pulled: 0, conflicts: 0 }, 1, 12);
     expect(useSyncStore.getState()).toMatchObject({ state: 'synced', pending: 1, lastSyncAt: 12 });
@@ -87,6 +104,17 @@ describe('SyncNotices', () => {
       useSyncStore.getState().pushNotice({ kind: 'update-required', names: [] });
     });
     expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
+  it('update prompts merge into one toast while it is shown', () => {
+    render(<SyncNotices />);
+    act(() => {
+      useSyncStore.getState().pushNotice({ kind: 'update-required', names: [] });
+      useSyncStore.getState().pushNotice({ kind: 'update-required', names: ['Future'] });
+      useSyncStore.getState().pushNotice({ kind: 'update-required', names: [] });
+    });
+    expect(screen.getAllByText('Có bản mới, tải lại để đồng bộ')).toHaveLength(1);
+    expect(useSyncStore.getState().notices).toMatchObject([{ kind: 'update-required', names: ['Future'] }]);
   });
 
   it('shows one toast per notice naming the records', () => {

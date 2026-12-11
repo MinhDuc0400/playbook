@@ -10,6 +10,10 @@ export const sync = {
     offlineEmpty: 'Offline',
     offline: (n: number): string => `Offline · ${n} thay đổi chờ`,
     error: 'Lỗi đồng bộ',
+    updateRequired: 'Cần tải lại',
+    serverOutdated: 'Lỗi đồng bộ (máy chủ cũ)',
+    serverOutdatedHint:
+      'Máy chủ cũ hơn ứng dụng. Thay đổi vẫn được giữ và sẽ đồng bộ khi máy chủ được cập nhật.',
   },
   notice: {
     conflictCopy: (names: string): string => `Đã lưu bản xung đột: ${names}`,

@@ -32,6 +32,13 @@ describe('T-OFF-01 navigate fallback skips /api', () => {
     expect(pwaOptions.registerType).toBe('prompt');
     expect(pwaOptions.manifest).toMatchObject({ name: 'Flagbook', display: 'standalone' });
   });
+  it('the first install controls the open page (clientsClaim), updates still wait for the prompt', () => {
+    const wb = pwaOptions.workbox!;
+    expect(wb.clientsClaim).toBe(true);
+    expect(wb.skipWaiting).not.toBe(true);
+    // every lazy JS chunk is precached
+    expect(wb.globPatterns).toEqual(expect.arrayContaining([expect.stringMatching(/\*\*\/\*\.\{js,/)]));
+  });
 });
 
 describe('T-OFF-02 no runtime caching for /api', () => {

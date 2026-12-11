@@ -99,10 +99,10 @@ test('22 sync: two devices of one account', async ({ browser }) => {
     await expect(b.page.getByTestId('card-seed-off-mesh')).toHaveCount(0);
     await waitSynced(b.page);
     expect((await names(b.page)).sort()).toEqual((await names(a.page)).sort());
-    // load the editor chunk while online (B edits offline later; no service worker is relied on here)
-    await b.page.getByTestId(`card-open-${meshId}`).click();
-    await expect(b.page.getByTestId('editor-page')).toBeVisible();
-    await toPlaybook(b.page);
+    // B edits offline later without having opened the editor online: the service worker serves it (NFR-OFF-01)
+    await expect
+      .poll(() => b.page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 15_000 })
+      .toBe(true);
 
     // --- A renames a play; B shows the new name after a window focus (last attempt over 60 s ago).
     await rename(a.page, meshId, 'Mesh Rename');
@@ -212,3 +212,50 @@ const META_KEYS = ['spaceId', 'createdBy', 'originId', 'version', 'syncError'];
 function withoutMeta(rec: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(rec).filter(([k]) => !META_KEYS.includes(k)));
 }
+
+test.describe('routed API answers', () => {
+  // Playwright's request routing misses fetches of a page a service worker controls (seen in WebKit); its docs
+  // advise blocking service workers when routing.
+  test.use({ serviceWorkers: 'block' });
+
+  test('22 sync: an outdated app asks for a reload and keeps its changes', async ({ page, context }) => {
+    const id = `e2e-sync-${crypto.randomUUID()}`;
+    await signIn(context, { id, name: 'Old App', email: `${id}@example.com` });
+    await page.goto('/');
+    // first sign-in done: the samples are in the personal space (re-keyed) and pushed
+    const me = (await (await context.request.get('/api/me')).json()) as {
+      spaces: { id: string; kind: string }[];
+    };
+    const personal = me.spaces.find((s) => s.kind === 'personal')?.id;
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('flagbook.space'))).toBe(personal);
+    await expect(page.getByTestId('card-seed-off-mesh')).toHaveCount(0);
+    await expect(card(page, 'Mesh')).toBeVisible();
+    await waitSynced(page);
+    const meshId = await cardId(page, 'Mesh');
+
+    // the deployment moved to a newer schema: every sync call answers 426
+    const refuse = (status: number, body: object) => (route: import('@playwright/test').Route) =>
+      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    await context.route('**/api/sync/*', refuse(426, { error: 'update-required' }));
+    await rename(page, meshId, 'Mesh Later');
+    await expect(status(page)).toHaveText('Cần tải lại', { timeout: 20_000 });
+    await expect(status(page)).toHaveAttribute('data-pending', '1');
+    await expect(page.getByTestId('sync-notice')).toHaveText(/Có bản mới, tải lại để đồng bộ/);
+
+    // the server is older than the app (409 server-outdated): a sync error with a server hint, change still kept
+    await context.unroute('**/api/sync/*');
+    await context.route('**/api/sync/*', refuse(409, { error: 'conflict', message: 'server-outdated' }));
+    await context.setOffline(true);
+    await context.setOffline(false);
+    await expect(status(page)).toHaveText('Lỗi đồng bộ (máy chủ cũ)', { timeout: 20_000 });
+    await expect(status(page)).toHaveAttribute('data-pending', '1');
+
+    // fixed server: the kept change goes up
+    await context.unroute('**/api/sync/*');
+    await context.setOffline(true);
+    await context.setOffline(false);
+    await waitSynced(page);
+    const server = (await pullAll({ context, page })).find((r) => r.id === meshId);
+    expect(server?.data?.name).toBe('Mesh Later');
+  });
+});

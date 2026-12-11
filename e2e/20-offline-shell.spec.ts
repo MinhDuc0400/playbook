@@ -24,3 +24,22 @@ test('20 offline shell: /wristband renders offline with the sample plays', async
     await context.setOffline(false);
   }
 });
+
+// NFR-OFF-01 on a fresh device: the first visit's page is controlled by the service worker as soon as it is active
+// (clientsClaim), so a lazy screen never opened online (the editor) still loads offline, with no reload in between.
+test('20 offline shell: first visit, then offline, opens the editor', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByTestId(`card-open-${SEED.mesh}`)).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 15_000 })
+    .toBe(true);
+
+  await context.setOffline(true);
+  try {
+    await page.getByTestId(`card-open-${SEED.mesh}`).click();
+    await expect(page.getByTestId('editor-page')).toBeVisible();
+    await expect(page.getByTestId('play-name')).toHaveValue('Mesh');
+  } finally {
+    await context.setOffline(false);
+  }
+});

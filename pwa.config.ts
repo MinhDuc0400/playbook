@@ -22,6 +22,9 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     ],
   },
   workbox: {
+    // A new worker takes the open pages it activates over (D-73): the very first install controls the first visit,
+    // so lazy screens load offline without a reload. No skipWaiting: updates still wait for the user's prompt.
+    clientsClaim: true,
     navigateFallback: '/index.html',
     navigateFallbackDenylist: [/^\/api\//],
     globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],

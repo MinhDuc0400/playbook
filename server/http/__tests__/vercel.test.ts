@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 interface VercelJson {
   rewrites: { source: string; destination: string }[];
   headers?: { source: string; headers: { key: string; value: string }[] }[];
+  buildCommand?: string;
 }
 
 const tmp = mkdtempSync(join(tmpdir(), 'flagbook-bundle-'));
@@ -53,6 +54,24 @@ describe('vercel function entry', () => {
     ])
       expect(first(p)?.destination).toBe('/api');
     expect(first('/wristband')?.destination).toBe('/index.html');
+  });
+
+  it('T-SRV-27 a production deploy migrates Neon after the build; previews and local builds never do (D-78)', async () => {
+    // The first production deploy failed with `relation "verification" does not exist`: nobody had run
+    // `pnpm db:migrate` against Neon. Vercel has DATABASE_URL at build time, so the deploy applies migrations
+    // itself and nobody has to handle the connection string. Preview builds share the same database, so they
+    // must never migrate it with schema from an unmerged branch.
+    const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as VercelJson;
+    expect(cfg.buildCommand).toBe('node scripts/vercel-build.mjs');
+    const { buildSteps } = (await import(pathToFileURL('scripts/vercel-build.mjs').href)) as {
+      buildSteps: (env: Record<string, string | undefined>) => string[][];
+    };
+    expect(buildSteps({ VERCEL_ENV: 'production' })).toEqual([
+      ['pnpm', 'build'],
+      ['pnpm', 'db:migrate'],
+    ]);
+    for (const env of [{ VERCEL_ENV: 'preview' }, { VERCEL_ENV: 'development' }, {}])
+      expect(buildSteps(env)).toEqual([['pnpm', 'build']]);
   });
 
   it('T-SRV-25 public privacy page for the Google consent screen (D-76)', () => {

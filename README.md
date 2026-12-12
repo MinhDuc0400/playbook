@@ -87,7 +87,9 @@ Environment variables (see `.env.example`; set them in Vercel for Production and
 | `FLAGBOOK_TEST_AUTH` | `1` only in local tests: enables the test sign-in (never on in production) |
 | `FLAGBOOK_PGLITE` | `memory` only in tests: in-memory PGlite instead of a database |
 
-Create the tables (and apply new migrations after each schema change) with:
+A production deploy applies new migrations itself: `vercel.json` builds with `scripts/vercel-build.mjs`, which runs
+`pnpm db:migrate` after the build when `VERCEL_ENV=production` (a failed migration fails the deploy). Previews never
+migrate. To apply them by hand instead:
 
 ```bash
 DATABASE_URL='<Neon connection string>' pnpm db:migrate

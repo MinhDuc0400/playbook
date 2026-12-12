@@ -921,3 +921,13 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   only matches one path segment, so Google sign-in and sync could not work.
 - Decision: the entry is `api/index.ts`, and `vercel.json` rewrites `/api/(.*)` to `/api` before the SPA rewrite.
   The function still receives the original URL and the app routes on it as before. Test: T-SRV-26.
+
+## D-78 A production deploy applies migrations (production check 2026-12-12)
+- Context: after D-77 every `/api` path reached the function, but sign-in failed with
+  `relation "verification" does not exist`: the Neon database was empty because nobody had run `pnpm db:migrate`,
+  and running it by hand needs the Neon connection string (a database password) on someone's machine.
+- Decision: `vercel.json` sets `buildCommand` to `node scripts/vercel-build.mjs`. It runs `pnpm build`, then
+  `pnpm db:migrate` only when `VERCEL_ENV=production`, with the `DATABASE_URL` Vercel provides at build time. A failed
+  migration fails the deploy, so the previous deploy keeps serving. Preview builds share the production database
+  (D-73 deploy checklist), so they never migrate. Manual `pnpm db:migrate` still works: Drizzle's journal skips
+  migrations already applied. Test: T-SRV-27.

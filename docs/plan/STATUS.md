@@ -230,12 +230,13 @@ app trên Vercel. Không bao giờ dán giá trị secret vào repo hay vào cha
      Production. Như vậy Preview không có sign-in, sync, đội hay share link (`/api/*` trả 500, app vẫn chạy ở
      `local`), nhưng cũng không bao giờ ghi vào database production. Nếu lỡ bật cho Preview: sign-in vẫn hỏng
      (redirect URI chỉ có `<domain>`) và Preview dùng chung database production.
-5. **Migration vào Neon** từ máy, trên master mới nhất:
+5. **Migration vào Neon** tự chạy khi deploy production (D-78): `vercel.json` build bằng `scripts/vercel-build.mjs`,
+   chạy `pnpm db:migrate` sau `pnpm build` khi `VERCEL_ENV=production`. Log build có dòng `migrations applied`; migrate
+   lỗi thì deploy lỗi và bản cũ vẫn chạy. Preview không bao giờ migrate. Muốn chạy tay từ máy:
    `DATABASE_URL='<connection string của Neon>' pnpm db:migrate`. Kết quả mong đợi: `migrations applied`. Lệnh này
    chạy mọi file trong `server/db/migrations/` chưa chạy: `0000_big_multiple_man` (bảng của Better Auth, `spaces`,
    `memberships`, `invites`, `records`, `shares`), `0001_record_version_seq`, `0002_record_version_counter`. Kiểm
-   tra trong Neon SQL editor: `select count(*) from shares;` trả 0 (bảng có rồi). Chạy lại mỗi khi có migration
-   mới.
+   tra trong Neon SQL editor: `select count(*) from shares;` trả 0 (bảng có rồi).
 6. **Push master** (`git push origin master`); đợi Vercel deploy xong.
 7. **Kiểm tra API:** mở `https://<domain>/api/me` → `401` với `{"error":"unauthorized"}` (API và database đã nối).
    Mở `https://<domain>/s/abc` → trang "Link không còn hiệu lực"; response headers có `X-Robots-Tag: noindex`.

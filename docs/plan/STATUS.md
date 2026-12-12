@@ -241,7 +241,7 @@ app trên Vercel. Không bao giờ dán giá trị secret vào repo hay vào cha
    Mở `https://<domain>/s/abc` → trang "Link không còn hiệu lực"; response headers có `X-Robots-Tag: noindex`.
    - Nếu `/api/me` trả **500** thay vì 401: xem Vercel → Deployments → Functions → Logs. Lỗi
      `Cannot find module './_bundle/app.mjs'` nghĩa là file tracing bỏ sót bundle; thêm vào `vercel.json`:
-     `"functions": { "api/[...path].ts": { "includeFiles": "api/_bundle/**" } }` rồi deploy lại. Lỗi khác (ví dụ
+     `"functions": { "api/index.ts": { "includeFiles": "api/_bundle/**" } }` rồi deploy lại. Lỗi khác (ví dụ
      `DATABASE_URL is not set`): kiểm tra lại bước 1 và 4.
 8. **Thử trên production** (hai tài khoản Google A và B). Đây là lần **đầu tiên** app chạy với Neon thật (mọi test
    trước đó chạy trên PGlite): coi bước này là cổng chặn. Chỉ báo cho đội dùng khi cả 6 bước dưới đều đúng:

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -34,6 +34,25 @@ describe('vercel function entry', () => {
       );
     for (const p of ['/s/', '/s/abc', '/s/a/b']) expect(noindex(p)).toBe(true);
     for (const p of ['/', '/play/x', '/api/shares/abc', '/settings']) expect(noindex(p)).toBe(false);
+  });
+
+  it('T-SRV-26 every /api path, however deep, reaches the one function (Vercel has no [...path] catch-all)', () => {
+    // Production showed /api/me working but /api/auth/callback/google and /api/sync/pull as Vercel NOT_FOUND:
+    // outside Next.js a `[...path]` file only matches one segment. The entry is api/index.ts and a rewrite sends
+    // every /api/* path to it; the function still sees the original URL and routes on it.
+    expect(existsSync('api/index.ts')).toBe(true);
+    expect(existsSync('api/[...path].ts')).toBe(false);
+    const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as VercelJson;
+    const first = (path: string) => cfg.rewrites.find((r) => new RegExp(`^${r.source}$`).test(path));
+    for (const p of [
+      '/api/me',
+      '/api/sync/pull',
+      '/api/auth/callback/google',
+      '/api/shares/abc',
+      '/api/teams/1/invites',
+    ])
+      expect(first(p)?.destination).toBe('/api');
+    expect(first('/wristband')?.destination).toBe('/index.html');
   });
 
   it('T-SRV-25 public privacy page for the Google consent screen (D-76)', () => {

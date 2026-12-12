@@ -914,3 +914,10 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - Google Cloud project `flagbook-517503`: Branding home page `https://playbook-ashy-eight.vercel.app`, privacy link
   `https://playbook-ashy-eight.vercel.app/privacy.html`, authorized domain `playbook-ashy-eight.vercel.app`.
 - Test: T-SRV-25.
+
+## D-77 One API function reached by a rewrite (production check 2026-12-12)
+- Context: the first production deploy answered `/api/me` but returned Vercel `NOT_FOUND` for every deeper path
+  (`/api/auth/callback/google`, `/api/sync/pull`, `/api/shares/<id>`): outside Next.js a `api/[...path].ts` file
+  only matches one path segment, so Google sign-in and sync could not work.
+- Decision: the entry is `api/index.ts`, and `vercel.json` rewrites `/api/(.*)` to `/api` before the SPA rewrite.
+  The function still receives the original URL and the app routes on it as before. Test: T-SRV-26.

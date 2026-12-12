@@ -72,7 +72,7 @@ Opens on http://localhost:5173. The first open seeds default settings and six sa
 
 ## Backend (optional)
 
-The app works without it. With it, `/api/*` is one Vercel function (`api/[...path].ts`, code in `server/`):
+The app works without it. With it, `/api/*` is one Vercel function (`api/index.ts`, reached through a `vercel.json` rewrite of `/api/(.*)`; code in `server/`):
 Neon Postgres through Drizzle, Better Auth with Google. `pnpm dev` and `pnpm preview` serve the same API from
 Vite; without `DATABASE_URL` they use a local PGlite database in `.data/pg`.
 

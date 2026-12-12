@@ -1,4 +1,5 @@
-// Vercel function entry; the real app lives in the esbuild bundle (scripts/build-server.mjs).
+// Vercel function entry for every /api/* path (vercel.json rewrites them here; the URL stays the original one).
+// The real app lives in the esbuild bundle (scripts/build-server.mjs).
 const run = (req: Request): Promise<Response> =>
   import('./_bundle/app.mjs').then((m: { fetchHandler: (r: Request) => Promise<Response> }) =>
     m.fetchHandler(req),

@@ -36,6 +36,15 @@ describe('vercel function entry', () => {
     for (const p of ['/', '/play/x', '/api/shares/abc', '/settings']) expect(noindex(p)).toBe(false);
   });
 
+  it('T-SRV-25 public privacy page for the Google consent screen (D-76)', () => {
+    // A static file in public/: Vercel serves it before the SPA rewrite, and it never opens the app or the DB.
+    const html = readFileSync('public/privacy.html', 'utf8');
+    expect(html).toContain('<html lang="vi">');
+    for (const part of ['Google', 'email', 'Neon', 'link chia sẻ', 'xoá']) expect(html).toContain(part);
+    // The page is public: no personal email address in it.
+    expect(html).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
+  });
+
   it('T-SRV-24 package.json requires Node >= 22 (the Neon pool uses the global WebSocket)', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { engines?: { node?: string } };
     expect(pkg.engines?.node).toBe('>=22');

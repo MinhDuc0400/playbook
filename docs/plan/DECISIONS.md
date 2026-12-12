@@ -902,3 +902,15 @@ Editor ≥ 1024 px limit of NFR-UX-01)
     matchup (and any link showing it) then loses that slide.
 - Code: `server/shares/`, `src/features/share/`, `src/app/App.tsx` (`PublicApp`), `src/app/router.tsx`,
   `vercel.json`. SRS §16 (FR-SHR) points here.
+
+## D-76 Public privacy page for Google sign-in (user request 2026-12-12)
+- Context: Google only lets an External OAuth app leave "Testing" (where only listed test users can sign in)
+  once Branding has a home page and a privacy policy link.
+- Decision: a static `public/privacy.html` (Vietnamese), served at `/privacy.html`. It is plain HTML outside the
+  React app, so it never opens the app or the local DB, and Vercel serves it before the SPA rewrite. It says what
+  Google data is used (name, email, avatar), where synced data lives (Vercel + Neon), who sees team data and share
+  links, and how to delete data. It holds no personal email; contact goes through the support email on the Google
+  consent screen. Its text is not in `src/i18n/vi.ts` because it is not part of the React UI.
+- Google Cloud project `flagbook-517503`: Branding home page `https://playbook-ashy-eight.vercel.app`, privacy link
+  `https://playbook-ashy-eight.vercel.app/privacy.html`, authorized domain `playbook-ashy-eight.vercel.app`.
+- Test: T-SRV-25.

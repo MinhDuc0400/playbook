@@ -452,6 +452,7 @@ Editor vẽ 1 play trên sân SVG, lưu tự động vào IndexedDB. Flip trong 
 | FR-ED-07 | Panel cảnh báo: thiếu/thừa người, route ra ngoài sân, sai phía LOS, rusher đứng trong rush line (< 7 yd), quá 2 rusher, rush có delay > 0, route có điểm bắt ở sau LOS, man target không tồn tại. Chỉ cảnh báo, không chặn lưu | P0 |
 | FR-ED-08 | Chọn nhiều cầu thủ, copy/paste, xóa | P1 |
 | FR-ED-09 | Export play ra PNG | P1 |
+| FR-ED-10 | Nút "Gợi ý tên" (play offense): gợi ý 2–3 tên từ route đã vẽ, concept trước ("Trips Smash"), sau đó là danh sách route từ trái sang phải; tên trùng trong space được thêm số. Chạy trên máy, không cần mạng (D-80) | P2 |
 
 ### 6.2 Offense
 

@@ -1,5 +1,5 @@
 /**
- * Editor top bar (SRS §12.1): back, name, side/format badges, save status, Flip, preview, undo/redo, duplicate.
+ * Editor top bar (SRS §12.1): back, name, "Gợi ý tên" (D-80), side/format badges, save status, Flip, preview, undo/redo, duplicate.
  * Read-only (FR-TEAM-05): name, Flip and undo / redo are disabled; preview, export and duplicate stay.
  * `actions` (the copy actions, FR-TEAM-03 / FR-TEAM-04) sit after duplicate, in the ⋯ menu on phones.
  */
@@ -12,6 +12,7 @@ import { playsRepo } from '@/db/repos/plays';
 import { t } from '@/i18n/vi';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 import { flip, setMeta } from '@/features/editor/ops';
+import { SuggestName } from '@/features/editor/SuggestName';
 import type { AutoSave } from '@/lib/useAutoSave';
 import { useEditorStore } from '@/store/editorStore';
 
@@ -132,6 +133,7 @@ export function TopBar({ autosave, actions }: TopBarProps): JSX.Element | null {
               {previewing ? t.editor.topBar.previewClose : t.editor.topBar.preview}
             </Button>
           ) : null}
+          <SuggestName />
           <span data-testid="play-side" className={`${badge} ml-auto`}>
             {t.editor.sides[play.side]}
           </span>
@@ -193,6 +195,7 @@ export function TopBar({ autosave, actions }: TopBarProps): JSX.Element | null {
         onChange={(e) => apply('rename', setMeta({ name: e.target.value }))}
         className="min-w-48 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
       />
+      <SuggestName />
       <span data-testid="play-side" className={badge}>
         {t.editor.sides[play.side]}
       </span>

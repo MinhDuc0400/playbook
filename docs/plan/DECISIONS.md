@@ -938,3 +938,12 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - Decision: the banner shows only when the active space is `local` (signed out, "Máy này"); in a personal or team
   space it never shows. The 14-day rule and the dismiss for the session are unchanged. Export stays available in
   Cài đặt for everyone.
+
+## D-80 Play name suggestions from the drawn routes (user request 2026-12-13)
+- Context: coaches get stuck naming plays. Design: `docs/superpowers/specs/2026-12-13-play-name-suggest-design.md`.
+- Decision: a "Gợi ý tên" button next to the name of an offense play (hidden for defense and read-only plays) lists up
+  to 3 names. Picking one renames the play as one undo step. `src/domain/playName.ts` (pure) names each route from
+  its route-tree `templateId`, or else by shape in the receiver's local frame. It then finds the concepts Mesh, Smash,
+  Flood, Four Verts, Levels, Stick and Slant-Flat, and builds `<formation> [Motion] <Concept>` followed by
+  `<formation> <routes left to right>`. A name another play of the space already uses gets " 2", " 3"… No AI and no
+  network (works offline). New requirement FR-ED-10 (P2).

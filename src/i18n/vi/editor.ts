@@ -36,6 +36,10 @@ export const editor = {
     duplicate: 'Nhân bản play',
     more: 'Thêm thao tác',
     back: 'Về Playbook',
+    suggestName: 'Gợi ý tên',
+    suggestNameTitle: 'Gợi ý tên từ các route đã vẽ',
+    suggestNameEmpty: 'Vẽ route trước để có gợi ý tên',
+    suggestNameList: 'Tên gợi ý',
   },
   touch: {
     done: 'Xong',

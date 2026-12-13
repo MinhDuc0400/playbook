@@ -21,21 +21,30 @@ import { playsShareTitle, useShareSpace } from '@/features/share/shareActions';
 import { useActiveSpaceId } from '@/db/activeSpace';
 import { CopySpacesProvider } from '@/features/team/copySpaces';
 import type { ShareSyncApi } from '@/features/share/ShareDialog';
+import type { MembersApi } from '@/features/team/memberName';
+import { createApiClient } from '@/sync/apiClient';
 import { MatchupList } from './MatchupList';
 import { PlayCard } from './PlayCard';
 
 const FORMATS: Format[] = ['5v5', '7v7', 'custom'];
 
+interface PlaybookProps {
+  api?: ShareSyncApi;
+  /** Members list for the cards' "Tạo bởi" line (tests inject a fake). */
+  membersApi?: MembersApi;
+}
+
 /** One spaces query for every card and matchup row's copy actions (FR-TEAM-03, FR-TEAM-04). */
-export default function PlaybookPage({ api }: { api?: ShareSyncApi } = {}): JSX.Element {
+export default function PlaybookPage({ api, membersApi }: PlaybookProps = {}): JSX.Element {
   return (
     <CopySpacesProvider>
-      <Playbook api={api} />
+      <Playbook api={api} membersApi={membersApi} />
     </CopySpacesProvider>
   );
 }
 
-function Playbook({ api }: { api?: ShareSyncApi }): JSX.Element {
+function Playbook({ api, membersApi: injectedMembers }: PlaybookProps): JSX.Element {
+  const membersApi = useMemo<MembersApi>(() => injectedMembers ?? createApiClient(), [injectedMembers]);
   const [params, setParams] = useSearchParams();
   const plays = usePlays();
   const settings = useSettings();
@@ -338,6 +347,7 @@ function Playbook({ api }: { api?: ShareSyncApi }): JSX.Element {
                     play={play}
                     field={settings.fields[play.format]}
                     matchupCount={counts?.[play.id] ?? 0}
+                    membersApi={membersApi}
                   />
                 </div>
               ))}

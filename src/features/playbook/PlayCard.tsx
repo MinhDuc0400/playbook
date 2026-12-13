@@ -1,7 +1,8 @@
 /**
  * One play in the Playbook grid (FR-PB-01, FR-PB-03, FR-PB-05): thumbnail, name, side/format/formation,
  * tags, matchup count, actions open / duplicate / delete (DeletePlayDialog, FR-DAT-02) / create matchup, and the
- * copy actions "Đưa vào đội" (personal space) / "Nhân bản về của tôi" (team) (FR-TEAM-03, FR-TEAM-04).
+ * copy actions "Đưa vào đội" (personal space) / "Nhân bản về của tôi" (team) (FR-TEAM-03, FR-TEAM-04). In a team it
+ * says who made the play ("Tạo bởi …", FR-TEAM-05).
  */
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -11,6 +12,10 @@ import { PlayThumbnail } from '@/components/field/PlayThumbnail';
 import { playsRepo } from '@/db/repos/plays';
 import { CopyOutButton } from '@/features/team/CopyOutButton';
 import { CopyToTeamButton } from '@/features/team/CopyToTeamDialog';
+import { CopySpacesProvider, useCopySpaces } from '@/features/team/copySpaces';
+import { useMemberName, type MembersApi } from '@/features/team/memberName';
+import type { RecordMeta } from '@/domain/spaces';
+import { useSession } from '@/sync/session';
 import type { FieldConfig, Play } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { DeletePlayDialog } from './DeletePlayDialog';
@@ -19,12 +24,48 @@ export interface PlayCardProps {
   play: Play;
   field: FieldConfig;
   matchupCount: number;
+  /** Members list for the creator's name in a team; without it no creator line is shown. */
+  membersApi?: MembersApi;
 }
 
 const badge =
   'rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200';
 
-export function PlayCard({ play, field, matchupCount }: PlayCardProps): JSX.Element {
+/** "Tạo bởi <tên>" on a team play; nothing outside a team, or while the name is unknown (loading, offline). */
+function Creator({ play, api }: { play: Play; api: MembersApi }): JSX.Element {
+  return (
+    <CopySpacesProvider>
+      <CreatorLine play={play} api={api} />
+    </CopySpacesProvider>
+  );
+}
+
+function CreatorLine({ play, api }: { play: Play; api: MembersApi }): JSX.Element | null {
+  const { active } = useCopySpaces();
+  const session = useSession();
+  const meta = play as Play & Partial<RecordMeta>;
+  const inTeam = active?.kind === 'team' && meta.spaceId === active.id;
+  const myId = session.status === 'signed-in' ? session.user.id : undefined;
+  const mine = meta.createdBy !== undefined && meta.createdBy === myId;
+  const name = useMemberName(api, inTeam && !mine ? meta.spaceId : undefined, meta.createdBy);
+  if (!inTeam || meta.createdBy === undefined) return null;
+  const text = mine
+    ? t.playbookActions.card.createdByMe
+    : name
+      ? t.playbookActions.card.createdBy(name)
+      : null;
+  if (text === null) return null;
+  return (
+    <p
+      data-testid={`card-creator-${play.id}`}
+      className="truncate text-xs text-slate-600 dark:text-slate-300"
+    >
+      {text}
+    </p>
+  );
+}
+
+export function PlayCard({ play, field, matchupCount, membersApi }: PlayCardProps): JSX.Element {
   const { showStats } = useFeatures();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
@@ -59,6 +100,7 @@ export function PlayCard({ play, field, matchupCount }: PlayCardProps): JSX.Elem
         <PlayThumbnail play={play} field={field} className="mx-auto max-w-full !h-auto" />
       </Link>
       <h3 className="truncate text-base font-semibold">{play.name || t.editor.topBar.namePlaceholder}</h3>
+      {membersApi ? <Creator play={play} api={membersApi} /> : null}
       <div className="flex flex-wrap items-center gap-1">
         <span className={badge}>{play.side === 'offense' ? 'Offense' : 'Defense'}</span>
         <span className={badge}>{play.format}</span>

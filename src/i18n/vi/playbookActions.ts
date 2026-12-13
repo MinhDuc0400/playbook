@@ -8,6 +8,8 @@ export const playbookActions = {
     matchupCount: (n: number): string => `${n} matchup`,
     matchupCountLabel: (n: number): string => `Đang dùng trong ${n} matchup`,
     duplicateFailed: 'Không thể nhân bản play.',
+    createdBy: (name: string): string => `Tạo bởi ${name}`,
+    createdByMe: 'Tạo bởi bạn',
   },
   deleteDialog: {
     title: 'Xóa play',

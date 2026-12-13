@@ -1,6 +1,8 @@
 /**
- * Left toolbar: one IconButton per TOOLBAR[side] tool (aria-label, shortcut in title, aria-pressed). Read-only
- * (FR-TEAM-05): only Select stays enabled.
+ * Left toolbar: one IconButton per TOOLBAR[side] tool (aria-label, aria-pressed) with a tooltip giving the name,
+ * shortcut and what the tool does (aria-describedby). Desktop shows it on hover / focus to the right of the
+ * vertical bar; the touch bar scrolls (it would clip the tooltip), so there the same text goes in `title`.
+ * Read-only (FR-TEAM-05): only Select stays enabled.
  */
 import { Button, IconButton } from '@/components/ui';
 import { t } from '@/i18n/vi';
@@ -70,20 +72,38 @@ export function Toolbar(): JSX.Element {
         const name = t.tools[id];
         const key = (TOOLS[id]?.key ?? FALLBACK_KEYS[id])?.toUpperCase();
         const active = tool === id;
+        const heading = key ? `${name} (${key})` : name;
+        const hint = t.tools.hints[id];
+        const tipId = `tool-tip-${id}`;
         return (
-          <IconButton
-            key={id}
-            label={name}
-            title={key ? `${name} (${key})` : name}
-            data-testid={`tool-${id}`}
-            aria-pressed={active}
-            className={isDesktop ? '' : 'h-10 w-10 shrink-0'}
-            variant={active ? 'primary' : 'ghost'}
-            disabled={readOnly && id !== 'select'}
-            onClick={() => setTool(id)}
-          >
-            <ToolIcon id={id} />
-          </IconButton>
+          <span key={id} className="group relative flex shrink-0">
+            <IconButton
+              label={name}
+              title={isDesktop ? undefined : `${heading}: ${hint}`}
+              aria-describedby={tipId}
+              data-testid={`tool-${id}`}
+              aria-pressed={active}
+              className={isDesktop ? '' : 'h-10 w-10 shrink-0'}
+              variant={active ? 'primary' : 'ghost'}
+              disabled={readOnly && id !== 'select'}
+              onClick={() => setTool(id)}
+            >
+              <ToolIcon id={id} />
+            </IconButton>
+            <span
+              id={tipId}
+              role="tooltip"
+              data-testid={`tool-tip-${id}`}
+              className={
+                isDesktop
+                  ? 'pointer-events-none invisible absolute left-full top-1/2 z-30 ml-2 w-64 -translate-y-1/2 rounded-md bg-slate-900 px-3 py-2 text-xs leading-snug text-white opacity-0 shadow-lg transition-opacity delay-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 dark:bg-slate-100 dark:text-slate-900'
+                  : 'sr-only'
+              }
+            >
+              <span className="block font-semibold">{heading}</span>
+              <span className="block">{hint}</span>
+            </span>
+          </span>
         );
       })}
       {isDesktop ? null : (

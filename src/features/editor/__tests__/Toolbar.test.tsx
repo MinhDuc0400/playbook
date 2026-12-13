@@ -14,7 +14,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Toolbar (NFR-UX-03)', () => {
-  it('shows the offense tools with aria-label, shortcut in the title and aria-pressed', () => {
+  it('shows the offense tools with aria-label, shortcut in the tooltip and aria-pressed', () => {
     render(<Toolbar />);
     expect(screen.getByRole('toolbar', { name: t.tools.toolbar })).toBeInTheDocument();
     const select = screen.getByRole('button', { name: t.tools.select });
@@ -23,9 +23,9 @@ describe('Toolbar (NFR-UX-03)', () => {
     expect(select).toHaveAttribute('aria-pressed', 'true');
     expect(place).toHaveAttribute('aria-pressed', 'false');
     expect(route).toHaveAttribute('aria-pressed', 'false');
-    expect(select).toHaveAttribute('title', expect.stringContaining('V'));
-    expect(place).toHaveAttribute('title', expect.stringContaining('P'));
-    expect(route).toHaveAttribute('title', expect.stringContaining('R'));
+    expect(select).toHaveAccessibleDescription(expect.stringContaining('(V)'));
+    expect(place).toHaveAccessibleDescription(expect.stringContaining('(P)'));
+    expect(route).toHaveAccessibleDescription(expect.stringContaining('(R)'));
     expect(screen.getByTestId('tool-route')).toBe(route);
   });
 
@@ -41,6 +41,27 @@ describe('Toolbar (NFR-UX-03)', () => {
     render(<Toolbar />);
     act(() => store().setTool('place'));
     expect(screen.getByTestId('tool-place')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('every tool has a tooltip that says what it does (NFR-UX-03)', () => {
+    render(<Toolbar />);
+    for (const id of ['select', 'place', 'route', 'option', 'motion'] as const) {
+      const button = screen.getByTestId(`tool-${id}`);
+      const tip = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+      expect(tip).not.toBeNull();
+      expect(tip).toHaveAttribute('role', 'tooltip');
+      expect(tip).toHaveTextContent(t.tools[id]);
+      expect(tip).toHaveTextContent(t.tools.hints[id]);
+    }
+  });
+
+  it('defense tools have tooltips too', () => {
+    store().load(mkPlay([], { side: 'defense' }));
+    render(<Toolbar />);
+    for (const id of ['man', 'zone', 'rush'] as const) {
+      const button = screen.getByTestId(`tool-${id}`);
+      expect(button).toHaveAccessibleDescription(expect.stringContaining(t.tools.hints[id]));
+    }
   });
 
   it('defense plays offer select and place only', () => {

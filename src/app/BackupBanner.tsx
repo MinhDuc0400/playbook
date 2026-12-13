@@ -1,8 +1,11 @@
-/** FR-IO-05: banner when the last export is older than 14 days (or never, once data exists). */
+/**
+ * FR-IO-05: banner when the last export is older than 14 days (or never, once data exists). Only for the `local`
+ * space: a signed-in (personal or team) space syncs to the server, which keeps the data (D-79).
+ */
 import { useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { Button } from '@/components/ui';
-import { useDbSnapshot, useInstalls, useMatchups, usePlays } from '@/db/hooks';
+import { useActiveSpaceKind, useDbSnapshot, useInstalls, useMatchups, usePlays } from '@/db/hooks';
 import { t } from '@/i18n/vi';
 import { downloadExport, exportAll } from '@/lib/io/exportData';
 
@@ -25,11 +28,13 @@ export function BackupBanner(): JSX.Element | null {
   const matchups = useMatchups();
   const installs = useInstalls();
   const snapshot = useDbSnapshot();
+  const spaceKind = useActiveSpaceKind();
   const inRouter = useInRouterContext();
   const [dismissed, setDismissed] = useState(readDismissed);
   const [busy, setBusy] = useState(false);
 
   if (dismissed || !plays || !matchups || !installs || !snapshot) return null;
+  if (spaceKind !== 'local') return null;
   const hasUserData = plays.some(isUser) || matchups.some(isUser) || installs.some(isUser);
   if (!hasUserData) return null;
   const last = snapshot.settings.lastExportAt;

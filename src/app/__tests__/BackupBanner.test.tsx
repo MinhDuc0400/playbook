@@ -2,7 +2,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOCAL_SPACE_ID } from '@/api/contract';
 import { makePlay } from '@/db/__tests__/fixtures';
+import { freshDbWithSpaces } from '@/db/__tests__/spaceFixtures';
+import { setActiveSpaceId } from '@/db/activeSpace';
 import { playsRepo, settingsRepo } from '@/db/repos';
 import { resetDb } from '@/db/schema';
 import { BackupBanner } from '../BackupBanner';
@@ -48,6 +51,19 @@ describe('FR-IO-05 BackupBanner', () => {
     await settingsRepo.update({ lastExportAt: Date.now() - 15 * 86_400_000 });
     show();
     await screen.findByTestId('backup-banner');
+  });
+
+  it('hidden in a synced space: the server keeps the data (D-79)', async () => {
+    await freshDbWithSpaces([{ id: 'me', kind: 'personal', name: 'Cá nhân', role: 'owner', ownerId: 'u1' }]);
+    setActiveSpaceId('me');
+    try {
+      await playsRepo.put(makePlay('u1'));
+      show();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.queryByTestId('backup-banner')).toBeNull();
+    } finally {
+      setActiveSpaceId(LOCAL_SPACE_ID);
+    }
   });
 
   it('hidden when exported recently', async () => {

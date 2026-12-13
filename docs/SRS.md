@@ -905,7 +905,7 @@ Chế độ tự luyện đọc coverage, chạy hoàn toàn local.
 
 ## 11. Lưu trữ, import/export, tuning
 
-IndexedDB là nơi lưu duy nhất, nên export JSON là cách backup bắt buộc. Mọi hệ số engine nằm trong `TuningParams`, chỉnh trên UI, không sửa code.
+Khi chưa đăng nhập, IndexedDB là nơi lưu duy nhất, nên export JSON là cách backup bắt buộc. Khi đã đăng nhập, dữ liệu được sync lên server (mục 16, D-79). Mọi hệ số engine nằm trong `TuningParams`, chỉnh trên UI, không sửa code.
 
 ### 11.1 Export / import
 
@@ -927,7 +927,7 @@ interface ExportFile {
 | FR-IO-02 | Import: validate bằng Zod, migrate nếu `schemaVersion` cũ, báo cáo số record thêm/cập nhật/bỏ qua. D-72: import vào space đang mở, không chép `seedVersion` / `schemaVersion` lên máy; Thay thế chỉ xóa space đang mở, bị chặn trong đội | P0 |
 | FR-IO-03 | Chế độ import: Gộp (trùng id thì giữ bản có `updatedAt` mới hơn, hoặc tạo bản sao id mới) hoặc Thay thế toàn bộ (hỏi xác nhận) | P0 |
 | FR-IO-04 | Gọi `navigator.storage.persist()` lần đầu mở app để trình duyệt không tự xóa dữ liệu | P0 |
-| FR-IO-05 | Banner nhắc backup nếu lần export gần nhất cách đây > 14 ngày | P1 |
+| FR-IO-05 | Banner nhắc backup nếu lần export gần nhất cách đây > 14 ngày. Chỉ hiện với dữ liệu "Máy này" (chưa đăng nhập); không gian cá nhân và đội đã sync lên server nên không nhắc (D-79) | P1 |
 | FR-IO-06 | Export chọn lọc (một số play, 1 install kèm các play/matchup nó cần) | P1 |
 | FR-IO-07 | Export PNG (play, frame hiện tại của matchup), PDF (install) | P1 |
 | FR-IO-08 | Export animation ra GIF hoặc video | P2 |

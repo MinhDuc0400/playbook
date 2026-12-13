@@ -931,3 +931,10 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   migration fails the deploy, so the previous deploy keeps serving. Preview builds share the production database
   (D-73 deploy checklist), so they never migrate. Manual `pnpm db:migrate` still works: Drizzle's journal skips
   migrations already applied. Test: T-SRV-27.
+
+## D-79 The backup reminder only shows on this device's local data (user request 2026-12-13)
+- Context: FR-IO-05 dates from when IndexedDB was the only store. Since D-71 a signed-in user's personal and team
+  spaces sync to the server, so a reminder to export them nags about data that is already kept.
+- Decision: the banner shows only when the active space is `local` (signed out, "Máy này"); in a personal or team
+  space it never shows. The 14-day rule and the dismiss for the session are unchanged. Export stays available in
+  Cài đặt for everyone.

@@ -34,6 +34,15 @@ export const freestyle = {
   flipTitle: 'Lật bên đang vẽ',
   trialLabel: 'Chạy thử',
   panelsPlayers: 'Cầu thủ',
+  pick: {
+    button: 'Chọn play có sẵn',
+    title: (side: 'offense' | 'defense') =>
+      side === 'offense' ? 'Chọn play tấn công' : 'Chọn play phòng thủ',
+    search: 'Tìm theo tên',
+    empty: (side: 'offense' | 'defense') =>
+      `Chưa có play ${side === 'offense' ? 'tấn công' : 'phòng thủ'} 5v5 nào trong không gian này`,
+    replaceNote: 'Play được chọn sẽ thay toàn bộ cầu thủ của bên này.',
+  },
   roles: {
     QB: 'QB',
     C: 'C',

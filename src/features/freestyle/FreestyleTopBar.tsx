@@ -6,7 +6,9 @@ import { flipPlay } from '@/domain/flip';
 import type { BallSpot, FieldConfig, Side } from '@/domain/types';
 import { validatePlay } from '@/domain/validate';
 import { useEditorStore } from '@/store/editorStore';
+import { boardDiffers } from '@/domain/playContent';
 import { clearDraft } from './draft';
+import { PlayPickerDialog } from './PlayPickerDialog';
 import { SaveButton } from './SaveButton';
 import { emptyPlay } from './trayOps';
 import { pickTrialPlays } from './useFreestyleTrial';
@@ -44,6 +46,8 @@ export function FreestyleTopBar({
   const canUndo = useStore(useEditorStore.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   const [confirming, setConfirming] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const sources = useEditorStore((s) => s.sources);
   const play = useEditorStore((s) => s.play);
   const companion = useEditorStore((s) => s.companion);
   const warnings = useMemo(() => {
@@ -77,9 +81,16 @@ export function FreestyleTopBar({
     clearDraft();
   };
 
+  const sideLabel = (id: Side, base: string): string => {
+    const source = sources[id];
+    if (!source) return base;
+    const sidePlay = play?.side === id ? play : companion;
+    const edited = sidePlay ? boardDiffers(source.baseline, sidePlay) : false;
+    return `${base} · ${source.name}${edited ? ' •' : ''}`;
+  };
   const sides: { id: Side; label: string }[] = [
-    { id: 'offense', label: t.freestyle.sideOffense },
-    { id: 'defense', label: t.freestyle.sideDefense },
+    { id: 'offense', label: sideLabel('offense', t.freestyle.sideOffense) },
+    { id: 'defense', label: sideLabel('defense', t.freestyle.sideDefense) },
   ];
 
   return (
@@ -114,6 +125,15 @@ export function FreestyleTopBar({
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          data-testid="fs-pick"
+          className={btn}
+          disabled={trial}
+          onClick={() => setPicking(true)}
+        >
+          {t.freestyle.pick.button}
+        </button>
         <button
           type="button"
           data-testid="fs-undo"
@@ -208,6 +228,7 @@ export function FreestyleTopBar({
           </button>
         )}
       </div>
+      <PlayPickerDialog side={side} open={picking} onClose={() => setPicking(false)} />
       {hint !== null && !trial && (
         <p
           data-testid="fs-hint"

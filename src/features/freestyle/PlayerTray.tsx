@@ -1,8 +1,9 @@
-import type { DragEvent, JSX } from 'react';
+import { useState, type DragEvent, type JSX } from 'react';
 import type { Role } from '@/domain/types';
 import { removePlayers } from '@/features/editor/ops';
 import { t } from '@/i18n/vi';
 import { useEditorStore } from '@/store/editorStore';
+import { PlayPickerDialog } from './PlayPickerDialog';
 import { remaining, TRAY_ROLES } from './trayOps';
 
 export const ROLE_DRAG_TYPE = 'application/x-flagbook-role';
@@ -17,6 +18,7 @@ export function PlayerTray({ maxPlayers, pendingRole, onPendingRole }: PlayerTra
   const play = useEditorStore((s) => s.play);
   const selection = useEditorStore((s) => s.selection);
   const apply = useEditorStore((s) => s.apply);
+  const [picking, setPicking] = useState(false);
   if (!play) return null;
   const left = remaining(play, play.side, maxPlayers);
 
@@ -68,6 +70,15 @@ export function PlayerTray({ maxPlayers, pendingRole, onPendingRole }: PlayerTra
       >
         {t.freestyle.removeSelected}
       </button>
+      <button
+        type="button"
+        data-testid="fs-pick-tray"
+        onClick={() => setPicking(true)}
+        className="min-h-[40px] shrink-0 rounded border border-slate-300 px-3 text-sm text-slate-900 dark:border-slate-600 dark:text-slate-100"
+      >
+        {t.freestyle.pick.button}
+      </button>
+      <PlayPickerDialog side={play.side} open={picking} onClose={() => setPicking(false)} />
     </div>
   );
 }

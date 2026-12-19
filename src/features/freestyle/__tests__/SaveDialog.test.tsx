@@ -5,6 +5,7 @@ import { LOCAL_SPACE_ID } from '@/api/contract';
 import { makePlay, makeSettings } from '@/db/__tests__/fixtures';
 import { freshDb, putStored } from '@/db/__tests__/spaceFixtures';
 import { setActiveSpaceId } from '@/db/activeSpace';
+import { playContent } from '@/domain/playContent';
 import { playsRepo, settingsRepo } from '@/db/repos';
 import type { Stored } from '@/domain/spaces';
 import type { Play } from '@/domain/types';
@@ -88,6 +89,51 @@ describe('FR-FS-10 save dialog', () => {
     expect(plays).toHaveLength(1);
     expect(plays[0]).toMatchObject({ id: 'orig', name: 'Orig' });
     expect(plays[0]?.players[1]?.start).toEqual({ x: 6, y: 2 });
+  });
+
+  it('each open starts fresh: the overwrite choice does not survive a cancel', async () => {
+    await playsRepo.put(savedOff());
+    await mount();
+    await loadOrig(true);
+    await open();
+    fireEvent.click(screen.getByTestId('fs-save-overwrite-offense'));
+    expect(screen.getByTestId('fs-save-overwrite-offense')).toBeChecked();
+    fireEvent.click(screen.getByText(t.freestyle.saveDialog.cancel));
+    await waitFor(() => expect(screen.queryByTestId('fs-save-dialog')).toBeNull());
+    await open();
+    expect(screen.getByTestId('fs-save-new-offense')).toBeChecked();
+    expect(screen.getByTestId('fs-save-overwrite-offense')).not.toBeChecked();
+  });
+
+  it('overwrite re-reads the original, keeping a name changed after the dialog opened', async () => {
+    await playsRepo.put(savedOff());
+    await mount();
+    await loadOrig(true);
+    await open();
+    await playsRepo.put({ ...(await playsRepo.get('orig'))!, name: 'Renamed', tags: ['t'] });
+    fireEvent.click(screen.getByTestId('fs-save-overwrite-offense'));
+    fireEvent.click(screen.getByTestId('fs-save-confirm'));
+    await screen.findByTestId('fs-saved');
+    const saved = await playsRepo.get('orig');
+    expect(saved).toMatchObject({ name: 'Renamed', tags: ['t'] });
+    expect(saved?.players[1]?.start).toEqual({ x: 6, y: 2 });
+    expect(store().sources.offense?.playId).toBe('orig');
+    expect(store().sources.offense?.baseline).toEqual(playContent(store().play!));
+  });
+
+  it('a failing read-back does not count as a failed save', async () => {
+    await playsRepo.put(savedOff());
+    await mount();
+    await loadOrig(true);
+    await open();
+    const put = playsRepo.put.bind(playsRepo);
+    vi.spyOn(playsRepo, 'put').mockImplementation(async (rec) => {
+      await put(rec);
+      vi.spyOn(playsRepo, 'get').mockRejectedValue(new Error('read'));
+    });
+    fireEvent.click(screen.getByTestId('fs-save-confirm'));
+    expect(await screen.findByTestId('fs-saved')).toBeInTheDocument();
+    expect(screen.queryByTestId('fs-save-error')).toBeNull();
   });
 
   it('disables overwrite for a play of another team member', async () => {

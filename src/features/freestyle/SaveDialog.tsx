@@ -22,7 +22,6 @@ interface RowState {
 interface Plan {
   rows: SaveRow[];
   board: { offense: Play | null; defense: Play | null };
-  originals: Partial<Record<Side, Play>>;
 }
 
 const field =
@@ -44,7 +43,14 @@ export function SaveDialog({ open, onClose, onSaved }: SaveDialogProps): JSX.Ele
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) {
+      // Every open starts fresh: no old plan, choices or error.
+      setPlan(null);
+      setState({});
+      setError(false);
+      setBusy(false);
+      return undefined;
+    }
     let live = true;
     void (async () => {
       const { play, companion, sources } = useEditorStore.getState();
@@ -70,7 +76,7 @@ export function SaveDialog({ open, onClose, onSaved }: SaveDialogProps): JSX.Ele
         Date.now(),
         taken,
       );
-      setPlan({ rows, board, originals });
+      setPlan({ rows, board });
       setState(
         Object.fromEntries(rows.map((r) => [r.side, { choice: 'new', copy: false, name: r.defaultName }])),
       );
@@ -96,26 +102,37 @@ export function SaveDialog({ open, onClose, onSaved }: SaveDialogProps): JSX.Ele
       const st = state[row.side];
       const board = plan.board[row.side];
       if (!st || !board) continue;
-      const original = plan.originals[row.side];
-      let record: Play | null = null;
       if (row.mode === 'unchanged' && !st.copy) continue;
-      if (row.mode === 'edited' && st.choice === 'overwrite' && row.block === null && original) {
-        record = overwritten(original, board, now);
+      let record: Play;
+      if (row.mode === 'edited' && st.choice === 'overwrite') {
+        // Re-read: a sync pull may have changed the original's name, tags or notes since the dialog opened.
+        let fresh: Play | undefined;
+        try {
+          fresh = row.block === null && row.source ? await playsRepo.get(row.source.playId) : undefined;
+        } catch {
+          fresh = undefined;
+        }
+        if (!fresh) {
+          failed = true;
+          continue;
+        }
+        record = overwritten(fresh, board, now);
       } else {
         record = freshPlay(board, st.name.trim() || row.defaultName, now);
       }
       try {
         await playsRepo.put(record);
-        const saved = await playsRepo.get(record.id);
-        if (saved) next[row.side] = sourceOf(saved as Stored<Play>);
       } catch {
         failed = true;
+        continue;
       }
+      next[row.side] = sourceOf({ ...record, spaceId: getActiveSpaceId() } as Stored<Play>);
     }
     useEditorStore.getState().setSources(next);
     setBusy(false);
     if (failed) {
       setError(true);
+      setPlan(null);
       setReload((n) => n + 1);
       return;
     }

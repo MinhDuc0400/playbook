@@ -113,6 +113,16 @@ describe('overwritten / freshPlay', () => {
     expect(out.formation).toBe(board.formation);
   });
 
+  it('overwritten drops optional content keys the board does not have', () => {
+    const original = { ...off(), readPlan: { primary: 'x' }, progression: ['a'] } as unknown as Play;
+    const board = { ...off() } as Play;
+    delete board.readPlan;
+    delete board.progression;
+    const out = overwritten(original, board, 9);
+    expect('readPlan' in out).toBe(false);
+    expect('progression' in out).toBe(false);
+  });
+
   it('freshPlay gets a new id, the freestyle tag once and no meta', () => {
     const board = { ...off(), tags: ['freestyle'], spaceId: 'team-1', version: 3 } as Play;
     const out = freshPlay(board, 'N', 7, () => 'new-id') as Play & { spaceId?: string; version?: number };

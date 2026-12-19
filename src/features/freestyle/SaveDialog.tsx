@@ -98,6 +98,7 @@ export function SaveDialog({ open, onClose, onSaved }: SaveDialogProps): JSX.Ele
     const now = Date.now();
     const next: BoardSources = { ...useEditorStore.getState().sources };
     let failed = false;
+    let written = 0;
     for (const row of plan.rows) {
       const st = state[row.side];
       const board = plan.board[row.side];
@@ -126,6 +127,7 @@ export function SaveDialog({ open, onClose, onSaved }: SaveDialogProps): JSX.Ele
         failed = true;
         continue;
       }
+      written += 1;
       next[row.side] = sourceOf({ ...record, spaceId: getActiveSpaceId() } as Stored<Play>);
     }
     useEditorStore.getState().setSources(next);
@@ -136,7 +138,7 @@ export function SaveDialog({ open, onClose, onSaved }: SaveDialogProps): JSX.Ele
       setReload((n) => n + 1);
       return;
     }
-    onSaved();
+    if (written > 0) onSaved(); // nothing written (only unchanged rows): no "saved" mark
     onClose();
   };
 

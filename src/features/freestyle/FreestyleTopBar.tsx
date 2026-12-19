@@ -48,10 +48,20 @@ export function FreestyleTopBar({
   const [confirming, setConfirming] = useState(false);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const sources = useEditorStore((s) => s.sources);
   const play = useEditorStore((s) => s.play);
   const companion = useEditorStore((s) => s.companion);
+  // The board as it was when the last save finished; "Đã lưu" shows only while the board is still that one.
+  const [savedBoard, setSavedBoard] = useState<{
+    play: typeof play;
+    companion: typeof companion;
+    sources: typeof sources;
+  } | null>(null);
+  const saved =
+    savedBoard !== null &&
+    savedBoard.play === play &&
+    savedBoard.companion === companion &&
+    savedBoard.sources === sources;
   const canSave = useMemo(() => {
     const { offense, defense } = pickTrialPlays(play, companion);
     return (offense?.players.length ?? 0) + (defense?.players.length ?? 0) > 0;
@@ -219,7 +229,7 @@ export function FreestyleTopBar({
               disabled={!canSave}
               title={canSave ? t.freestyle.saveTitle : t.freestyle.saveDisabled}
               onClick={() => {
-                setSaved(false);
+                setSavedBoard(null);
                 setSaving(true);
               }}
             >
@@ -259,7 +269,14 @@ export function FreestyleTopBar({
           </button>
         )}
       </div>
-      <SaveDialog open={saving} onClose={() => setSaving(false)} onSaved={() => setSaved(true)} />
+      <SaveDialog
+        open={saving}
+        onClose={() => setSaving(false)}
+        onSaved={() => {
+          const b = useEditorStore.getState();
+          setSavedBoard({ play: b.play, companion: b.companion, sources: b.sources });
+        }}
+      />
       <PlayPickerDialog side={side} open={picking} onClose={() => setPicking(false)} />
       {hint !== null && !trial && (
         <p

@@ -192,6 +192,34 @@ describe('FR-FS-10 save dialog', () => {
     );
   });
 
+  it('confirming with only unchanged rows writes nothing and shows no "Đã lưu"', async () => {
+    await playsRepo.put(savedOff());
+    await mount();
+    await loadOrig(false);
+    await open();
+    expect(screen.getByTestId('fs-save-row-offense')).toHaveAttribute('data-mode', 'unchanged');
+    fireEvent.click(screen.getByTestId('fs-save-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('fs-save-dialog')).toBeNull());
+    expect(screen.queryByTestId('fs-saved')).toBeNull();
+    expect(await playsRepo.list()).toHaveLength(1);
+  });
+
+  it('"Đã lưu" goes away when the board is edited afterwards', async () => {
+    await playsRepo.put(savedOff());
+    await mount();
+    await loadOrig(true);
+    await open();
+    fireEvent.click(screen.getByTestId('fs-save-confirm'));
+    await screen.findByTestId('fs-saved');
+    act(() =>
+      store().apply('move', (p) => ({
+        ...p,
+        players: p.players.map((s, i) => (i === 1 ? { ...s, start: { x: 3, y: 3 } } : s)),
+      })),
+    );
+    await waitFor(() => expect(screen.queryByTestId('fs-saved')).toBeNull());
+  });
+
   it('is disabled when both sides are empty', async () => {
     await mount();
     expect(screen.getByTestId('fs-save')).toBeDisabled();

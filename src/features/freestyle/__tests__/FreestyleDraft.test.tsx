@@ -6,11 +6,13 @@ import { matchupsRepo, playsRepo, settingsRepo } from '@/db/repos';
 import { flipPlay } from '@/domain/flip';
 import type { Play } from '@/domain/types';
 import { t } from '@/i18n/vi';
+import { playContent } from '@/domain/playContent';
 import { useEditorStore } from '@/store/editorStore';
 import FreestylePage from '../FreestylePage';
 import { BALL_KEY, DRAFT_KEY, loadBallSpot, loadDraft, saveBallSpot } from '../draft';
 import { trialMatchup } from '../TrialView';
-import { AUTOSAVE_MS, useFreestyleDraft } from '../useFreestyleDraft';
+import { AUTOSAVE_MS, flushDraft, useFreestyleDraft } from '../useFreestyleDraft';
+import { clearBoard } from '../FreestyleTopBar';
 
 vi.mock('@/db/errors', () => ({ onDbError: vi.fn(() => () => undefined) }));
 vi.mock('@/app/BackupBanner', () => ({ BackupBanner: () => null }));
@@ -307,5 +309,62 @@ describe('D-51 loadDraft gives a frozen lane rectangle the live lane zone', () =
     );
     const fs = loadDraft()!.defense.players.find((p) => p.id === 'fs')!;
     expect(fs.actions).toEqual([{ type: 'zone', zone: 'lane', dropPoint: { x: -2, y: 7 } }]);
+  });
+});
+
+describe('D-81 draft sources', () => {
+  const source = (id: string, side: 'offense' | 'defense') => ({
+    playId: id,
+    name: `Saved ${id}`,
+    spaceId: 'local',
+    baseline: playContent(side === 'offense' ? off() : def()),
+  });
+
+  it('a v1 draft without sources still loads (sources = {})', () => {
+    localStorage.setItem(DRAFT_KEY, stored());
+    expect(loadDraft()?.sources ?? {}).toEqual({});
+  });
+
+  it('a draft with one malformed source keeps the board and the other source', () => {
+    localStorage.setItem(
+      DRAFT_KEY,
+      stored({ sources: { offense: source('p1', 'offense'), defense: { playId: 5, name: 'x' } } }),
+    );
+    const d = loadDraft();
+    expect(d?.offense.id).toBe('o1');
+    expect(d?.sources?.offense?.playId).toBe('p1');
+    expect(d?.sources?.defense).toBeUndefined();
+  });
+
+  it('a source whose baseline has no players array is dropped', () => {
+    const bad = { ...source('p1', 'offense'), baseline: {} };
+    localStorage.setItem(DRAFT_KEY, stored({ sources: { offense: bad } }));
+    expect(loadDraft()?.offense.id).toBe('o1');
+    expect(loadDraft()?.sources?.offense).toBeUndefined();
+  });
+
+  it('flushDraft round-trips sources', () => {
+    store().loadPair(off(), def(), 'offense', { defense: source('p2', 'defense') });
+    flushDraft();
+    expect(loadDraft()?.sources?.defense).toEqual(source('p2', 'defense'));
+  });
+
+  it('autosave reacts to a sources-only change', () => {
+    vi.useFakeTimers();
+    store().loadPair(off(), def(), 'offense');
+    function Probe(): null {
+      useFreestyleDraft(true);
+      return null;
+    }
+    render(<Probe />);
+    act(() => store().setSources({ offense: source('p3', 'offense') }));
+    vi.advanceTimersByTime(AUTOSAVE_MS + 10);
+    expect(loadDraft()?.sources?.offense?.playId).toBe('p3');
+  });
+
+  it('clearBoard also clears the sources', () => {
+    store().loadPair(off(), def(), 'offense', { offense: source('p1', 'offense') });
+    clearBoard();
+    expect(store().sources).toEqual({});
   });
 });

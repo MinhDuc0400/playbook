@@ -214,7 +214,8 @@ export default function FreestylePage(): JSX.Element {
   useEffect(() => {
     if (!haveSettings || ready) return;
     const draft = loadDraft();
-    if (draft) useEditorStore.getState().loadPair(draft.offense, draft.defense, draft.activeSide);
+    if (draft)
+      useEditorStore.getState().loadPair(draft.offense, draft.defense, draft.activeSide, draft.sources);
     else useEditorStore.getState().loadPair(emptyPlay('offense'), emptyPlay('defense'), 'offense');
     setReady(true);
   }, [haveSettings, ready]);

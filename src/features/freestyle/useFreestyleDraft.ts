@@ -1,18 +1,24 @@
 /** Debounced draft autosave with flush on pagehide/unmount (FR-FS-09). */
 import { useEffect } from 'react';
+import type { BoardSources } from '@/domain/playContent';
 import type { Play } from '@/domain/types';
 import { useEditorStore } from '@/store/editorStore';
 import { clearDraft, saveDraft } from './draft';
 
 export const AUTOSAVE_MS = 400;
 
-function snapshot(): { offense: Play; defense: Play; activeSide: 'offense' | 'defense' } | null {
-  const { play, companion } = useEditorStore.getState();
+function snapshot(): {
+  offense: Play;
+  defense: Play;
+  activeSide: 'offense' | 'defense';
+  sources: BoardSources;
+} | null {
+  const { play, companion, sources } = useEditorStore.getState();
   if (!play || !companion) return null;
   const offense = play.side === 'offense' ? play : companion;
   const defense = play.side === 'defense' ? play : companion;
   if (offense.side !== 'offense' || defense.side !== 'defense') return null;
-  return { offense, defense, activeSide: play.side };
+  return { offense, defense, activeSide: play.side, sources };
 }
 
 /** Write the current board now. */
@@ -38,7 +44,7 @@ export function useFreestyleDraft(enabled: boolean): void {
       flushDraft();
     };
     const unsub = useEditorStore.subscribe((s, prev) => {
-      if (s.play === prev.play && s.companion === prev.companion) return;
+      if (s.play === prev.play && s.companion === prev.companion && s.sources === prev.sources) return;
       dirty = true;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(flush, AUTOSAVE_MS);

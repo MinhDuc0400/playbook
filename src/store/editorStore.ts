@@ -4,7 +4,8 @@
  */
 import { temporal, type TemporalState } from 'zundo';
 import { create, type Mutate, type StoreApi, type UseBoundStore } from 'zustand';
-import type { ID, Play, Point } from '@/domain/types';
+import type { BoardSources, PlaySource } from '@/domain/playContent';
+import type { ID, Play, Point, Side } from '@/domain/types';
 import { getRoute, type Recipe } from '@/features/editor/ops';
 import type { ToolId } from '@/features/editor/tools/types';
 
@@ -26,6 +27,8 @@ export interface EditorState {
   play: Play | null;
   /** Freestyle (D-27): the passive side of the two-sided board; null outside Freestyle. */
   companion: Play | null;
+  /** Freestyle (D-81): which saved play each side came from; part of undo history. */
+  sources: BoardSources;
   selection: ID[];
   selectedPoint: SelectedPoint | null;
   tool: ToolId;
@@ -42,7 +45,16 @@ export interface EditorState {
   /** Replace the play and clear history, selection and draft. */
   load(play: Play | null, companion?: Play | null): void;
   /** Load a Freestyle pair; `active` picks which side becomes `play`. Clears history. */
-  loadPair(offense: Play | null, defense: Play | null, active: 'offense' | 'defense'): void;
+  loadPair(
+    offense: Play | null,
+    defense: Play | null,
+    active: 'offense' | 'defense',
+    sources?: BoardSources,
+  ): void;
+  /** Replace one side with `play` and set / clear its source (one undo step). No-op when read-only or empty. */
+  replaceSide(side: Side, play: Play, source: PlaySource | null): void;
+  /** Set the sources without recording history (after a save). */
+  setSources(sources: BoardSources): void;
   /** Swap play<->companion (not undoable). No-op without both, or during a gesture. */
   switchSide(): void;
   /** Apply a recipe to the play (one undo step, label for debugging). No-op when play is null or unchanged. */
@@ -68,6 +80,7 @@ export interface EditorState {
 interface HistorySlice {
   play: Play | null;
   companion: Play | null;
+  sources: BoardSources;
 }
 
 /** React hook + vanilla API (`useEditorStore.getState()`, `.setState`, `.subscribe`, `.temporal`). */
@@ -106,6 +119,7 @@ export const useEditorStore: EditorStore = create<EditorState>()(
     (set, get) => ({
       play: null,
       companion: null,
+      sources: {},
       selection: [],
       selectedPoint: null,
       tool: 'select',
@@ -118,14 +132,46 @@ export const useEditorStore: EditorStore = create<EditorState>()(
         const history = useEditorStore.temporal.getState();
         gestureBase = null;
         history.pause();
-        set({ play, companion, selection: [], selectedPoint: null, draft: null, previewing: false });
+        set({
+          play,
+          companion,
+          sources: {},
+          selection: [],
+          selectedPoint: null,
+          draft: null,
+          previewing: false,
+        });
         history.clear();
         history.resume();
       },
 
-      loadPair: (offense, defense, active) => {
+      loadPair: (offense, defense, active, sources = {}) => {
         if (active === 'offense') get().load(offense, defense);
         else get().load(defense, offense);
+        if (Object.keys(sources).length > 0) get().setSources(sources);
+      },
+
+      replaceSide: (side, play, source) => {
+        const { play: current, sources, readOnly } = get();
+        if (readOnly || !current || gestureBase) return;
+        const next = { ...sources };
+        if (source) next[side] = source;
+        else delete next[side];
+        set({
+          ...(current.side === side ? { play } : { companion: play }),
+          sources: next,
+          selection: [],
+          selectedPoint: null,
+          draft: null,
+          tool: 'select',
+        });
+      },
+
+      setSources: (sources) => {
+        const history = useEditorStore.temporal.getState();
+        history.pause();
+        set({ sources });
+        history.resume();
       },
 
       switchSide: () => {
@@ -216,9 +262,9 @@ export const useEditorStore: EditorStore = create<EditorState>()(
       },
     }),
     {
-      partialize: (s): HistorySlice => ({ play: s.play, companion: s.companion }),
+      partialize: (s): HistorySlice => ({ play: s.play, companion: s.companion, sources: s.sources }),
       limit: HISTORY_LIMIT,
-      equality: (a, b) => a.play === b.play && a.companion === b.companion,
+      equality: (a, b) => a.play === b.play && a.companion === b.companion && a.sources === b.sources,
     },
   ),
 );

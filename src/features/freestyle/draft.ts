@@ -1,6 +1,7 @@
 /** Freestyle draft persistence in localStorage (FR-FS-09, D-27). Every access is guarded. */
 import { areaMatchToRules } from '@/domain/areaMatchToRules';
 import { liveLaneZones } from '@/domain/areaRules';
+import type { BoardSources, PlaySource } from '@/domain/playContent';
 import type { BallSpot, Play, Side } from '@/domain/types';
 import { PlaySchema } from '@/lib/io/schemas';
 
@@ -17,6 +18,29 @@ export interface Draft {
   offense: Play;
   defense: Play;
   activeSide: Side;
+  /** D-81: which saved play each side came from. Absent in drafts saved before sources existed. */
+  sources?: BoardSources;
+}
+
+function validSource(raw: unknown): PlaySource | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const b = r.baseline as Record<string, unknown> | null | undefined;
+  if (typeof r.playId !== 'string' || typeof r.name !== 'string' || typeof r.spaceId !== 'string')
+    return null;
+  if (typeof b !== 'object' || b === null || !Array.isArray(b.players)) return null;
+  return raw as PlaySource;
+}
+
+function validSources(raw: unknown): BoardSources {
+  const out: BoardSources = {};
+  if (typeof raw !== 'object' || raw === null) return out;
+  const r = raw as Record<string, unknown>;
+  for (const side of ['offense', 'defense'] as const) {
+    const src = validSource(r[side]);
+    if (src) out[side] = src;
+  }
+  return out;
 }
 
 /** Stored draft, or null when absent, unreadable or invalid in any way. */
@@ -33,7 +57,13 @@ export function loadDraft(): Draft | null {
     const defense = PlaySchema.safeParse(converted(d.defense));
     if (!offense.success || !defense.success) return null;
     if (offense.data.side !== 'offense' || defense.data.side !== 'defense') return null;
-    return { v: 1, offense: offense.data, defense: defense.data, activeSide: d.activeSide };
+    return {
+      v: 1,
+      offense: offense.data,
+      defense: defense.data,
+      activeSide: d.activeSide,
+      sources: validSources(d.sources),
+    };
   } catch {
     return null;
   }

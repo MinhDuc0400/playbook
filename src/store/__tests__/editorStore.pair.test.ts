@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, type Play } from '@/domain/types';
+import { playContent } from '@/domain/playContent';
 import { movePlayer, setMeta } from '@/features/editor/ops';
 import { useEditorStore } from '../editorStore';
 
@@ -123,5 +124,78 @@ describe('T-FS-01 companion play', () => {
     s().endGesture();
     s().switchSide();
     expect(s().play).toBe(def);
+  });
+});
+
+describe('D-81 board sources', () => {
+  const src = (id: string, side: 'offense' | 'defense') => ({
+    playId: id,
+    name: id,
+    spaceId: 'local',
+    baseline: playContent(mk(id, side)),
+  });
+
+  it('loadPair clears sources unless given', () => {
+    s().loadPair(off, def, 'offense', { offense: src('x', 'offense') });
+    expect(s().sources.offense?.playId).toBe('x');
+    s().loadPair(off, def, 'offense');
+    expect(s().sources).toEqual({});
+  });
+
+  it('replaceSide replaces the passive side and records one undo step; undo restores the old side and its source', () => {
+    s().loadPair(off, def, 'offense', { defense: src('old', 'defense') });
+    const next = mk('d2', 'defense');
+    s().replaceSide('defense', next, src('new', 'defense'));
+    expect(s().companion).toBe(next);
+    expect(s().play).toBe(off);
+    expect(s().sources.defense?.playId).toBe('new');
+    expect(useEditorStore.temporal.getState().pastStates.length).toBe(1);
+    s().undo();
+    expect(s().companion).toBe(def);
+    expect(s().sources.defense?.playId).toBe('old');
+    s().redo();
+    expect(s().companion).toBe(next);
+    expect(s().sources.defense?.playId).toBe('new');
+  });
+
+  it('replaceSide on the active side keeps it active and resets the tool to select', () => {
+    s().loadPair(off, def, 'offense');
+    s().setTool('route');
+    s().select(['a']);
+    const next = mk('o2', 'offense');
+    s().replaceSide('offense', next, null);
+    expect(s().play).toBe(next);
+    expect(s().companion).toBe(def);
+    expect(s().tool).toBe('select');
+    expect(s().selection).toEqual([]);
+    expect(s().draft).toBeNull();
+  });
+
+  it('replaceSide with null clears the source', () => {
+    s().loadPair(off, def, 'offense', { offense: src('x', 'offense') });
+    s().replaceSide('offense', mk('o2', 'offense'), null);
+    expect(s().sources.offense).toBeUndefined();
+  });
+
+  it('replaceSide is a no-op when read-only', () => {
+    s().loadPair(off, def, 'offense');
+    s().setReadOnly(true);
+    s().replaceSide('defense', mk('d2', 'defense'), src('n', 'defense'));
+    expect(s().companion).toBe(def);
+    expect(s().sources).toEqual({});
+    s().setReadOnly(false);
+  });
+
+  it('replaceSide is a no-op when no board is loaded', () => {
+    s().load(null);
+    s().replaceSide('offense', mk('o2', 'offense'), null);
+    expect(s().play).toBeNull();
+  });
+
+  it('setSources is not undoable', () => {
+    s().loadPair(off, def, 'offense');
+    s().setSources({ offense: src('x', 'offense') });
+    expect(s().sources.offense?.playId).toBe('x');
+    expect(s().canUndo()).toBe(false);
   });
 });

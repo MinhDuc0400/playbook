@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Matchup } from '@/domain/types';
-import { createMatchup } from '../buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 import { ControlsPanel } from '../ControlsPanel';
 
 const base = createMatchup({ offensePlayId: 'o', defensePlayId: 'd', now: 1, idGen: () => 'm', seed: 7 });

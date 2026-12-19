@@ -6,10 +6,10 @@ import { playsRepo } from '@/db/repos/plays';
 import { createSamplePlays, SEED_IDS } from '@/db/seed/samplePlays';
 import { t } from '@/i18n/vi';
 import { useMatchupStore } from '@/store/matchupStore';
-import { createMatchup } from '../buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 import MatchupPage from '../MatchupPage';
 
-vi.mock('../MatchupField', () => ({
+vi.mock('@/features/sim/MatchupField', () => ({
   MatchupField: () => <div data-testid="mock-field" />,
 }));
 

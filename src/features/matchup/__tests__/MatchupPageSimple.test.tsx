@@ -11,13 +11,13 @@ import type { DbSnapshot, Matchup, SimInput } from '@/domain/types';
 import { simulate } from '@/engine/simulate';
 import { t } from '@/i18n/vi';
 import { useMatchupStore } from '@/store/matchupStore';
-import { buildSimInput, createMatchup } from '../buildSimInput';
+import { buildSimInput, createMatchup } from '@/features/sim/buildSimInput';
 import MatchupPage from '../MatchupPage';
-import { bestThrowTime } from '../bestThrow';
+import { bestThrowTime } from '@/features/sim/bestThrow';
 
 const inputs: SimInput[] = [];
-vi.mock('../useMatchupSim', async (orig) => {
-  const m = await orig<typeof import('../useMatchupSim')>();
+vi.mock('@/features/sim/useMatchupSim', async (orig) => {
+  const m = await orig<typeof import('@/features/sim/useMatchupSim')>();
   return {
     ...m,
     useMatchupSim: (...a: Parameters<typeof m.useMatchupSim>) => {
@@ -27,12 +27,12 @@ vi.mock('../useMatchupSim', async (orig) => {
     },
   };
 });
-vi.mock('../bestThrow', async (orig) => {
-  const m = await orig<typeof import('../bestThrow')>();
+vi.mock('@/features/sim/bestThrow', async (orig) => {
+  const m = await orig<typeof import('@/features/sim/bestThrow')>();
   return { ...m, bestThrowTime: vi.fn(m.bestThrowTime) };
 });
 
-vi.mock('../MatchupField', () => ({
+vi.mock('@/features/sim/MatchupField', () => ({
   MatchupField: (p: {
     result: { frames: { players: Record<string, { pos: { x: number; y: number } }> }[] };
     levels: Record<string, unknown>;

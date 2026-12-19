@@ -10,11 +10,11 @@ import { playsRepo } from '@/db/repos/plays';
 import { createSamplePlays, SEED_IDS } from '@/db/seed/samplePlays';
 import { t } from '@/i18n/vi';
 import { useMatchupStore } from '@/store/matchupStore';
-import { createMatchup } from '../buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 import MatchupPage from '../MatchupPage';
 
 // MatchupField is built by another task (stub at test time): record what the page passes to it.
-vi.mock('../MatchupField', () => ({
+vi.mock('@/features/sim/MatchupField', () => ({
   MatchupField: (p: {
     built: { input: { seed: number } };
     result: { frames: { players: Record<string, { pos: { x: number; y: number } }> }[]; debug?: unknown };

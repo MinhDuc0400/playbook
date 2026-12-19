@@ -6,7 +6,7 @@ import { matchupsRepo } from '@/db/repos/matchups';
 import { playsRepo } from '@/db/repos/plays';
 import { createPlay } from '@/domain/formations';
 import { SCHEMA_VERSION, type Install } from '@/domain/types';
-import { createMatchup } from '@/features/matchup/buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 import PresentPage from '../PresentPage';
 
 let n = 0;

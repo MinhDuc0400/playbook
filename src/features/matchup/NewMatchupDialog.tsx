@@ -6,7 +6,7 @@ import { Button, Dialog, Select } from '@/components/ui';
 import { usePlays } from '@/db/hooks';
 import { matchupsRepo } from '@/db/repos/matchups';
 import { t } from '@/i18n/vi';
-import { createMatchup } from './buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 
 export interface NewMatchupDialogProps {
   open: boolean;

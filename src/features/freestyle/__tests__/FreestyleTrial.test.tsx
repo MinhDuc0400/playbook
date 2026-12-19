@@ -6,7 +6,7 @@ import { settingsRepo } from '@/db/repos';
 import { createSamplePlays, SEED_IDS } from '@/db/seed/samplePlays';
 import type { Play } from '@/domain/types';
 import { simulate } from '@/engine/simulate';
-import { buildSimInput, createMatchup } from '@/features/matchup/buildSimInput';
+import { buildSimInput, createMatchup } from '@/features/sim/buildSimInput';
 import { t } from '@/i18n/vi';
 import { useEditorStore } from '@/store/editorStore';
 import FreestylePage from '../FreestylePage';

@@ -6,7 +6,7 @@ import type { DbSnapshot, Matchup, Preset, Side, Stats, StatOverride } from '@/d
 import { STAT_RANGES } from '@/features/roster/statRanges';
 import { t } from '@/i18n/vi';
 import { useMatchupStore } from '@/store/matchupStore';
-import { setOverridePreset, type BuiltSim } from './buildSimInput';
+import { setOverridePreset, type BuiltSim } from '@/features/sim/buildSimInput';
 
 export interface PlayerPanelProps {
   matchup: Matchup;

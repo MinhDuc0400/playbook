@@ -6,7 +6,7 @@ import { Button, Select } from '@/components/ui';
 import { useDbSnapshot, useLineups, usePlays } from '@/db/hooks';
 import type { AggregateResult, ID, Play } from '@/domain/types';
 import { t } from '@/i18n/vi';
-import { createMatchup, buildSimInput } from '@/features/matchup/buildSimInput';
+import { createMatchup, buildSimInput } from '@/features/sim/buildSimInput';
 import { suggestKey } from '@/suggest/cache';
 import { rankByTag, rankWithSim, type Reason, type SuggestDirection } from '@/suggest/scoring';
 import { runMany, type RunManyHandle } from '@/workers/simClient';

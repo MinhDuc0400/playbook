@@ -2,7 +2,7 @@
 import { createDefaultSettings } from '@/domain/defaults';
 import { createPlay } from '@/domain/formations';
 import { SCHEMA_VERSION, type Matchup, type Play } from '@/domain/types';
-import { createMatchup } from '@/features/matchup/buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 
 let n = 0;
 const idGen = (): string => `sh${++n}`;

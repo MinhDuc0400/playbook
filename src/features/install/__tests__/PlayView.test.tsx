@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createDefaultSettings } from '@/domain/defaults';
 import { createPlay } from '@/domain/formations';
-import { createMatchup } from '@/features/matchup/buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 import { PlayView } from '../PlayView';
 
 let n = 0;

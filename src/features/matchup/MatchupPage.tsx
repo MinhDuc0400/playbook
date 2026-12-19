@@ -23,21 +23,21 @@ import { t } from '@/i18n/vi';
 import { useAutoSave } from '@/lib/useAutoSave';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 import { useMatchupStore, type OverlayKey } from '@/store/matchupStore';
-import { hasCustomTuning, levelOf } from './buildSimInput';
+import { hasCustomTuning, levelOf } from '@/features/sim/buildSimInput';
 import { ControlsPanel } from './ControlsPanel';
-import { MatchupField } from './MatchupField';
+import { MatchupField } from '@/features/sim/MatchupField';
 import { NewMatchupDialog } from './NewMatchupDialog';
 import { PlayerPanel } from './PlayerPanel';
-import { OpenWindows } from './OpenWindows';
+import { OpenWindows } from '@/features/sim/OpenWindows';
 import { ReadTimeline } from './ReadTimeline';
-import { bestThrowTime } from './bestThrow';
-import { QbModePanel } from './QbModePanel';
+import { bestThrowTime } from '@/features/sim/bestThrow';
+import { QbModePanel } from '@/features/sim/QbModePanel';
 import { RandomDefense } from './RandomDefense';
 import { ResultPanel } from './ResultPanel';
 import { RunManyPanel } from './RunManyPanel';
-import { useMatchupShortcuts } from './useMatchupShortcuts';
-import { useMatchupSim } from './useMatchupSim';
-import { buildQbKeyMap, qbFeedback, useQbKeys, useQbModeState } from './useQbMode';
+import { useMatchupShortcuts } from '@/features/sim/useMatchupShortcuts';
+import { useMatchupSim } from '@/features/sim/useMatchupSim';
+import { buildQbKeyMap, qbFeedback, useQbKeys, useQbModeState } from '@/features/sim/useQbMode';
 
 const MARKER_TYPES: ReadonlySet<SimEventType> = new Set([
   'snap',

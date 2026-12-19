@@ -5,7 +5,7 @@ import { useFeatures } from '@/config/features';
 import { useLineups } from '@/db/hooks';
 import type { Format, Matchup, Side } from '@/domain/types';
 import { t } from '@/i18n/vi';
-import { randomSeed } from './buildSimInput';
+import { randomSeed } from '@/features/sim/buildSimInput';
 
 export interface ControlsPanelProps {
   matchup: Matchup;

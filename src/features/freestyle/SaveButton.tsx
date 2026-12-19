@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { matchupsRepo, playsRepo } from '@/db/repos';
 import { stripMeta, type Stored } from '@/domain/spaces';
 import type { Play } from '@/domain/types';
-import { createMatchup } from '@/features/matchup/buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 import { t } from '@/i18n/vi';
 import { useEditorStore } from '@/store/editorStore';
 import { pickTrialPlays } from './useFreestyleTrial';

@@ -9,9 +9,9 @@ import type { DbSnapshot, Matchup, Play, SimInput, SimResult } from '@/domain/ty
 import { simulate } from '@/engine/simulate';
 import { t } from '@/i18n/vi';
 import { useMatchupStore } from '@/store/matchupStore';
-import { buildSimInput, createMatchup } from '../buildSimInput';
+import { buildSimInput, createMatchup } from '@/features/sim/buildSimInput';
 import MatchupPage from '../MatchupPage';
-import { buildQbKeyMap, qbFeedback } from '../useQbMode';
+import { buildQbKeyMap, qbFeedback } from '@/features/sim/useQbMode';
 
 type Override = Pick<SimInput, 'qbControl' | 'manualThrow'> | undefined;
 const simCalls: Override[] = [];
@@ -20,7 +20,7 @@ let outcomeKind: 'complete' | 'incomplete' = 'complete';
 
 // The engine contract of D-23 is mocked: scores per receiver in read order (first = best), a decision of
 // kind 'manual' when a throw is present.
-vi.mock('../useMatchupSim', () => ({
+vi.mock('@/features/sim/useMatchupSim', () => ({
   useMatchupSim: (m: Matchup, o: Play, d: Play, snap: DbSnapshot, _debug: boolean, override: Override) => {
     simCalls.push(override);
     const built0 = buildSimInput(m, o, d, snap);
@@ -60,7 +60,7 @@ vi.mock('../useMatchupSim', () => ({
   },
 }));
 
-vi.mock('../MatchupField', () => ({
+vi.mock('@/features/sim/MatchupField', () => ({
   MatchupField: (p: {
     hideReadInfo?: boolean;
     qbKeys?: { key: string; label: string; id: string }[];

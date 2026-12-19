@@ -6,7 +6,7 @@ import { matchupsRepo } from '@/db/repos/matchups';
 import { playsRepo } from '@/db/repos/plays';
 import { createSamplePlays, SEED_IDS } from '@/db/seed/samplePlays';
 import { useMatchupStore } from '@/store/matchupStore';
-import { createMatchup } from '../buildSimInput';
+import { createMatchup } from '@/features/sim/buildSimInput';
 import MatchupPage from '../MatchupPage';
 
 afterEach(() => {

@@ -5,7 +5,7 @@ import { DEFAULT_PRESETS } from '@/domain/presets';
 import type { DbSnapshot, Matchup } from '@/domain/types';
 import { cover3Play, floodPlay, makeInput } from '@/engine/__tests__/fixtures';
 import { useMatchupStore } from '@/store/matchupStore';
-import { createMatchup, type BuiltSim } from '../buildSimInput';
+import { createMatchup, type BuiltSim } from '@/features/sim/buildSimInput';
 import { PlayerPanel } from '../PlayerPanel';
 
 const snapshot: DbSnapshot = { settings: createDefaultSettings(), lineups: {}, athletes: {} };

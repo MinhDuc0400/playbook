@@ -2,7 +2,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { Play } from '@/domain/types';
 import type { ID } from '@/domain/types';
-import type { QbKey } from '@/features/matchup/useQbMode';
+import type { QbKey } from '@/features/sim/useQbMode';
 import { t } from '@/i18n/vi';
 import { useEditorStore } from '@/store/editorStore';
 

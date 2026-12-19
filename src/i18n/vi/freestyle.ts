@@ -41,6 +41,7 @@ export const freestyle = {
     search: 'Tìm theo tên',
     empty: (side: 'offense' | 'defense') =>
       `Chưa có play ${side === 'offense' ? 'tấn công' : 'phòng thủ'} 5v5 nào trong không gian này`,
+    notFound: 'Không mở được play từ liên kết (không có, không phải 5v5 hoặc sai bên).',
     replaceNote: 'Play được chọn sẽ thay toàn bộ cầu thủ của bên này.',
   },
   roles: {

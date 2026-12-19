@@ -3,12 +3,15 @@
  * Extension points: T13.4 trial run (FreestyleTopBar `fs-run`), T13.5 draft restore/save (mount effect).
  */
 import { nanoid } from 'nanoid';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { BallSpot, Settings } from '@/domain/types';
 import { PanelTabs } from '@/components/ui/PanelTabs';
 import { useSettings } from '@/db/hooks';
+import { playsRepo } from '@/db/repos';
 import { DEFAULT_BALL_SPOT } from '@/domain/field';
-import type { Point, Role } from '@/domain/types';
+import type { Stored } from '@/domain/spaces';
+import type { Play, Point, Role, Side } from '@/domain/types';
 import { DefensePanel } from '@/features/editor/defense/DefensePanel';
 import { EditorCanvas } from '@/features/editor/EditorCanvas';
 import { OffensePanel } from '@/features/editor/offense/OffensePanel';
@@ -23,6 +26,7 @@ import { TrialView } from './TrialView';
 import { loadBallSpot, loadDraft, saveBallSpot } from './draft';
 import { emptyPlay, placeRole } from './trayOps';
 import { useFreestyleDraft } from './useFreestyleDraft';
+import { sourceOf, toBoard } from './sources';
 import { trialHint, useTrialKeys, useTrialPlays } from './useFreestyleTrial';
 
 function isBoardTarget(target: EventTarget | null): boolean {
@@ -51,9 +55,10 @@ interface BoardProps {
   showGrid: boolean;
   field: Parameters<typeof EditorCanvas>[0]['field'];
   settings: Settings;
+  notice: boolean;
 }
 
-function Board({ maxPlayers, snap, showGrid, field, settings }: BoardProps): JSX.Element {
+function Board({ maxPlayers, snap, showGrid, field, settings, notice }: BoardProps): JSX.Element {
   const isDesktop = useIsDesktop();
   const [trial, setTrial] = useState(false);
   const [ballSpot, setBallSpot] = useState<BallSpot>(() => loadBallSpot() ?? DEFAULT_BALL_SPOT);
@@ -69,16 +74,27 @@ function Board({ maxPlayers, snap, showGrid, field, settings }: BoardProps): JSX
   const onEdit = useCallback(() => setTrial(false), []);
   useTrialKeys(trial, hint === null && !live, onRun, onEdit); // live: Space toggles playback
   const topBar = (
-    <FreestyleTopBar
-      trial={trial}
-      hint={hint}
-      onRun={onRun}
-      onEdit={onEdit}
-      live={live}
-      onLiveChange={isDesktop ? setLiveOn : undefined}
-      field={field}
-      ballSpot={ballSpot}
-    />
+    <>
+      {notice ? (
+        <p
+          data-testid="fs-link-notice"
+          role="status"
+          className="m-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+        >
+          {t.freestyle.pick.notFound}
+        </p>
+      ) : null}
+      <FreestyleTopBar
+        trial={trial}
+        hint={hint}
+        onRun={onRun}
+        onEdit={onEdit}
+        live={live}
+        onLiveChange={isDesktop ? setLiveOn : undefined}
+        field={field}
+        ballSpot={ballSpot}
+      />
+    </>
   );
   const isOffense = useEditorStore((s) => s.play?.side !== 'defense');
   const [pendingRole, setPendingRole] = useState<Role | null>(null);
@@ -201,9 +217,20 @@ function Board({ maxPlayers, snap, showGrid, field, settings }: BoardProps): JSX
   );
 }
 
+/** The saved play behind a link param, or null when it is missing, on the other side or not 5v5. */
+async function resolveLinked(id: string | null, side: Side): Promise<Play | null> {
+  if (!id) return null;
+  const saved = await playsRepo.get(id);
+  return saved && saved.side === side && saved.format === '5v5' ? saved : null;
+}
+
 export default function FreestylePage(): JSX.Element {
   const settings = useSettings();
   const [ready, setReady] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [notice, setNotice] = useState(false);
+  const linksRead = useRef(false);
+  const mounted = useRef(false);
   const ppl = settings?.fields['5v5'].playersPerSide ?? 0;
 
   useEditorShortcuts(ppl);
@@ -220,6 +247,38 @@ export default function FreestylePage(): JSX.Element {
     setReady(true);
   }, [haveSettings, ready]);
 
+  // Links (`?offense=` / `?defense=`): read once, after the draft restore, so each load is its own undo step.
+  useEffect(() => {
+    if (!ready || linksRead.current) return;
+    linksRead.current = true;
+    const wanted: [Side, string | null][] = [
+      ['offense', params.get('offense')],
+      ['defense', params.get('defense')],
+    ];
+    setParams({}, { replace: true });
+    if (wanted.every(([, id]) => id === null)) return;
+    void (async () => {
+      const found = await Promise.all(wanted.map(([side, id]) => resolveLinked(id, side)));
+      if (!mounted.current) return;
+      let bad = false;
+      wanted.forEach(([side, id], i) => {
+        const saved = found[i];
+        if (saved) {
+          useEditorStore
+            .getState()
+            .replaceSide(side, toBoard(saved, Date.now()), sourceOf(saved as Stored<Play>));
+        } else if (id !== null) bad = true;
+      });
+      if (bad) setNotice(true);
+    })();
+  }, [ready, params, setParams]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   if (!settings || !ready) return <div className="p-6">{t.common.loading}</div>;
   return (
     <Board
@@ -228,6 +287,7 @@ export default function FreestylePage(): JSX.Element {
       snap={settings.ui.snap}
       showGrid={settings.ui.showGrid}
       settings={settings}
+      notice={notice}
     />
   );
 }

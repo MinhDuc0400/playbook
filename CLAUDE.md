@@ -38,7 +38,7 @@ src/suggest/   scoring, mismatch  (pure TS)
 src/db/        Dexie schema, migrations, repositories
 src/workers/   sim.worker.ts
 src/store/     Zustand stores
-src/features/  editor/ matchup/ playbook/ install/ roster/ settings/ suggest/ team/ share/
+src/features/  editor/ sim/ playbook/ install/ (hidden, D-81) roster/ settings/ suggest/ team/ share/
 src/components/field/  FieldSvg, PlayerToken, RoutePath, ZoneShape, Timeline
 src/api/       API contract (routes, Zod schemas, permissions) shared by client and server
 src/sync/      API client, session, sync engine, first sign-in

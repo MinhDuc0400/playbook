@@ -187,6 +187,7 @@ Live tracker. Status: todo / in progress / review / done.
   sign-out; 90-day rolling sessions; re-sign-in leaves `local` and offers the merge again after a 401; push in
   reference order (stuck `missing-ref`); a record the DB refuses is rejected alone as `invalid`; an offline-start
   session refreshes on `online` and after a good sync; `engines.node >= 22`. Rules in D-73.
+- 2026-12-19 D-81: Freestyle replaces Matchup (load saved plays per side, save as new or overwrite); Matchup page and Random defense removed, Install hidden; data kept. FR-FS-10, FR-FS-13, FR-FS-17.
 
 | Requirement | Status | Covering tests |
 | --- | --- | --- |

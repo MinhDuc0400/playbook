@@ -947,3 +947,21 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   Flood, Four Verts, Levels, Stick and Slant-Flat, and builds `<formation> [Motion] <Concept>` followed by
   `<formation> <routes left to right>`. A name another play of the space already uses gets " 2", " 3"… No AI and no
   network (works offline). New requirement FR-ED-10 (P2).
+
+## D-81 Freestyle replaces Matchup; Install hidden (user request 2026-12-19)
+- Context: Matchup and Freestyle overlapped; coaches wanted to try any two plays together and tweak them.
+  Design: `docs/superpowers/specs/2026-12-19-freestyle-replaces-matchup-design.md`.
+- Decision, removed: the Matchup page and the matchup tab and count on Playbook; Random defense; the Matchup-only
+  Advanced controls (seed, noise, run many, lineup, anticipation, debug overlay, per-player level). Old `/matchup/*`
+  links redirect to `/freestyle`.
+- Decision, hidden (code and data kept): Install, Present, "Thêm vào Install" and creating install shares.
+  Already-shared install links still open in the share viewer.
+- Decision, Freestyle: each side can load a saved 5v5 play of the active space ("Chọn play có sẵn"); it replaces
+  that side and can be undone. Side labels show the source name, plus "•" when edited. "Lưu" opens a dialog, one row
+  per side: edited and loaded gives overwrite or new play (default new); unchanged is skipped; drawn from scratch is a
+  new play named from Gợi ý tên. Overwrite changes only the content (name, tags, notes kept) and is blocked, with a
+  reason, when the original is in another space, deleted, or not writable. A save stays in Freestyle. Entry points:
+  card "Thử trong Freestyle", Suggest "Mở trong Freestyle" (`/freestyle?offense=&defense=`).
+- Data: Matchup and Install records stay on device and server, still sync, and stay in JSON export. Deleting a play
+  no longer touches matchups or installs (FR-DAT-02); a hidden install with a missing play skips that item when
+  Install returns.

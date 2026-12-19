@@ -127,7 +127,7 @@ src/
   workers/         # sim.worker.ts
   store/           # Zustand stores
   features/
-    editor/  matchup/  playbook/  install/  roster/  settings/
+    editor/  sim/  playbook/  install/ (tạm ẩn, D-81)  roster/  settings/
   components/
     field/         # FieldSvg, PlayerToken, RoutePath, ZoneShape, Timeline
   lib/             # export, import, utils
@@ -428,7 +428,7 @@ class FlagDB extends Dexie {
 ### 5.8 Quy tắc dữ liệu
 
 - **FR-DAT-01:** Mọi record có `schemaVersion`. Nâng schema bằng `db.version(n).upgrade()` và có test migrate.
-- **FR-DAT-02:** Xóa play đang được matchup dùng: hiện danh sách matchup bị ảnh hưởng, cho chọn hủy hoặc xóa luôn các matchup đó (và gỡ khỏi Install).
+- **FR-DAT-02:** Xóa play không còn ảnh hưởng matchup hay Install (D-81). Matchup và Install cũ được giữ nguyên; item Install trỏ tới play đã mất sẽ bị bỏ qua khi Install được mở lại.
 - **FR-DAT-03:** Matchup trỏ tới play không còn tồn tại thì hiển thị trạng thái lỗi, không crash.
 - **FR-DAT-04:** Ghi dữ liệu qua transaction. Lưu Editor theo kiểu auto-save, debounce 800 ms, có trạng thái "Đã lưu / Đang lưu".
 - **FR-DAT-05:** Lần đầu mở app: seed Settings mặc định và một bộ play mẫu (3 offense, 3 defense cho 5v5).
@@ -809,22 +809,22 @@ Ví dụ `hands = 0.8`, `ballSkills = 0.75`, `intShare = 1` (defender thắng l�
 
 Matchup là nơi xem offense vs defense chạy animation. Mọi thay đổi tham số (flip, lineup, anticipation, seed) chạy lại sim ngay và giữ nguyên vị trí playhead.
 
-### 9.1 Matchup
+### 9.1 Matchup (đã bỏ, D-81; giữ để tra cứu)
 
 | Mã | Yêu cầu | Ưu tiên |
 | --- | --- | --- |
-| FR-MU-01 | Tạo matchup: chọn 1 play offense + 1 play defense cùng format. Khác format thì không cho chọn | P0 |
-| FR-MU-02 | Điều khiển: flip offense, defenseFlip (auto/none/flip), vị trí bóng (x, yard line), seed (nút xúc xắc để đổi), bật/tắt noise | P0 |
-| FR-MU-03 | Phát lại: play/pause (Space), kéo timeline, tốc độ 0.25x / 0.5x / 1x / 2x, nhảy tới event kế (→) hoặc trước (←) | P0 |
-| FR-MU-04 | Timeline có mốc event: snap, break, ruleFired, throw, catch, sack | P0 |
-| FR-MU-05 | Overlay bật/tắt: route dự kiến, vệt chạy thật, zone, đường man (defender → target), đường bóng bay | P0 |
-| FR-MU-06 | Separation: số yard cạnh mỗi receiver, màu đỏ < 1 yd, vàng 1–2.5 yd, xanh > 2.5 yd | P0 |
-| FR-MU-07 | Panel kết quả: outcome, target, yards, time to throw, separation lúc ném của từng receiver, thanh open window theo thời gian | P0 |
-| FR-MU-08 | Lưu matchup, đặt tên, ghi chú | P0 |
-| FR-MU-09 | Chỉnh nhanh Kém/TB/Hay từng cầu thủ (FR-ATH-01), chọn lineup (FR-ATH-06) | P0 / P1 |
-| FR-MU-10 | Thanh anticipation 0 → 1, có mốc 0 / 0.5 / 1. Trên 0.5 hiện nhãn "Oracle: defense biết trước" | P1 |
-| FR-MU-11 | Overlay debug perception: chọn 1 defender, hiện bóng mờ vị trí receiver mà defender đang "thấy" (trễ), và điểm đang nhắm | P1 |
-| FR-MU-12 | Overlay mắt QB (đường nhìn tới eyeTarget) | P1 |
+| FR-MU-01 | Tạo matchup: chọn 1 play offense + 1 play defense cùng format. Khác format thì không cho chọn **Đã bỏ (D-81).** | P0 |
+| FR-MU-02 | Điều khiển: flip offense, defenseFlip (auto/none/flip), vị trí bóng (x, yard line), seed (nút xúc xắc để đổi), bật/tắt noise **Đã bỏ (D-81).** | P0 |
+| FR-MU-03 | Phát lại: play/pause (Space), kéo timeline, tốc độ 0.25x / 0.5x / 1x / 2x, nhảy tới event kế (→) hoặc trước (←) **Đã bỏ (D-81).** | P0 |
+| FR-MU-04 | Timeline có mốc event: snap, break, ruleFired, throw, catch, sack **Đã bỏ (D-81).** | P0 |
+| FR-MU-05 | Overlay bật/tắt: route dự kiến, vệt chạy thật, zone, đường man (defender → target), đường bóng bay **Đã bỏ (D-81).** | P0 |
+| FR-MU-06 | Separation: số yard cạnh mỗi receiver, màu đỏ < 1 yd, vàng 1–2.5 yd, xanh > 2.5 yd **Đã bỏ (D-81).** | P0 |
+| FR-MU-07 | Panel kết quả: outcome, target, yards, time to throw, separation lúc ném của từng receiver, thanh open window theo thời gian **Đã bỏ (D-81).** | P0 |
+| FR-MU-08 | Lưu matchup, đặt tên, ghi chú **Đã bỏ (D-81).** | P0 |
+| FR-MU-09 | Chỉnh nhanh Kém/TB/Hay từng cầu thủ (FR-ATH-01), chọn lineup (FR-ATH-06) **Đã bỏ (D-81).** | P0 / P1 |
+| FR-MU-10 | Thanh anticipation 0 → 1, có mốc 0 / 0.5 / 1. Trên 0.5 hiện nhãn "Oracle: defense biết trước" **Đã bỏ (D-81).** | P1 |
+| FR-MU-11 | Overlay debug perception: chọn 1 defender, hiện bóng mờ vị trí receiver mà defender đang "thấy" (trễ), và điểm đang nhắm **Đã bỏ (D-81).** | P1 |
+| FR-MU-12 | Overlay mắt QB (đường nhìn tới eyeTarget) **Đã bỏ (D-81).** | P1 |
 | FR-MU-13 | Chạy 50 lần (Worker): % complete, phân bố target, yards trung bình, % sack, % int | P1 |
 | FR-MU-14 | Nút "Sửa play" mở Editor, quay lại thì matchup cập nhật theo | P1 |
 
@@ -834,23 +834,31 @@ Matchup là nơi xem offense vs defense chạy animation. Mọi thay đổi tham
 | --- | --- | --- |
 | FR-PB-01 | Danh sách play dạng lưới, thumbnail SVG (vị trí đứng + route/assignment) | P0 |
 | FR-PB-02 | Lọc theo side, format, formation, tag. Tìm theo tên. Sắp xếp theo ngày sửa hoặc tên | P0 |
-| FR-PB-03 | Thao tác: mở, nhân bản, xóa (FR-DAT-02), tạo matchup từ play này | P0 |
-| FR-PB-04 | Danh sách matchup: thumbnail đôi, lọc theo play offense/defense | P0 |
-| FR-PB-05 | Hiển thị số matchup đang dùng mỗi play | P1 |
+| FR-PB-03 | Thao tác: mở, nhân bản, xóa (FR-DAT-02), "Thử trong Freestyle" từ play này (D-81) | P0 |
+| FR-PB-04 | Danh sách matchup: thumbnail đôi, lọc theo play offense/defense **Đã bỏ (D-81).** | P0 |
+| FR-PB-05 | Hiển thị số matchup đang dùng mỗi play **Đã bỏ (D-81).** | P1 |
 | FR-PB-06 | Chọn nhiều play để export JSON | P1 |
 
-### 9.3 Install
+### 9.2b Freestyle (D-81)
 
 | Mã | Yêu cầu | Ưu tiên |
 | --- | --- | --- |
-| FR-IN-01 | Tạo Install: tên, mô tả | P0 |
-| FR-IN-02 | Thêm matchup (từ picker hoặc nút "Thêm vào Install" trong Matchup), kéo thả để đổi thứ tự, xóa item | P0 |
-| FR-IN-03 | Ghi chú coach cho từng item (text, hỗ trợ xuống dòng và gạch đầu dòng) | P0 |
-| FR-IN-04 | Chế độ trình chiếu: fullscreen, từng item, tự phát animation, ← → để chuyển, N để ẩn/hiện ghi chú, L để lặp | P0 |
-| FR-IN-05 | Theme sân tương phản cao cho máy chiếu | P1 |
-| FR-IN-06 | Export Install ra PDF: mỗi item 1 trang (sơ đồ trước snap + route + ghi chú) | P1 |
+| FR-FS-10 | "Lưu" mở hộp thoại, mỗi bên một dòng: bên đã sửa và được nạp từ play có sẵn thì chọn ghi đè bản gốc hoặc tạo play mới (mặc định tạo mới); bên không đổi thì bỏ qua; bên vẽ từ đầu thì tạo play mới, tên điền sẵn từ Gợi ý tên. Ghi đè chỉ đổi nội dung, giữ tên, tag, ghi chú; bị chặn kèm lý do khi bản gốc ở space khác, đã xóa hoặc không ghi được. Lưu xong vẫn ở Freestyle | P0 |
+| FR-FS-13 | Chọn play có sẵn cho từng bên ("Chọn play có sẵn"), và mở từ thẻ play ("Thử trong Freestyle") hoặc Suggest ("Mở trong Freestyle") qua `/freestyle?offense=&defense=`. Đã xong | P0 |
+| FR-FS-17 | Chọn play thay toàn bộ cầu thủ của bên đó, hoàn tác được. Nhãn bên hiện tên nguồn, thêm "•" khi đã sửa | P0 |
 
-## 10. Suggest & Random defense
+### 9.3 Install (tạm ẩn, D-81)
+
+| Mã | Yêu cầu | Ưu tiên |
+| --- | --- | --- |
+| FR-IN-01 | Tạo Install: tên, mô tả **Tạm ẩn (D-81).** | P0 |
+| FR-IN-02 | Thêm matchup (từ picker hoặc nút "Thêm vào Install" trong Matchup), kéo thả để đổi thứ tự, xóa item **Tạm ẩn (D-81).** | P0 |
+| FR-IN-03 | Ghi chú coach cho từng item (text, hỗ trợ xuống dòng và gạch đầu dòng) **Tạm ẩn (D-81).** | P0 |
+| FR-IN-04 | Chế độ trình chiếu: fullscreen, từng item, tự phát animation, ← → để chuyển, N để ẩn/hiện ghi chú, L để lặp **Tạm ẩn (D-81).** | P0 |
+| FR-IN-05 | Theme sân tương phản cao cho máy chiếu **Tạm ẩn (D-81).** | P1 |
+| FR-IN-06 | Export Install ra PDF: mỗi item 1 trang (sơ đồ trước snap + route + ghi chú) **Tạm ẩn (D-81).** | P1 |
+
+## 10. Suggest & Random defense (Random defense đã bỏ, D-81)
 
 Suggest xếp hạng play trong playbook theo 3 tầng: tag, kết quả mô phỏng, mismatch chỉ số. Mỗi gợi ý kèm lý do cụ thể bằng số.
 
@@ -889,7 +897,7 @@ simScore = 0.5 * pComplete + 0.3 * norm(avgYards) - 0.1 * pSack - 0.1 * pInt;
 | FR-SG-01 | Suggest theo tag (tầng 1), chạy tức thì | P1 |
 | FR-SG-02 | Suggest theo sim (tầng 2), chạy trong Worker, có thanh tiến độ và nút hủy | P1 |
 | FR-SG-03 | Mỗi gợi ý hiện điểm + lý do, ví dụ: "Slant mở trung bình 2.3 yd lúc ném, hoàn thành 74%" | P1 |
-| FR-SG-04 | Nút "Tạo matchup" từ mỗi gợi ý | P1 |
+| FR-SG-04 | Nút "Mở trong Freestyle" từ mỗi gợi ý (trước đây "Tạo matchup", D-81) | P1 |
 | FR-SG-05 | Mismatch theo lineup (tầng 3) | P2 |
 | FR-SG-06 | Cache kết quả theo hash (play A, play B, lineup, tuning) trong bộ nhớ phiên | P1 |
 
@@ -899,10 +907,10 @@ Chế độ tự luyện đọc coverage, chạy hoàn toàn local.
 
 | Mã | Yêu cầu | Ưu tiên |
 | --- | --- | --- |
-| FR-RD-01 | Trong Matchup, chọn offense, bấm "Random defense": bốc ngẫu nhiên 1 play defense cùng format (lọc được theo tag) | P1 |
-| FR-RD-02 | Khi đang ẩn: giấu tên play defense, ẩn overlay zone và đường man, chỉ thấy cầu thủ di chuyển | P1 |
-| FR-RD-03 | Trước khi lộ, cho đoán coverage từ danh sách `cov:*`. Bấm "Hiện" hoặc hết animation thì lộ tên + overlay, báo đúng/sai | P1 |
-| FR-RD-04 | Đếm số lần đoán đúng trong phiên | P2 |
+| FR-RD-01 | Trong Matchup, chọn offense, bấm "Random defense": bốc ngẫu nhiên 1 play defense cùng format (lọc được theo tag) **Đã bỏ (D-81).** | P1 |
+| FR-RD-02 | Khi đang ẩn: giấu tên play defense, ẩn overlay zone và đường man, chỉ thấy cầu thủ di chuyển **Đã bỏ (D-81).** | P1 |
+| FR-RD-03 | Trước khi lộ, cho đoán coverage từ danh sách `cov:*`. Bấm "Hiện" hoặc hết animation thì lộ tên + overlay, báo đúng/sai **Đã bỏ (D-81).** | P1 |
+| FR-RD-04 | Đếm số lần đoán đúng trong phiên **Đã bỏ (D-81).** | P2 |
 
 ## 11. Lưu trữ, import/export, tuning
 
@@ -976,11 +984,11 @@ App có 8 màn hình. Sân luôn nằm giữa, panel thuộc tính bên phải, 
 
 | Route | Màn hình | Nội dung chính |
 | --- | --- | --- |
-| `/` | Playbook | Lưới play + tab Matchup, bộ lọc, nút tạo mới |
+| `/` | Playbook | Lưới play, bộ lọc, nút tạo mới (D-81: bỏ tab Matchup) |
 | `/play/new`, `/play/:id` | Editor | Toolbar trái, sân giữa, panel phải, thanh trên (tên, side, format, trạng thái lưu, Flip, Chạy thử, undo/redo), panel cảnh báo dưới |
-| `/matchup/new`, `/matchup/:id` | Matchup | Sân giữa, timeline + nút phát dưới, panel phải (tham số, kết quả, cầu thủ đang chọn), menu overlay |
-| `/install`, `/install/:id` | Install | Danh sách item kéo thả, ghi chú, nút Trình chiếu |
-| `/install/:id/present` | Trình chiếu | Fullscreen, 1 item mỗi lần |
+| `/matchup/*` | (đã bỏ, D-81) | Chuyển hướng tới `/freestyle` |
+| `/install`, `/install/:id` | Install (tạm ẩn, D-81) | Danh sách item kéo thả, ghi chú, nút Trình chiếu |
+| `/install/:id/present` | Trình chiếu (tạm ẩn, D-81) | Fullscreen, 1 item mỗi lần |
 | `/roster` | Roster | Tab Athlete + tab Lineup |
 | `/suggest` | Suggest | Chọn hướng, chọn play, danh sách gợi ý |
 | `/settings` | Settings | Sân, preset, tuning, benchmark, import/export, theme |
@@ -1089,7 +1097,7 @@ Hai nhóm test quan trọng nhất là flip (đúng người sau khi lật) và 
 
 - CRUD từng bảng. Query theo tag (multiEntry index).
 - Migrate từ version cũ lên mới giữ nguyên dữ liệu.
-- Xóa play đang dùng: cascade đúng (FR-DAT-02).
+- Xóa play: không còn cascade tới matchup/Install (FR-DAT-02, D-81).
 - Import gộp / thay thế đúng. File sai schema bị từ chối, không ghi gì.
 
 ### 14.4 E2E (Playwright)

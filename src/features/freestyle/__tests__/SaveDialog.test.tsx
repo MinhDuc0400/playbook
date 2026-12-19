@@ -100,9 +100,12 @@ describe('FR-FS-10 save dialog', () => {
     expect(screen.getByTestId('fs-save-overwrite-offense')).toBeChecked();
     fireEvent.click(screen.getByText(t.freestyle.saveDialog.cancel));
     await waitFor(() => expect(screen.queryByTestId('fs-save-dialog')).toBeNull());
-    await open();
-    expect(screen.getByTestId('fs-save-new-offense')).toBeChecked();
-    expect(screen.getByTestId('fs-save-overwrite-offense')).not.toBeChecked();
+    // Hold the plan load of the second open pending: nothing of the first open may show or be confirmable.
+    vi.spyOn(playsRepo, 'get').mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(screen.getByTestId('fs-save'));
+    expect(screen.getByTestId('fs-save-dialog')).toBeInTheDocument();
+    expect(screen.queryByTestId('fs-save-overwrite-offense')).toBeNull();
+    expect(screen.getByTestId('fs-save-confirm')).toBeDisabled();
   });
 
   it('overwrite re-reads the original, keeping a name changed after the dialog opened', async () => {

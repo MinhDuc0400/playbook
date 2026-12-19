@@ -72,6 +72,9 @@ function setup() {
 const where = () => screen.getByTestId('where').textContent;
 
 beforeEach(async () => {
+  // the components read the real clock; pin only Date so invite expiry matches the fake server's NOW
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   sessionCtl.failRefresh = false;
   await freshDb();
   resetSession();
@@ -81,6 +84,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await settleTeamActions(); // no background sync may outlive its test's database
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('TeamPage', () => {

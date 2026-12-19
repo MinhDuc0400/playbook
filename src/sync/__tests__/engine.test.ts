@@ -162,30 +162,61 @@ describe('sync engine', () => {
   it('T-SYNC-74 rejected new record keeps syncError and is not pushed again', async () => {
     const { api, engine, notices } = setup();
     await refreshSession(api);
-    await playsRepo.put(makePlay('p1'));
+    await athletesRepo.put(makeAthlete('a1'));
     await engine.syncNow();
-    const v1 = (await localPlay('p1')).version!;
-    await remote(api, { id: 'p1', kind: 'play', spaceId: ME, op: 'delete', baseVersion: v1 });
-    await matchupsRepo.put(makeMatchup('m1', 'p1', 'p1', { name: 'M' }));
+    const v1 = ((await getDb().athletes.get('a1')) as { version?: number }).version!;
+    await remote(api, { id: 'a1', kind: 'athlete', spaceId: ME, op: 'delete', baseVersion: v1 });
+    await lineupsRepo.put(
+      makeLineup('l1', { name: 'L', slots: [{ label: 'X', preset: 'avg', athleteId: 'a1' }] }),
+    );
 
     const out = await engine.syncNow();
 
     expect(out).toMatchObject({ ok: true, conflicts: 1 });
-    expect((await getDb().matchups.get('m1'))?.syncError).toBe('missing-ref');
-    expect((await listOutbox()).map((r) => r.recordId)).toEqual(['m1']);
-    expect(notices).toContainEqual({ kind: 'rejected', names: ['M'] });
-    expect(api.state.records.has('m1')).toBe(false);
+    expect((await getDb().lineups.get('l1'))?.syncError).toBe('missing-ref');
+    expect((await listOutbox()).map((r) => r.recordId)).toEqual(['l1']);
+    expect(notices).toContainEqual({ kind: 'rejected', names: ['L'] });
+    expect(api.state.records.has('l1')).toBe(false);
 
     const push = vi.spyOn(api, 'push');
     expect(await engine.syncNow()).toMatchObject({ ok: true, pushed: 0 });
     expect(push).not.toHaveBeenCalled();
 
     // editing the record clears the error, so it goes out again
-    await matchupsRepo.put({ ...(await getDb().matchups.get('m1'))!, name: 'M2' });
-    expect((await getDb().matchups.get('m1'))?.syncError).toBeUndefined();
+    await lineupsRepo.put({ ...(await getDb().lineups.get('l1'))!, name: 'L2' });
+    expect((await getDb().lineups.get('l1'))?.syncError).toBeUndefined();
     await engine.syncNow();
     expect(push).toHaveBeenCalledTimes(1);
-    expect(push.mock.calls[0]![0].changes.map((c) => c.id)).toEqual(['m1']);
+    expect(push.mock.calls[0]![0].changes.map((c) => c.id)).toEqual(['l1']);
+  });
+
+  it('T-SYNC-74b hidden matchup/install pointing at a deleted play: missing-ref is quiet and not retried (D-81)', async () => {
+    const { api, engine, notices } = setup();
+    await refreshSession(api);
+    await playsRepo.put(makePlay('p1'));
+    await playsRepo.put(makePlay('p2'));
+    await engine.syncNow();
+    const v1 = (await localPlay('p1')).version!;
+    await remote(api, { id: 'p1', kind: 'play', spaceId: ME, op: 'delete', baseVersion: v1 });
+    await matchupsRepo.put(makeMatchup('m1', 'p1', 'p2', { name: 'M' }));
+    await installsRepo.put(makeInstall('i1', ['m1'], { name: 'I' }));
+
+    const out = await engine.syncNow();
+
+    expect(out).toMatchObject({ ok: true });
+    expect(notices.filter((n) => n.kind === 'rejected')).toEqual([]);
+    // the records keep their local data; the error marker stops them from being pushed again
+    expect(await getDb().matchups.get('m1')).toMatchObject({ name: 'M', syncError: 'missing-ref' });
+    expect(await getDb().installs.get('i1')).toMatchObject({ name: 'I', syncError: 'missing-ref' });
+    expect(api.state.records.has('m1')).toBe(false);
+    const push = vi.spyOn(api, 'push');
+    expect(await engine.syncNow()).toMatchObject({ ok: true, pushed: 0 });
+    expect(push).not.toHaveBeenCalled();
+    expect(notices.filter((n) => n.kind === 'rejected')).toEqual([]);
+
+    // editing the record is a new attempt
+    await matchupsRepo.put({ ...(await getDb().matchups.get('m1'))!, name: 'M2' });
+    expect((await getDb().matchups.get('m1'))?.syncError).toBeUndefined();
   });
 
   it('T-SYNC-90 offline: install edited, then a new matchup added to it → matchup goes first, both accepted', async () => {

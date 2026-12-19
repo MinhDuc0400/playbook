@@ -7,7 +7,8 @@
  *   was lost) is treated as accepted instead;
  * - forbidden edit of an existing record: copied with its closure into the personal space as "(bản của tôi)",
  *   the team copy is pulled back; no personal space: kept with `syncError`;
- * - forbidden new record, invalid, missing-ref, not-member: kept with `syncError`, skipped by later pushes. A
+ * - forbidden new record, invalid, missing-ref, not-member: kept with `syncError`, skipped by later pushes (no
+ *   notice for a hidden matchup/install while Install is off, D-81). A
  *   missing-ref whose target was accepted in this run, or still waits in the outbox, is left queued instead (the
  *   next batch or run sends it after its target);
  * - id-taken: the record and its local referrers are re-keyed and queued again;
@@ -22,6 +23,7 @@ import { getDb } from '@/db/schema';
 import { rekeyRecords, type SpaceRecords } from '@/domain/copy';
 import { META_KEYS, stripMeta, type SpaceId, type Stored } from '@/domain/spaces';
 import { SCHEMA_VERSION, type ID, type Matchup } from '@/domain/types';
+import { INSTALL_ENABLED } from '@/config/features';
 import { t } from '@/i18n/vi';
 import { storeServerRecord } from './applyPull';
 import {
@@ -170,7 +172,12 @@ async function waitsForRefs(c: Case): Promise<boolean> {
 async function markError(c: Case): Promise<void> {
   // changed (or gone) while the push was in flight: that change is a new attempt, the next batch sends it
   if (!sameRow(c.row, c.sent)) return;
-  const quiet = c.r.reason === 'not-member'; // the space is gone: the pull removes it with its own notice
+  // not-member: the space is gone, the pull removes it with its own notice.
+  // Hidden matchup/install whose play was deleted (D-81): the user cannot see or fix it, so no notice. It keeps
+  // its local data and `syncError`, which stops later pushes until it is edited.
+  const hiddenDangling =
+    !INSTALL_ENABLED && c.r.reason === 'missing-ref' && (c.kind === 'matchup' || c.kind === 'install');
+  const quiet = c.r.reason === 'not-member' || hiddenDangling;
   if (!c.rec) {
     // a refused delete: the record stays on the server and comes back on pull
     await dropRow(c);

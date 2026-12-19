@@ -1,4 +1,4 @@
-/** Settings → Benchmark: sample-matchup completion rates (FR-TUN-03, D-16). */
+/** Settings → Benchmark: sample-pair completion rates (FR-TUN-03, D-16). */
 import { useRef, useState } from 'react';
 import { Button, Select } from '@/components/ui';
 import { useSettings, usePlays } from '@/db/hooks';

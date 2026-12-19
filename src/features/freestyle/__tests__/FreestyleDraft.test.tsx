@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makePlay, makeSettings } from '@/db/__tests__/fixtures';
 import { matchupsRepo, playsRepo, settingsRepo } from '@/db/repos';
@@ -25,15 +25,15 @@ const def = (): Play =>
 const stored = (over: Record<string, unknown> = {}): string =>
   JSON.stringify({ v: 1, offense: off(), defense: def(), activeSide: 'offense', ...over });
 
-function MatchupStub(): JSX.Element {
-  return <div data-testid="matchup-stub">{useParams().id}</div>;
+function Where(): JSX.Element {
+  return <div data-testid="where">{useLocation().pathname}</div>;
 }
 async function mount() {
   render(
     <MemoryRouter initialEntries={['/freestyle']}>
+      <Where />
       <Routes>
         <Route path="/freestyle" element={<FreestylePage />} />
-        <Route path="/matchup/:id" element={<MatchupStub />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -182,26 +182,21 @@ describe('T-FS-06 save as plays', () => {
     expect(screen.getByTestId('fs-save')).toBeDisabled();
   });
 
-  it('creates 2 plays and 1 matchup tagged freestyle, then opens the matchup', async () => {
+  it('creates 2 plays tagged freestyle, no matchup, and stays on /freestyle', async () => {
     localStorage.setItem(DRAFT_KEY, stored());
     await mount();
     expect(screen.getByTestId('fs-save')).toBeEnabled();
     fireEvent.click(screen.getByTestId('fs-save'));
-    const stub = await screen.findByTestId('matchup-stub');
+    expect(await screen.findByTestId('fs-saved')).toHaveTextContent(t.freestyle.saved);
     const plays = await playsRepo.list();
     const matchups = await matchupsRepo.list();
     expect(plays).toHaveLength(2);
-    expect(matchups).toHaveLength(1);
+    expect(matchups).toHaveLength(0);
+    expect(screen.getByTestId('where')).toHaveTextContent('/freestyle');
     expect(plays.every((p) => p.tags.includes('freestyle'))).toBe(true);
     expect(plays.map((p) => p.side).sort()).toEqual(['defense', 'offense']);
     expect(plays.every((p) => /^Freestyle \d\d\/\d\d \d\d:\d\d · /.test(p.name))).toBe(true);
     expect(plays.some((p) => p.id === 'o1' || p.id === 'd1')).toBe(false);
-    const m = matchups[0]!;
-    expect(stub.textContent).toBe(m.id);
-    expect(m.seed).toBe(1);
-    expect(m.offenseFlipped).toBe(false);
-    expect(plays.find((p) => p.id === m.offensePlayId)?.side).toBe('offense');
-    expect(plays.find((p) => p.id === m.defensePlayId)?.side).toBe('defense');
     // draft is kept
     expect(loadDraft()).not.toBeNull();
   });
@@ -212,7 +207,7 @@ describe('T-FS-06 save as plays', () => {
     vi.spyOn(playsRepo, 'put').mockRejectedValue(new Error('quota'));
     fireEvent.click(screen.getByTestId('fs-save'));
     expect(await screen.findByTestId('fs-save-error')).toHaveTextContent(t.freestyle.saveError);
-    expect(screen.queryByTestId('matchup-stub')).toBeNull();
+    expect(screen.queryByTestId('fs-saved')).toBeNull();
   });
 });
 

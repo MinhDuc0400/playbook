@@ -56,15 +56,17 @@ describe('PlayCard (FR-PB-01, FR-PB-03, FR-PB-05)', () => {
     expect(names).toContain(`${play.name} (bản sao)`);
   });
 
-  it('create matchup passes the right query param per side', async () => {
+  it('offers "Thử trong Freestyle" linking to its side', async () => {
     const user = userEvent.setup();
     const first = renderCard(makePlay('o1', { side: 'offense' }));
-    await user.click(screen.getByTestId('card-matchup-o1'));
-    expect(screen.getByTestId('where')).toHaveTextContent('/matchup/new?offense=o1');
+    expect(screen.getByTestId('card-freestyle-o1')).toHaveAttribute('href', '/freestyle?offense=o1');
+    await user.click(screen.getByTestId('card-freestyle-o1'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/freestyle?offense=o1');
     first.unmount();
     renderCard(makePlay('d1', { side: 'defense' }));
-    await user.click(screen.getByTestId('card-matchup-d1'));
-    expect(screen.getByTestId('where')).toHaveTextContent('/matchup/new?defense=d1');
+    expect(screen.getByTestId('card-freestyle-d1')).toHaveAttribute('href', '/freestyle?defense=d1');
+    await user.click(screen.getByTestId('card-freestyle-d1'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/freestyle?defense=d1');
   });
 
   it('delete opens the dialog', async () => {
@@ -83,7 +85,7 @@ describe('PlayCard Simple mode (D-26)', () => {
       renderCard();
       expect(screen.queryByTestId('card-mcount-p1')).toBeNull();
       expect(screen.getByTestId('card-open-p1')).toBeInTheDocument();
-      expect(screen.getByTestId('card-matchup-p1')).toBeInTheDocument();
+      expect(screen.getByTestId('card-freestyle-p1')).toBeInTheDocument();
       expect(screen.getByTestId('card-duplicate-p1')).toBeInTheDocument();
       expect(screen.getByTestId('card-delete-p1')).toBeInTheDocument();
     } finally {

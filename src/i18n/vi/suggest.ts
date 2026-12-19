@@ -20,7 +20,7 @@ export const suggest = {
   cancelled: 'Đã hủy mô phỏng.',
   failed: 'Mô phỏng thất bại.',
   progress: (done: number, total: number): string => `${done} / ${total} play`,
-  create: 'Tạo matchup',
+  create: 'Mở trong Freestyle',
   scoreLabel: 'Điểm',
   tagReason: (tag: string): string => `Tag khớp: ${tag}`,
   simReason: (c: number, y: number, s: number, i: number): string =>

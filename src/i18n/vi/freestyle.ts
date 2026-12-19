@@ -24,7 +24,7 @@ export const freestyle = {
   hintNoOffense: 'Thêm cầu thủ tấn công để chạy thử',
   hintNoDefense: 'Thêm cầu thủ phòng thủ để chạy thử',
   save: 'Lưu thành play',
-  saveTitle: 'Lưu 2 play và mở Matchup',
+  saveTitle: 'Lưu 2 play vào Playbook',
   saveDisabled: 'Cần có cầu thủ ở cả hai bên để lưu',
   saved: 'Đã lưu',
   saveError: 'Không lưu được. Thử lại.',

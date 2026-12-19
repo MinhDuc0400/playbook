@@ -147,7 +147,7 @@ export default function SuggestPage(): JSX.Element {
   const create = (cand: Play): void => {
     const offense = given?.side === 'offense' ? given.id : cand.id;
     const defense = given?.side === 'offense' ? cand.id : given?.id;
-    navigate(`/matchup/new?offense=${offense}&defense=${defense}`);
+    navigate(`/freestyle?offense=${offense}&defense=${defense}`);
   };
 
   const formats = [...new Set(pickable.map((p) => p.format))];

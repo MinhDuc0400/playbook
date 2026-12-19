@@ -1,11 +1,9 @@
-/** "Lưu thành play" (FR-FS-10): 2 plays + 1 matchup, then open the matchup. */
+/** "Lưu thành play" (FR-FS-10): saves the two plays; stays on the page. */
 import { nanoid } from 'nanoid';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { matchupsRepo, playsRepo } from '@/db/repos';
+import { playsRepo } from '@/db/repos';
 import { stripMeta, type Stored } from '@/domain/spaces';
 import type { Play } from '@/domain/types';
-import { createMatchup } from '@/features/sim/buildSimInput';
 import { t } from '@/i18n/vi';
 import { useEditorStore } from '@/store/editorStore';
 import { pickTrialPlays } from './useFreestyleTrial';
@@ -28,7 +26,6 @@ function fresh(src: Play, name: string, now: number): Play {
 export function SaveButton({ btnClass }: { btnClass: string }): JSX.Element {
   const play = useEditorStore((s) => s.play);
   const companion = useEditorStore((s) => s.companion);
-  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,10 +45,7 @@ export function SaveButton({ btnClass }: { btnClass: string }): JSX.Element {
       const d = fresh(cur.defense, `${base} · ${t.freestyle.sideDefense}`, now);
       await playsRepo.put(o);
       await playsRepo.put(d);
-      const m = createMatchup({ offensePlayId: o.id, defensePlayId: d.id, now, idGen: nanoid, seed: 1 });
-      await matchupsRepo.put(m);
       setSaved(true);
-      navigate(`/matchup/${m.id}`);
     } catch {
       setError(t.freestyle.saveError);
     } finally {

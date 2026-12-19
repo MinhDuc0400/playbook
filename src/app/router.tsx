@@ -9,7 +9,6 @@ import { Layout } from './Layout';
 const PlaybookPage = lazy(() => import('@/features/playbook/PlaybookPage'));
 const EditorPage = lazy(() => import('@/features/editor/EditorPage'));
 const FreestylePage = lazy(() => import('@/features/freestyle/FreestylePage'));
-const MatchupPage = lazy(() => import('@/features/matchup/MatchupPage'));
 const InstallListPage = lazy(() => import('@/features/install/InstallListPage'));
 const InstallDetailPage = lazy(() => import('@/features/install/InstallDetailPage'));
 const PresentPage = lazy(() => import('@/features/install/PresentPage'));
@@ -80,22 +79,7 @@ export const routes = [
           </Screen>
         ),
       },
-      {
-        path: 'matchup/new',
-        element: (
-          <Screen>
-            <MatchupPage />
-          </Screen>
-        ),
-      },
-      {
-        path: 'matchup/:id',
-        element: (
-          <Screen>
-            <MatchupPage />
-          </Screen>
-        ),
-      },
+      { path: 'matchup/*', element: <Navigate to="/freestyle" replace /> },
       {
         path: 'install',
         element: (

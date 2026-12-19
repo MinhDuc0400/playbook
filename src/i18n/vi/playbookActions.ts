@@ -4,7 +4,7 @@ export const playbookActions = {
     open: 'Mở play',
     duplicate: 'Nhân bản',
     delete: 'Xóa',
-    createMatchup: 'Tạo matchup',
+    tryInFreestyle: 'Thử trong Freestyle',
     matchupCount: (n: number): string => `${n} matchup`,
     matchupCountLabel: (n: number): string => `Đang dùng trong ${n} matchup`,
     duplicateFailed: 'Không thể nhân bản play.',

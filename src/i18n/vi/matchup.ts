@@ -1,22 +1,6 @@
-/** Matchup page + controls strings (NFR-UX-04). Owned by T3.10. */
+/** Strings still shared by the sim views (Freestyle trial, QB mode panel). */
 export const matchup = {
-  loading: 'Đang tải matchup…',
-  notFound: 'Không tìm thấy matchup này.',
-  back: 'Về Playbook',
-  missingPlay: {
-    offense: 'Play tấn công của matchup này không còn tồn tại.',
-    defense: 'Play phòng thủ của matchup này không còn tồn tại.',
-    both: 'Cả play tấn công và play phòng thủ của matchup này không còn tồn tại.',
-  },
   simError: 'Không chạy được mô phỏng',
-  name: 'Tên matchup',
-  notes: 'Ghi chú',
-  tabs: { result: 'Kết quả', params: 'Tham số', players: 'Cầu thủ', runMany: 'Chạy 50', notes: 'Ghi chú' },
-  simpleCustomNote:
-    'Matchup này có tuỳ chỉnh (chỉ số/seed/noise) — đang bỏ qua ở Chế độ đơn giản. Bật Chế độ nâng cao để dùng.',
-  overlayMenu: 'Lớp hiển thị',
-  overlayMenuHelp:
-    'Bật/tắt các lớp vẽ trên sân: route dự kiến, vệt chạy, zone, đường man, đường bóng, separation, perception, mắt QB.',
   qb: {
     toggle: 'QB tự ném',
     toggleHelp:
@@ -39,59 +23,4 @@ export const matchup = {
     bestTime: (t: number, sep: number): string =>
       `Ném lúc open nhất: ${t.toFixed(2)} s (separation ${sep.toFixed(1)} yd khi bóng tới)`,
   },
-  fieldSection: 'Sân',
-  newMatchup: {
-    title: 'Matchup mới',
-    offense: 'Play tấn công',
-    defense: 'Play phòng thủ',
-    choose: 'Chọn một play…',
-    noPlays: 'Chưa có play nào để chọn.',
-    formatHint: 'Chỉ chọn được play cùng format.',
-    create: 'Tạo matchup',
-    cancel: 'Hủy',
-    loading: 'Đang tải…',
-  },
-  controls: {
-    title: 'Tham số',
-    offenseFlipped: 'Flip tấn công',
-    defenseFlip: 'Flip phòng thủ',
-    defenseFlipOptions: {
-      auto: 'Tự động',
-      none: 'Không flip',
-      flip: 'Flip',
-    },
-    ballX: 'Vị trí bóng ngang (yard)',
-    ballYardLine: 'Yard line',
-    seed: 'Seed',
-    seedDice: 'Đổi seed ngẫu nhiên',
-    noise: 'Nhiễu chỉ số (±10%)',
-    anticipation: 'Anticipation (dự đoán)',
-    anticipationTicks: { low: '0', mid: '0.5', high: '1' },
-    oracle: 'Oracle: defense biết trước',
-    lineupOffense: 'Lineup tấn công',
-    lineupDefense: 'Lineup phòng thủ',
-    lineupNone: 'Không (mọi người TB)',
-  },
-  edit: {
-    offense: 'Sửa play tấn công',
-    defense: 'Sửa play phòng thủ',
-  },
-  runMany: {
-    title: 'Chạy nhiều lần',
-    run: 'Chạy 50 lần',
-    cancel: 'Hủy',
-    progress: (done: number, total: number): string => `${done} / ${total}`,
-    cancelled: 'Đã hủy.',
-    failed: 'Không chạy được mô phỏng hàng loạt',
-    stale: 'Kết quả cũ: tham số đã đổi, hãy chạy lại.',
-    pComplete: '% complete',
-    pSack: '% sack',
-    pInt: '% int',
-    avgYards: 'Yard trung bình',
-    avgTimeToThrow: 'Thời gian ném TB (s)',
-    targets: 'Phân bố target',
-    none: '—',
-  },
-  /** FR-TEAM-05: another member's team matchup. */
-  readOnly: 'Matchup của thành viên khác: chỉ xem và chạy, không lưu thay đổi.',
 } as const;

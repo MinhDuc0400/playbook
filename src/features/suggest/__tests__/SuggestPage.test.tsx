@@ -135,14 +135,14 @@ describe('SuggestPage (FR-SG-01..04, FR-SG-06)', () => {
     expect(sim.runMany).toHaveBeenCalledTimes(1);
   });
 
-  it('Tạo matchup navigates with both ids', async () => {
+  it('Mở trong Freestyle navigates with both ids', async () => {
     const user = userEvent.setup();
     renderPage();
     await pickCover2(user);
     await waitFor(() => expect(rows().length).toBe(3));
     await user.click(screen.getByTestId(`sg-create-${SEED_IDS.smash}`));
     expect(screen.getByTestId('where')).toHaveTextContent(
-      `/matchup/new?offense=${SEED_IDS.smash}&defense=${SEED_IDS.cover2}`,
+      `/freestyle?offense=${SEED_IDS.smash}&defense=${SEED_IDS.cover2}`,
     );
   });
 });

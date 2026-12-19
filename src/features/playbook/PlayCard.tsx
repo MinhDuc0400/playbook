@@ -1,12 +1,13 @@
 /**
  * One play in the Playbook grid (FR-PB-01, FR-PB-03, FR-PB-05): thumbnail, name, side/format/formation,
- * tags, matchup count, actions open / duplicate / delete (DeletePlayDialog, FR-DAT-02) / create matchup, and the
+ * tags, matchup count, actions open / duplicate / delete (DeletePlayDialog, FR-DAT-02) / try in Freestyle, and the
  * copy actions "Đưa vào đội" (personal space) / "Nhân bản về của tôi" (team) (FR-TEAM-03, FR-TEAM-04). In a team it
  * says who made the play ("Tạo bởi …", FR-TEAM-05).
  */
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui';
+import { baseClasses, sizeClasses, variantClasses } from '@/components/ui/Button';
 import { useFeatures } from '@/config/features';
 import { PlayThumbnail } from '@/components/field/PlayThumbnail';
 import { playsRepo } from '@/db/repos/plays';
@@ -27,6 +28,8 @@ export interface PlayCardProps {
   /** Members list for the creator's name in a team; without it no creator line is shown. */
   membersApi?: MembersApi;
 }
+
+const freestyleLink = `${baseClasses} ${variantClasses.secondary} ${sizeClasses.sm}`;
 
 const badge =
   'rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200';
@@ -67,7 +70,6 @@ function CreatorLine({ play, api }: { play: Play; api: MembersApi }): JSX.Elemen
 
 export function PlayCard({ play, field, matchupCount, membersApi }: PlayCardProps): JSX.Element {
   const { showStats } = useFeatures();
-  const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const s = t.playbookActions.card;
@@ -81,10 +83,7 @@ export function PlayCard({ play, field, matchupCount, membersApi }: PlayCardProp
     }
   };
 
-  const createMatchup = (): void => {
-    const key = play.side === 'offense' ? 'offense' : 'defense';
-    navigate(`/matchup/new?${key}=${encodeURIComponent(play.id)}`);
-  };
+  const freestyleKey = play.side === 'offense' ? 'offense' : 'defense';
 
   return (
     <article
@@ -128,9 +127,13 @@ export function PlayCard({ play, field, matchupCount, membersApi }: PlayCardProp
         <Button size="sm" data-testid={`card-duplicate-${play.id}`} onClick={() => void duplicate()}>
           {s.duplicate}
         </Button>
-        <Button size="sm" data-testid={`card-matchup-${play.id}`} onClick={createMatchup}>
-          {s.createMatchup}
-        </Button>
+        <Link
+          to={`/freestyle?${freestyleKey}=${encodeURIComponent(play.id)}`}
+          data-testid={`card-freestyle-${play.id}`}
+          className={freestyleLink}
+        >
+          {s.tryInFreestyle}
+        </Link>
         <Button
           size="sm"
           variant="danger"

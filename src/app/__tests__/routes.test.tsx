@@ -9,6 +9,9 @@ vi.mock('@/db/errors', () => ({ onDbError: vi.fn(() => () => undefined) }));
 vi.mock('../BackupBanner', () => ({ BackupBanner: () => null }));
 vi.mock('@/features/playbook/PlaybookPage', () => ({ default: () => <p>page-home</p> }));
 vi.mock('@/features/roster/RosterPage', () => ({ default: () => <p>page-roster</p> }));
+vi.mock('@/features/freestyle/FreestylePage', () => ({
+  default: () => <p data-testid="freestyle-page">page-fs</p>,
+}));
 vi.mock('@/features/suggest/SuggestPage', () => ({ default: () => <p>page-suggest</p> }));
 
 import { routes } from '../router';
@@ -35,5 +38,12 @@ describe('feature route guards (D-26)', () => {
     mount('/roster');
     expect(await screen.findByText('page-roster')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('page-home')).toBeNull());
+  });
+});
+
+describe('removed Matchup page (D-81)', () => {
+  it.each(['/matchup/new', '/matchup/abc'])('%s redirects to /freestyle', async (path) => {
+    mount(path);
+    expect(await screen.findByTestId('freestyle-page')).toBeInTheDocument();
   });
 });

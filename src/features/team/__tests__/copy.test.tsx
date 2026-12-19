@@ -13,7 +13,6 @@ import { createDefaultSettings } from '@/domain/defaults';
 import type { Play } from '@/domain/types';
 import EditorPage from '@/features/editor/EditorPage';
 import InstallDetailPage from '@/features/install/InstallDetailPage';
-import { MatchupList } from '@/features/playbook/MatchupList';
 import { PlayCard } from '@/features/playbook/PlayCard';
 import { t } from '@/i18n/vi';
 import { createFakeApi } from '@/sync/__tests__/fakeApi';
@@ -68,7 +67,7 @@ function mount(element: JSX.Element, path = '/') {
   );
 }
 
-const card = (play: Play) => <PlayCard play={play} field={settings.fields['5v5']} matchupCount={0} />;
+const card = (play: Play) => <PlayCard play={play} field={settings.fields['5v5']} />;
 const where = () => screen.getByTestId('where').textContent;
 
 /** Positive "spaces loaded" signal, read from the same provider as the buttons beside it. */
@@ -177,40 +176,6 @@ describe('Đưa vào đội', () => {
     expect(plays.every((p) => p.originId === 'p1')).toBe(true);
   });
 
-  it('T-TEAM-73 update overwrites the team copy and lists blocked dependencies', async () => {
-    const o = makePlay('o', { name: 'Mesh v2' });
-    const d = makePlay('d', { side: 'defense', name: 'Cover 2 v2' });
-    await putStored({
-      plays: [
-        inMine(o, { originId: 'to' }),
-        inMine(d, { originId: 'td' }),
-        inTeam(makePlay('to', { name: 'Mesh' }), 'u1'),
-        inTeam(makePlay('td', { side: 'defense', name: 'Cover 2' }), 'u2'),
-      ],
-      matchups: [
-        inMine(makeMatchup('m', 'o', 'd', { name: 'Mesh vs C2 v2' }), { originId: 'tm' }),
-        inTeam(makeMatchup('tm', 'to', 'td', { name: 'Mesh vs C2' }), 'u1'),
-      ],
-    });
-    const user = userEvent.setup();
-    mount(<MatchupList plays={[o, d]} settings={settings} />);
-    const dialog = await copyIn(user, 'mrow-copy-in-m');
-    await user.click(await within(dialog).findByTestId('copy-update'));
-
-    expect(await within(dialog).findByTestId('copy-done')).toHaveTextContent(s.updated('Đội A'));
-    const blocked = within(dialog).getByTestId('copy-blocked');
-    expect(blocked).toHaveTextContent(s.blocked);
-    expect(blocked).toHaveTextContent('Play: Cover 2');
-    const team = await loadSpaceRecords(TEAM);
-    expect(team.matchups).toEqual([
-      expect.objectContaining({ id: 'tm', name: 'Mesh vs C2 v2', createdBy: 'u1', version: 2 }),
-    ]);
-    expect(team.plays.find((p) => p.id === 'to')).toMatchObject({ name: 'Mesh v2', createdBy: 'u1' });
-    expect(team.plays.find((p) => p.id === 'td')).toMatchObject({ name: 'Cover 2', createdBy: 'u2' });
-    await user.click(within(dialog).getByTestId('copy-open'));
-    expect(where()).toBe('/matchup/tm');
-  });
-
   it('a match of another member is not offered for update: a new copy is added, with a notice', async () => {
     const play = makePlay('p1', { name: 'Smash 2' });
     await putStored({
@@ -284,23 +249,6 @@ describe('Nhân bản về của tôi', () => {
     const [copy] = (await loadSpaceRecords(MINE)).plays;
     expect(copy).toMatchObject({ name: 'Smash', originId: 'tp', spaceId: MINE });
     expect(where()).toBe(`/play/${copy?.id}`);
-  });
-
-  it('a team matchup row copies with its plays and opens the matchup page', async () => {
-    const o = makePlay('o');
-    const d = makePlay('d', { side: 'defense' });
-    await putStored({
-      plays: [inTeam(o, 'u2'), inTeam(d, 'u2')],
-      matchups: [inTeam(makeMatchup('m', 'o', 'd'), 'u2')],
-    });
-    const user = userEvent.setup();
-    mount(<MatchupList plays={[o, d]} settings={settings} />);
-    await user.click(await screen.findByTestId('mrow-copy-out-m'));
-    await waitFor(() => expect(getActiveSpaceId()).toBe(MINE));
-    const mine = await loadSpaceRecords(MINE);
-    expect(mine.plays).toHaveLength(2);
-    expect(mine.matchups.map((m) => m.originId)).toEqual(['m']);
-    expect(where()).toBe(`/matchup/${mine.matchups[0]?.id}`);
   });
 
   it('a team install copies from its page and opens the copy', async () => {

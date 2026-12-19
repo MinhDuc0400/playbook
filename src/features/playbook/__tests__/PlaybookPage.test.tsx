@@ -16,9 +16,6 @@ vi.mock('@/lib/io/exportData', () => ({
 vi.mock('../PlayCard', () => ({
   PlayCard: ({ play }: { play: { id: string } }) => <div data-testid={`card-${play.id}`} />,
 }));
-vi.mock('../MatchupList', () => ({
-  MatchupList: () => <div data-testid="matchup-list" />,
-}));
 
 function Where(): JSX.Element {
   const l = useLocation();
@@ -90,15 +87,17 @@ describe('PlaybookPage (FR-PB-01, FR-PB-02)', () => {
     expect(screen.getByTestId('filter-sort')).toHaveValue('name');
   });
 
-  it('switches to the Matchup tab and has a new-play link', async () => {
-    const user = userEvent.setup();
+  it('has a new-play link and no Matchup tabs', async () => {
     renderAt();
     await waitFor(() => expect(cards()).toHaveLength(6));
     expect(screen.getByTestId('btn-new-play')).toHaveAttribute('href', '/play/new');
-    await user.click(screen.getByTestId('tab-matchups'));
-    expect(screen.getByTestId('matchup-list')).toBeInTheDocument();
-    expect(cards()).toHaveLength(0);
-    await user.click(screen.getByTestId('tab-plays'));
+    expect(screen.queryByTestId('tab-matchups')).toBeNull();
+    expect(screen.queryByTestId('tab-plays')).toBeNull();
+  });
+
+  it('ignores ?tab=matchups and still shows the play grid', async () => {
+    renderAt('/?tab=matchups');
+    expect(await screen.findByTestId('playbook-grid')).toBeInTheDocument();
     await waitFor(() => expect(cards()).toHaveLength(6));
   });
 });

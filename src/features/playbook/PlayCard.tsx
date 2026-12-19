@@ -8,7 +8,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui';
 import { baseClasses, sizeClasses, variantClasses } from '@/components/ui/Button';
-import { useFeatures } from '@/config/features';
 import { PlayThumbnail } from '@/components/field/PlayThumbnail';
 import { playsRepo } from '@/db/repos/plays';
 import { CopyOutButton } from '@/features/team/CopyOutButton';
@@ -24,7 +23,6 @@ import { DeletePlayDialog } from './DeletePlayDialog';
 export interface PlayCardProps {
   play: Play;
   field: FieldConfig;
-  matchupCount: number;
   /** Members list for the creator's name in a team; without it no creator line is shown. */
   membersApi?: MembersApi;
 }
@@ -68,8 +66,7 @@ function CreatorLine({ play, api }: { play: Play; api: MembersApi }): JSX.Elemen
   );
 }
 
-export function PlayCard({ play, field, matchupCount, membersApi }: PlayCardProps): JSX.Element {
-  const { showStats } = useFeatures();
+export function PlayCard({ play, field, membersApi }: PlayCardProps): JSX.Element {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const s = t.playbookActions.card;
@@ -104,15 +101,6 @@ export function PlayCard({ play, field, matchupCount, membersApi }: PlayCardProp
         <span className={badge}>{play.side === 'offense' ? 'Offense' : 'Defense'}</span>
         <span className={badge}>{play.format}</span>
         <span className={badge}>{play.formation}</span>
-        {showStats ? (
-          <span
-            className={badge}
-            data-testid={`card-mcount-${play.id}`}
-            title={s.matchupCountLabel(matchupCount)}
-          >
-            {s.matchupCount(matchupCount)}
-          </span>
-        ) : null}
       </div>
       {play.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">

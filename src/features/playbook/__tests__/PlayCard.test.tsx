@@ -15,12 +15,12 @@ function Where(): JSX.Element {
   return <div data-testid="where">{l.pathname + l.search}</div>;
 }
 
-function renderCard(play = makePlay('p1', { tags: ['red zone'] }), count = 3) {
+function renderCard(play = makePlay('p1', { tags: ['red zone'] })) {
   return render(
     <MemoryRouter>
       <Where />
       <Routes>
-        <Route path="/" element={<PlayCard play={play} field={field} matchupCount={count} />} />
+        <Route path="/" element={<PlayCard play={play} field={field} />} />
         <Route path="*" element={null} />
       </Routes>
     </MemoryRouter>,
@@ -38,11 +38,11 @@ beforeEach(async () => {
 });
 
 describe('PlayCard (FR-PB-01, FR-PB-03, FR-PB-05)', () => {
-  it('shows thumbnail, link to the editor, tags and matchup count', () => {
+  it('shows thumbnail, link to the editor, tags, and no matchup count', () => {
     renderCard();
     expect(screen.getByTestId('play-thumb-p1')).toBeInTheDocument();
     expect(screen.getByTestId('card-open-p1')).toHaveAttribute('href', '/play/p1');
-    expect(screen.getByTestId('card-mcount-p1')).toHaveTextContent('3');
+    expect(screen.queryByTestId('card-mcount-p1')).toBeNull();
     expect(screen.getByText('#red zone')).toBeInTheDocument();
   });
 
@@ -79,7 +79,7 @@ describe('PlayCard (FR-PB-01, FR-PB-03, FR-PB-05)', () => {
 });
 
 describe('PlayCard Simple mode (D-26)', () => {
-  it('hides the matchup-count badge but keeps the actions', () => {
+  it('keeps the actions', () => {
     setFeatureOverride(false);
     try {
       renderCard();

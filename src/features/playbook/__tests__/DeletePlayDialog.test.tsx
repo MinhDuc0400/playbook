@@ -32,32 +32,26 @@ describe('DeletePlayDialog (FR-DAT-02)', () => {
     expect(await playsRepo.get('lonely')).toBeUndefined();
   });
 
-  it('used play: lists matchups and installs; cancel keeps everything', async () => {
+  it('a play used by hidden matchups: confirm deletes only the play', async () => {
     await matchupsRepo.put(makeMatchup('m1', 'o1', 'd1'));
     await installsRepo.put(makeInstall('iA', ['m1']));
     const onClose = vi.fn();
     render(<DeletePlayDialog play={o1} open onClose={onClose} />);
-    expect(await screen.findByTestId('delete-impact-m1')).toBeInTheDocument();
-    expect(screen.getByTestId('delete-install-iA')).toBeInTheDocument();
-    expect(screen.queryByTestId('delete-confirm')).toBeNull();
-    await userEvent.setup().click(screen.getByTestId('delete-cancel'));
-    expect(onClose).toHaveBeenCalled();
-    expect(await playsRepo.get('o1')).toBeDefined();
-    expect(await matchupsRepo.get('m1')).toBeDefined();
-    expect((await installsRepo.get('iA'))?.items).toHaveLength(1);
-  });
-
-  it('cascade deletes play + matchups and removes install items', async () => {
-    await matchupsRepo.bulkPut([makeMatchup('m1', 'o1', 'd1'), makeMatchup('m2', 'o1', 'd1')]);
-    await installsRepo.put(makeInstall('iA', ['m1', 'm2']));
-    const onClose = vi.fn();
-    render(<DeletePlayDialog play={o1} open onClose={onClose} />);
-    await userEvent.setup().click(await screen.findByTestId('delete-cascade'));
+    expect(screen.queryByTestId('delete-impact-m1')).toBeNull();
+    await userEvent.setup().click(await screen.findByTestId('delete-confirm'));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(await playsRepo.get('o1')).toBeUndefined();
-    expect(await matchupsRepo.list()).toHaveLength(0);
-    expect((await installsRepo.get('iA'))?.items).toHaveLength(0);
+    expect(await matchupsRepo.get('m1')).toBeDefined();
+    expect((await installsRepo.get('iA'))?.items).toHaveLength(1);
     expect(await playsRepo.get('d1')).toBeDefined();
+  });
+
+  it('cancel keeps the play', async () => {
+    const onClose = vi.fn();
+    render(<DeletePlayDialog play={o1} open onClose={onClose} />);
+    await userEvent.setup().click(await screen.findByTestId('delete-cancel'));
+    expect(onClose).toHaveBeenCalled();
+    expect(await playsRepo.get('o1')).toBeDefined();
   });
 });
 
@@ -82,20 +76,6 @@ describe('DeletePlayDialog in a team (FR-TEAM-05)', () => {
     await freshDb(); // team rows would hold the ids the local tests reuse
   });
 
-  it("another member's matchup uses the play: explains that only the owner can delete, no cascade", async () => {
-    await putStored({
-      plays: [by(o1, 'u1'), by(d1, 'u2')],
-      matchups: [by(makeMatchup('m1', 'o1', 'd1'), 'u2')],
-    });
-    render(<DeletePlayDialog play={o1} open onClose={vi.fn()} />);
-    expect(await screen.findByTestId('delete-blocked')).toHaveTextContent(
-      t.playbookActions.deleteDialog.blockedByOthers,
-    );
-    expect(screen.getByTestId('delete-impact-m1')).toBeInTheDocument();
-    expect(screen.queryByTestId('delete-cascade')).toBeNull();
-    expect(screen.queryByTestId('delete-confirm')).toBeNull();
-  });
-
   it("another member's play: cannot be deleted", async () => {
     await putStored({ plays: [by(o1, 'u2')] });
     render(<DeletePlayDialog play={o1} open onClose={vi.fn()} />);
@@ -105,14 +85,27 @@ describe('DeletePlayDialog in a team (FR-TEAM-05)', () => {
     expect(screen.queryByTestId('delete-confirm')).toBeNull();
   });
 
-  it('a delete blocked after the dialog opened shows the explanation', async () => {
-    await putStored({ plays: [by(o1, 'u1'), by(d1, 'u2')] });
+  it("another member's matchup using the play does not block the delete", async () => {
+    await putStored({
+      plays: [by(o1, 'u1'), by(d1, 'u2')],
+      matchups: [by(makeMatchup('m1', 'o1', 'd1'), 'u2')],
+    });
+    const onClose = vi.fn();
+    render(<DeletePlayDialog play={o1} open onClose={onClose} />);
+    await userEvent.setup().click(await screen.findByTestId('delete-confirm'));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await playsRepo.get('o1')).toBeUndefined();
+    expect(await matchupsRepo.get('m1')).toBeDefined();
+  });
+
+  it('a delete refused after the dialog opened shows the explanation', async () => {
+    await putStored({ plays: [by(o1, 'u1')] });
     render(<DeletePlayDialog play={o1} open onClose={vi.fn()} />);
     const confirm = await screen.findByTestId('delete-confirm');
-    await putStored({ matchups: [by(makeMatchup('m1', 'o1', 'd1'), 'u2')] });
+    await putStored({ plays: [by(o1, 'u2')] });
     await userEvent.setup().click(confirm);
     expect(await screen.findByTestId('delete-blocked')).toHaveTextContent(
-      t.playbookActions.deleteDialog.blockedByOthers,
+      t.playbookActions.deleteDialog.notYours,
     );
     expect(await playsRepo.get('o1')).toBeDefined();
   });

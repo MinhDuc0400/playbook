@@ -1,7 +1,6 @@
 /** playbook strings (NFR-UX-04). */
 export const playbook = {
   title: 'Playbook',
-  tabs: { plays: 'Play', matchups: 'Matchup', label: 'Chế độ xem' },
   newPlay: 'Tạo play mới',
   filter: {
     label: 'Bộ lọc',

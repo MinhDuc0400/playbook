@@ -1,5 +1,5 @@
 /**
- * Playbook home (FR-PB-01, FR-PB-02): filterable play grid + Matchup tab. Filter state lives in the URL.
+ * Playbook home (FR-PB-01, FR-PB-02): filterable play grid. Filter state lives in the URL.
  * Select mode (FR-PB-06, FR-SHR-01): "Export đã chọn" (Advanced) and "Chia sẻ link". The toggle shows in Advanced
  * (the share button then explains when it cannot be used) or wherever sharing is possible; in Simple mode with no
  * way to share there is nothing to do with a selection, so no toggle. A space switch clears the selection.
@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Select, TextInput } from '@/components/ui';
 import { useFeatures } from '@/config/features';
-import { useMatchupCountByPlay, usePlays, useSettings } from '@/db/hooks';
+import { usePlays, useSettings } from '@/db/hooks';
 import type { Format, ID, Side } from '@/domain/types';
 import { t } from '@/i18n/vi';
 import { downloadBlob } from '@/lib/export/download';
@@ -23,7 +23,6 @@ import { CopySpacesProvider } from '@/features/team/copySpaces';
 import type { ShareSyncApi } from '@/features/share/ShareDialog';
 import type { MembersApi } from '@/features/team/memberName';
 import { createApiClient } from '@/sync/apiClient';
-import { MatchupList } from './MatchupList';
 import { PlayCard } from './PlayCard';
 
 const FORMATS: Format[] = ['5v5', '7v7', 'custom'];
@@ -34,7 +33,7 @@ interface PlaybookProps {
   membersApi?: MembersApi;
 }
 
-/** One spaces query for every card and matchup row's copy actions (FR-TEAM-03, FR-TEAM-04). */
+/** One spaces query for every card's copy actions (FR-TEAM-03, FR-TEAM-04). */
 export default function PlaybookPage({ api, membersApi }: PlaybookProps = {}): JSX.Element {
   return (
     <CopySpacesProvider>
@@ -48,7 +47,6 @@ function Playbook({ api, membersApi: injectedMembers }: PlaybookProps): JSX.Elem
   const [params, setParams] = useSearchParams();
   const plays = usePlays();
   const settings = useSettings();
-  const counts = useMatchupCountByPlay();
   const isDesktop = useIsDesktop();
   const { advanced } = useFeatures();
   const shareSpace = useShareSpace();
@@ -81,7 +79,6 @@ function Playbook({ api, membersApi: injectedMembers }: PlaybookProps): JSX.Elem
     );
   };
 
-  const tab = params.get('tab') === 'matchups' ? 'matchups' : 'plays';
   const sideP = params.get('side');
   const formatP = params.get('format');
   const filter: PlayFilter = {
@@ -116,13 +113,6 @@ function Playbook({ api, membersApi: injectedMembers }: PlaybookProps): JSX.Elem
   );
 
   if (!plays || !settings) return <p className="p-6">{t.common.loading}</p>;
-
-  const tabClass = (active: boolean): string =>
-    `inline-flex min-h-10 items-center rounded-md px-3 py-1.5 text-sm font-medium lg:min-h-0 ${
-      active
-        ? 'bg-blue-600 text-white'
-        : 'bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100'
-    }`;
 
   const sideSelect = (
     <Select
@@ -218,30 +208,8 @@ function Playbook({ api, membersApi: injectedMembers }: PlaybookProps): JSX.Elem
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="playbook-page">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label={t.playbook.tabs.label} className="flex gap-2">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'plays'}
-            data-testid="tab-plays"
-            className={tabClass(tab === 'plays')}
-            onClick={() => setParam('tab', '')}
-          >
-            {t.playbook.tabs.plays}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'matchups'}
-            data-testid="tab-matchups"
-            className={tabClass(tab === 'matchups')}
-            onClick={() => setParam('tab', 'matchups')}
-          >
-            {t.playbook.tabs.matchups}
-          </button>
-        </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canSelect && tab === 'plays' ? (
+          {canSelect ? (
             <Button
               data-testid="pb-select-mode"
               aria-pressed={selectMode}
@@ -254,7 +222,7 @@ function Playbook({ api, membersApi: injectedMembers }: PlaybookProps): JSX.Elem
               {selectMode ? t.exportx.select.toggleOff : t.exportx.select.toggle}
             </Button>
           ) : null}
-          {advanced && tab === 'plays' && selectMode ? (
+          {advanced && selectMode ? (
             <Button
               data-testid="pb-export-selected"
               disabled={selected.size === 0}
@@ -263,7 +231,7 @@ function Playbook({ api, membersApi: injectedMembers }: PlaybookProps): JSX.Elem
               {t.exportx.select.exportSelected} ({selected.size})
             </Button>
           ) : null}
-          {canSelect && tab === 'plays' && selectMode ? (
+          {canSelect && selectMode ? (
             <ShareButton
               api={api}
               kind="plays"
@@ -289,71 +257,60 @@ function Playbook({ api, membersApi: injectedMembers }: PlaybookProps): JSX.Elem
         </div>
       </div>
 
-      {tab === 'matchups' ? (
-        <MatchupList plays={allPlays} settings={settings} />
-      ) : (
-        <>
-          <div role="search" aria-label={t.playbook.filter.label} className="flex flex-col gap-3">
-            {isDesktop && advanced ? (
-              filterGrid('grid-cols-6', true, true, true)
-            ) : (
-              <>
-                <div className="flex items-end gap-2">
-                  <div className="min-w-0 flex-1">{searchEl}</div>
-                  {isDesktop ? <div className="w-48">{sideSelect}</div> : null}
-                  <Button
-                    data-testid="filter-toggle"
-                    aria-expanded={filtersOpen}
-                    aria-controls="playbook-filters"
-                    onClick={() => setFiltersOpen((v) => !v)}
-                  >
-                    {t.playbook.filter.label}
-                  </Button>
-                </div>
-                {filtersOpen
-                  ? filterGrid(
-                      isDesktop ? 'grid-cols-4' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3',
-                      false,
-                      !isDesktop,
-                      true,
-                    )
-                  : null}
-              </>
-            )}
-          </div>
-
-          {visible.length === 0 ? (
-            <p data-testid="playbook-empty" className="py-8 text-center text-slate-600 dark:text-slate-300">
-              {allPlays.length === 0 ? t.playbook.emptyAll : t.playbook.empty}
-            </p>
-          ) : (
-            <div
-              data-testid="playbook-grid"
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-            >
-              {visible.map((play) => (
-                <div key={play.id} className="relative">
-                  {canSelect && selectMode ? (
-                    <input
-                      type="checkbox"
-                      data-testid={`pb-select-${play.id}`}
-                      aria-label={`${t.exportx.select.selectPlay}: ${play.name}`}
-                      checked={selected.has(play.id)}
-                      onChange={() => toggleSelected(play.id)}
-                      className="absolute left-2 top-2 z-10 h-6 w-6"
-                    />
-                  ) : null}
-                  <PlayCard
-                    play={play}
-                    field={settings.fields[play.format]}
-                    matchupCount={counts?.[play.id] ?? 0}
-                    membersApi={membersApi}
-                  />
-                </div>
-              ))}
+      <div role="search" aria-label={t.playbook.filter.label} className="flex flex-col gap-3">
+        {isDesktop && advanced ? (
+          filterGrid('grid-cols-6', true, true, true)
+        ) : (
+          <>
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">{searchEl}</div>
+              {isDesktop ? <div className="w-48">{sideSelect}</div> : null}
+              <Button
+                data-testid="filter-toggle"
+                aria-expanded={filtersOpen}
+                aria-controls="playbook-filters"
+                onClick={() => setFiltersOpen((v) => !v)}
+              >
+                {t.playbook.filter.label}
+              </Button>
             </div>
-          )}
-        </>
+            {filtersOpen
+              ? filterGrid(
+                  isDesktop ? 'grid-cols-4' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3',
+                  false,
+                  !isDesktop,
+                  true,
+                )
+              : null}
+          </>
+        )}
+      </div>
+
+      {visible.length === 0 ? (
+        <p data-testid="playbook-empty" className="py-8 text-center text-slate-600 dark:text-slate-300">
+          {allPlays.length === 0 ? t.playbook.emptyAll : t.playbook.empty}
+        </p>
+      ) : (
+        <div
+          data-testid="playbook-grid"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        >
+          {visible.map((play) => (
+            <div key={play.id} className="relative">
+              {canSelect && selectMode ? (
+                <input
+                  type="checkbox"
+                  data-testid={`pb-select-${play.id}`}
+                  aria-label={`${t.exportx.select.selectPlay}: ${play.name}`}
+                  checked={selected.has(play.id)}
+                  onChange={() => toggleSelected(play.id)}
+                  className="absolute left-2 top-2 z-10 h-6 w-6"
+                />
+              ) : null}
+              <PlayCard play={play} field={settings.fields[play.format]} membersApi={membersApi} />
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

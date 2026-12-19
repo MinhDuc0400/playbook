@@ -1,15 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDefaultSettings } from '@/domain/defaults';
-import {
-  useAllTags,
-  useInstall,
-  useMatchupBundle,
-  useMatchupCountByPlay,
-  usePlay,
-  usePlays,
-  useSettings,
-} from '../hooks';
+import { useAllTags, useInstall, useMatchupBundle, usePlay, usePlays, useSettings } from '../hooks';
 import { installsRepo, matchupsRepo, playsRepo, settingsRepo } from '../repos';
 import { resetDb } from '../schema';
 import { makeInstall, makeMatchup, makePlay } from './fixtures';
@@ -51,15 +43,12 @@ describe('db hooks', () => {
     await waitFor(() => expect(unknown.result.current).toBeNull());
   });
 
-  it('useAllTags and useMatchupCountByPlay react to writes', async () => {
+  it('useAllTags reacts to writes', async () => {
     const tags = renderHook(() => useAllTags());
-    const counts = renderHook(() => useMatchupCountByPlay());
     await act(async () => {
       await playsRepo.put(makePlay('p1', { tags: ['b', 'a'] }));
-      await matchupsRepo.put(makeMatchup('m1', 'p1', 'd1'));
     });
     await waitFor(() => expect(tags.result.current).toEqual(['a', 'b']));
-    await waitFor(() => expect(counts.result.current).toEqual({ p1: 1, d1: 1 }));
   });
 
   it('useMatchupBundle reports missing-play without crashing (FR-DAT-03)', async () => {

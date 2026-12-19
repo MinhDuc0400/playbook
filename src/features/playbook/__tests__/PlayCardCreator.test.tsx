@@ -25,7 +25,7 @@ function stored(spaceId: string, createdBy: string | undefined): Play {
 function renderCard(play: Play, api: FakeApi) {
   return render(
     <MemoryRouter>
-      <PlayCard play={play} field={field} matchupCount={0} membersApi={api} />
+      <PlayCard play={play} field={field} membersApi={api} />
     </MemoryRouter>,
   );
 }

@@ -6,7 +6,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_SPACE_ID, type SpaceInfo } from '@/api/contract';
-import { makeMatchup, makePlay } from '@/db/__tests__/fixtures';
+import { makePlay } from '@/db/__tests__/fixtures';
 import {
   countSessionSpacesReads,
   freshDb,
@@ -14,11 +14,9 @@ import {
   setSessionSnapshot,
 } from '@/db/__tests__/spaceFixtures';
 import { setActiveSpaceId } from '@/db/activeSpace';
-import { createDefaultSettings } from '@/domain/defaults';
 import EditorPage from '@/features/editor/EditorPage';
 import { createFakeApi } from '@/sync/__tests__/fakeApi';
 import { useEditorStore } from '@/store/editorStore';
-import { MatchupList } from '../MatchupList';
 import PlaybookPage from '../PlaybookPage';
 
 const ME = { id: 'u1', name: 'Coach', email: 'coach@example.com' };
@@ -54,19 +52,6 @@ describe('one spaces query per page', () => {
     );
     await waitFor(() => expect(screen.getAllByTestId(/^card-copy-in-/)).toHaveLength(N + 1));
     // one query for the page, never one per card (nothing here writes spaces or syncMeta, so it runs once)
-    expect(queries()).toBeGreaterThan(0);
-    expect(queries()).toBe(1);
-  });
-
-  it(`MatchupList with ${N} rows`, async () => {
-    await putStored({ matchups: offense.map((o, i) => inMine(makeMatchup(`m${i}`, o.id, 'd'))) });
-    reads.reset();
-    render(
-      <MemoryRouter>
-        <MatchupList plays={[...offense, defense]} settings={createDefaultSettings()} />
-      </MemoryRouter>,
-    );
-    await waitFor(() => expect(screen.getAllByTestId(/^mrow-copy-in-/)).toHaveLength(N));
     expect(queries()).toBeGreaterThan(0);
     expect(queries()).toBe(1);
   });

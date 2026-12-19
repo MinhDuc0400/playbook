@@ -258,7 +258,7 @@ describe('T-SYNC-14 local writes never queue', () => {
     await installsRepo.put(makeInstall('i', ['m']));
     await playsRepo.duplicate('q');
     await playsRepo.remove('q');
-    await deletePlay('p', { cascade: true });
+    await deletePlay('p');
     expect(await getDb().outbox.count()).toBe(0);
   });
 });
@@ -311,19 +311,16 @@ describe('T-SYNC-17 edit then delete of a synced record queues one delete with t
     ]);
   });
 
-  it('a cascading play delete in a synced space queues the play, its matchups and the touched installs', async () => {
+  it('a play delete in a synced space queues only the play, leaving its matchups and installs', async () => {
     setActiveSpaceId(TEAM);
     const db = getDb();
     await db.plays.bulkPut([stored(makePlay('o'), TEAM, { version: 1 }), stored(makePlay('d'), TEAM)]);
     await db.matchups.put(stored(makeMatchup('m', 'o', 'd'), TEAM, { version: 2 }));
     await db.installs.put(stored(makeInstall('i', ['m']), TEAM, { version: 3 }));
-    await deletePlay('o', { cascade: true });
+    await deletePlay('o');
     const rows = await listOutbox();
-    expect(rows.map((r) => [r.recordId, r.op, r.baseVersion])).toEqual([
-      ['i', 'put', 3],
-      ['m', 'delete', 2],
-      ['o', 'delete', 1],
-    ]);
+    expect(rows.map((r) => [r.recordId, r.op, r.baseVersion])).toEqual([['o', 'delete', 1]]);
+    expect(await db.matchups.get('m')).toBeDefined();
   });
 });
 

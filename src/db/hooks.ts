@@ -44,10 +44,6 @@ export function useMatchupBundle(id: ID | undefined): MatchupBundle | undefined 
   );
   return id === undefined ? undefined : bundle;
 }
-export function useMatchupCountByPlay(): Record<ID, number> | undefined {
-  const space = useActiveSpaceId();
-  return useLiveQuery(() => matchupsRepo.countByPlay(), [space]);
-}
 export function useInstalls(): Install[] | undefined {
   const space = useActiveSpaceId();
   return useLiveQuery(() => installsRepo.list(), [space]);

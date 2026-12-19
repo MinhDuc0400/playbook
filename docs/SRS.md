@@ -825,8 +825,8 @@ Matchup là nơi xem offense vs defense chạy animation. Mọi thay đổi tham
 | FR-MU-10 | Thanh anticipation 0 → 1, có mốc 0 / 0.5 / 1. Trên 0.5 hiện nhãn "Oracle: defense biết trước" **Đã bỏ (D-81).** | P1 |
 | FR-MU-11 | Overlay debug perception: chọn 1 defender, hiện bóng mờ vị trí receiver mà defender đang "thấy" (trễ), và điểm đang nhắm **Đã bỏ (D-81).** | P1 |
 | FR-MU-12 | Overlay mắt QB (đường nhìn tới eyeTarget) **Đã bỏ (D-81).** | P1 |
-| FR-MU-13 | Chạy 50 lần (Worker): % complete, phân bố target, yards trung bình, % sack, % int | P1 |
-| FR-MU-14 | Nút "Sửa play" mở Editor, quay lại thì matchup cập nhật theo | P1 |
+| FR-MU-13 | Chạy 50 lần (Worker): % complete, phân bố target, yards trung bình, % sack, % int **Đã bỏ (D-81).** | P1 |
+| FR-MU-14 | Nút "Sửa play" mở Editor, quay lại thì matchup cập nhật theo **Đã bỏ (D-81).** | P1 |
 
 ### 9.2 Playbook
 

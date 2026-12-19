@@ -69,6 +69,13 @@ describe('PlayCard (FR-PB-01, FR-PB-03, FR-PB-05)', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/freestyle?defense=d1');
   });
 
+  it('does not offer "Thử trong Freestyle" for 7v7 or custom plays', () => {
+    renderCard(makePlay('p7', { format: '7v7' }));
+    expect(screen.queryByTestId('card-freestyle-p7')).toBeNull();
+    renderCard(makePlay('pc', { format: 'custom' }));
+    expect(screen.queryByTestId('card-freestyle-pc')).toBeNull();
+  });
+
   it('delete opens the dialog', async () => {
     const play = makePlay('p1');
     await playsRepo.put(play);

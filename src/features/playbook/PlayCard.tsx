@@ -1,6 +1,6 @@
 /**
  * One play in the Playbook grid (FR-PB-01, FR-PB-03, FR-PB-05): thumbnail, name, side/format/formation,
- * tags, matchup count, actions open / duplicate / delete (DeletePlayDialog, FR-DAT-02) / try in Freestyle, and the
+ * tags, actions open / duplicate / delete (DeletePlayDialog, FR-DAT-02) / try in Freestyle, and the
  * copy actions "Đưa vào đội" (personal space) / "Nhân bản về của tôi" (team) (FR-TEAM-03, FR-TEAM-04). In a team it
  * says who made the play ("Tạo bởi …", FR-TEAM-05).
  */
@@ -115,13 +115,15 @@ export function PlayCard({ play, field, membersApi }: PlayCardProps): JSX.Elemen
         <Button size="sm" data-testid={`card-duplicate-${play.id}`} onClick={() => void duplicate()}>
           {s.duplicate}
         </Button>
-        <Link
-          to={`/freestyle?${freestyleKey}=${encodeURIComponent(play.id)}`}
-          data-testid={`card-freestyle-${play.id}`}
-          className={freestyleLink}
-        >
-          {s.tryInFreestyle}
-        </Link>
+        {play.format === '5v5' && (
+          <Link
+            to={`/freestyle?${freestyleKey}=${encodeURIComponent(play.id)}`}
+            data-testid={`card-freestyle-${play.id}`}
+            className={freestyleLink}
+          >
+            {s.tryInFreestyle}
+          </Link>
+        )}
         <Button
           size="sm"
           variant="danger"

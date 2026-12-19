@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { makePlay } from '@/db/__tests__/fixtures';
 import { playsRepo } from '@/db/repos/plays';
 import { createSamplePlays, SEED_IDS } from '@/db/seed/samplePlays';
 import type { AggregateResult, SimInput } from '@/domain/types';
@@ -144,5 +145,18 @@ describe('SuggestPage (FR-SG-01..04, FR-SG-06)', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(
       `/freestyle?offense=${SEED_IDS.smash}&defense=${SEED_IDS.cover2}`,
     );
+  });
+
+  it('Mở trong Freestyle is not offered for 7v7 plays', async () => {
+    await playsRepo.put(makePlay('d7', { side: 'defense', format: '7v7', name: 'Seven D' }));
+    await playsRepo.put(makePlay('o7', { side: 'offense', format: '7v7', name: 'Seven O' }));
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByTestId('sg-play').querySelectorAll('option').length).toBeGreaterThan(1),
+    );
+    await user.selectOptions(screen.getByTestId('sg-play'), 'd7');
+    await waitFor(() => expect(screen.getByTestId('sg-row-o7')).toBeInTheDocument());
+    expect(screen.queryByTestId('sg-create-o7')).toBeNull();
   });
 });

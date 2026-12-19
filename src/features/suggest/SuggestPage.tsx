@@ -286,14 +286,16 @@ export default function SuggestPage(): JSX.Element {
                     ))}
                   </ul>
                 </div>
-                <Button
-                  className="self-start sm:self-auto"
-                  data-testid={`sg-create-${x.play.id}`}
-                  size="sm"
-                  onClick={() => create(x.play)}
-                >
-                  {s.create}
-                </Button>
+                {given?.format === '5v5' && x.play.format === '5v5' && (
+                  <Button
+                    className="self-start sm:self-auto"
+                    data-testid={`sg-create-${x.play.id}`}
+                    size="sm"
+                    onClick={() => create(x.play)}
+                  >
+                    {s.create}
+                  </Button>
+                )}
               </li>
             ))}
           </ol>

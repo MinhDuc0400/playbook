@@ -29,6 +29,9 @@ const TABLE: Record<ZonePresetId, [number, number, number, number, number, numbe
   'quarter-mid-L': [-7.5, 0, 0, 30, -3.75, 5],
   'quarter-mid-R': [0, 7.5, 0, 30, 3.75, 5],
   'quarter-out-R': [7.5, 15, 0, 30, 11.25, 5],
+  'under-L': [-15, -5, 0, 7, -10, 5],
+  'under-M': [-5, 5, 0, 7, 0, 5],
+  'under-R': [5, 15, 0, 7, 10, 5],
 };
 
 describe('zonePreset (FR-DEF-03)', () => {
@@ -139,6 +142,42 @@ describe('D-49 quarter zones (Cover 4 / Bangkok split): LOS to the back', () => 
   });
 });
 
+describe('D-82 under zones: three underneath thirds, LOS to 7 yd', () => {
+  const ids: ZonePresetId[] = ['under-L', 'under-M', 'under-R'];
+  const rangeX = (id: ZonePresetId, field = F5) => {
+    const xs = zonePreset(id, field).polygon.map((p) => p.x);
+    return [Math.min(...xs), Math.max(...xs)];
+  };
+
+  it('tile the full width with no gap and no overlap, from the LOS to 7 yd', () => {
+    for (const field of [F5, F7]) {
+      const half = field.width / 2;
+      const ranges = ids.map((id) => rangeX(id, field));
+      expect(ranges[0]![0]).toBe(-half);
+      expect(ranges[0]![1]).toBeCloseTo(ranges[1]![0]!, 9);
+      expect(ranges[1]![1]).toBeCloseTo(ranges[2]![0]!, 9);
+      expect(ranges[2]![1]).toBe(half);
+      for (const id of ids) {
+        const ys = zonePreset(id, field).polygon.map((p) => p.y);
+        expect([Math.min(...ys), Math.max(...ys)]).toEqual([0, 7]);
+      }
+    }
+  });
+
+  it('line up with the deep thirds', () => {
+    expect(rangeX('under-L')).toEqual(rangeX('deep-third-L'));
+    expect(rangeX('under-M')).toEqual(rangeX('deep-third-M'));
+    expect(rangeX('under-R')).toEqual(rangeX('deep-third-R'));
+  });
+
+  it('are in the 5v5 menu, with sides', () => {
+    for (const id of ids) expect(ZONE_MENU_IDS).toContain(id);
+    expect(zoneSide('under-L')).toBe('left');
+    expect(zoneSide('under-M')).toBeNull();
+    expect(zoneSide('under-R')).toBe('right');
+  });
+});
+
 describe('zonePolygon', () => {
   it('preset → zonePreset polygon', () => {
     expect(zonePolygon('flat-R', F5)).toEqual(zonePreset('flat-R', F5).polygon);
@@ -219,6 +258,9 @@ describe('zoneKind / isDeepZone (§8.6)', () => {
     'quarter-mid-L': 'curl',
     'quarter-mid-R': 'curl',
     'quarter-out-R': 'curl',
+    'under-L': 'flat',
+    'under-M': 'hook',
+    'under-R': 'flat',
   };
 
   it.each(ZONE_PRESET_IDS)('%s', (id) => {
@@ -271,10 +313,10 @@ describe('zoneSide', () => {
 });
 
 describe('5v5 zone menu (D-70)', () => {
-  it('T-ZONE-70 the menu drops the tackle-only zones and keeps the 15 that fit 5v5', () => {
+  it('T-ZONE-70 the menu drops the tackle-only zones and keeps the 18 that fit 5v5 (D-82 adds the 3 under zones)', () => {
     for (const z of ['curl-flat-L', 'curl-flat-R', 'hook-L', 'hook-R'] as const)
       expect(ZONE_MENU_IDS).not.toContain(z);
-    expect(ZONE_MENU_IDS).toHaveLength(15);
+    expect(ZONE_MENU_IDS).toHaveLength(18);
     for (const z of ZONE_MENU_IDS) expect(ZONE_PRESET_IDS).toContain(z);
   });
 });

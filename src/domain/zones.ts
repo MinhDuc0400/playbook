@@ -14,6 +14,8 @@
  * | curl-flat-L | [−15, −4] | [0, 12] | (−9, 7) |       curl-flat-R mirrored
  * | quarter-out-L | [−15, −7.5] | [0, 30] | (−11.25, 5) | quarter-out-R mirrored (D-49)
  * | quarter-mid-L | [−7.5, 0] | [0, 30] | (−3.75, 5) |   quarter-mid-R mirrored
+ * | under-L | [−15, −5] | [0, 7] | (−10, 5) |            under-R mirrored (D-82: the deep-third columns)
+ * | under-M | [−5, 5] | [0, 7] | (0, 5) |                 3 under zones that tile LOS → 7 yd with no gap
  * Polygons are axis-aligned rectangles listed counter-clockwise from the bottom-left corner.
  */
 import { ZONE_MENU_IDS, ZONE_PRESET_IDS } from './types';
@@ -53,6 +55,9 @@ const SPECS: Record<ZonePresetId, PresetSpec> = {
   'quarter-out-L': { x: [-15, -7.5], y: [0, 30], drop: { x: -11.25, y: 5 } },
   'quarter-mid-L': { x: [-7.5, 0], y: [0, 30], drop: { x: -3.75, y: 5 } },
   'quarter-mid-R': { x: [0, 7.5], y: [0, 30], drop: { x: 3.75, y: 5 } },
+  'under-L': { x: [-15, -5], y: [0, 7], drop: { x: -10, y: 5 } },
+  'under-M': { x: [-5, 5], y: [0, 7], drop: { x: 0, y: 5 } },
+  'under-R': { x: [5, 15], y: [0, 7], drop: { x: 10, y: 5 } },
   'quarter-out-R': { x: [7.5, 15], y: [0, 30], drop: { x: 11.25, y: 5 } },
 };
 
@@ -117,6 +122,9 @@ export function zoneKind(zone: ZoneAction['zone']): ZoneKind {
   if (typeof zone === 'string') {
     if (zone.startsWith('deep-')) return 'deep';
     if (zone.startsWith('flat-')) return 'flat';
+    // D-82: the outside under zones play like flats, the middle one like a hook.
+    if (zone === 'under-L' || zone === 'under-R') return 'flat';
+    if (zone === 'under-M') return 'hook';
     if (zone.startsWith('hook-') || zone.startsWith('shallow-')) return 'hook';
     // D-49 quarters start at the LOS: they play the closest receiver, like curl-flat.
     if (zone.startsWith('quarter-')) return 'curl';

@@ -967,3 +967,14 @@ Editor ≥ 1024 px limit of NFR-UX-01)
   Install returns.
 - Sync caveat: a hidden matchup or install whose play was deleted is rejected by the server (`missing-ref`). While
   Install is hidden it stays local and is not synced, with no notice (`syncError` marks it until it is edited).
+
+## D-82 Three underneath zones, LOS to 7 yd (user request 2026-12-19)
+- Context: a coach wanted 3 short defenders to cover everything from the LOS to 7 yd. No menu combination did it:
+  flat-L + hook-M + flat-R leaves 4 yd gaps, shallow-half + hook-M overlaps and starts at 3 yd, and curl-flat is
+  off the 5v5 menu (D-70).
+- Decision: new presets `under-L` [−15, −5], `under-M` [−5, 5], `under-R` [5, 15] (W = 30, scaled by W / 30),
+  y [0, 7], drop points (∓10, 5) and (0, 5). They tile the width with no gap or overlap and line up with the
+  deep-third columns. Kinds: under-L/R play like flats, under-M like a hook. In the 5v5 menu (now 18 zones), flip
+  mirrors L ↔ R, accepted by import.
+- Like every preset (D-29) the zone follows its defender: the three tile exactly when each defender stands on its
+  drop point.

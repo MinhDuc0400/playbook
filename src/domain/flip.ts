@@ -101,8 +101,13 @@ export function flipZonePreset(id: ZonePresetId): ZonePresetId {
       return 'quarter-mid-R';
     case 'quarter-mid-R':
       return 'quarter-mid-L';
+    case 'under-L':
+      return 'under-R';
+    case 'under-R':
+      return 'under-L';
     case 'deep-third-M':
     case 'hook-M':
+    case 'under-M':
     case 'deep-middle':
       return id;
   }

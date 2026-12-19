@@ -183,7 +183,11 @@ export type ZonePresetId =
   | 'quarter-out-L'
   | 'quarter-mid-L'
   | 'quarter-mid-R'
-  | 'quarter-out-R';
+  | 'quarter-out-R'
+  // D-82: three underneath thirds, LOS to 7 yd (3 under + 1 deep)
+  | 'under-L'
+  | 'under-M'
+  | 'under-R';
 
 export const ZONE_PRESET_IDS: readonly ZonePresetId[] = [
   'deep-half-L',
@@ -205,6 +209,9 @@ export const ZONE_PRESET_IDS: readonly ZonePresetId[] = [
   'quarter-mid-L',
   'quarter-mid-R',
   'quarter-out-R',
+  'under-L',
+  'under-M',
+  'under-R',
 ];
 
 /**

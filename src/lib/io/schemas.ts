@@ -64,6 +64,9 @@ const ZonePresetSchema = z.enum([
   'quarter-mid-L',
   'quarter-mid-R',
   'quarter-out-R',
+  'under-L',
+  'under-M',
+  'under-R',
 ]);
 
 export const ActionSchema: z.ZodType<Action> = z.discriminatedUnion('type', [

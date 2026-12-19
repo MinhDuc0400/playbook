@@ -64,3 +64,14 @@ describe('D-52 snap backpedal schema', () => {
     expect(PlaySchema.safeParse(bad).success).toBe(false);
   });
 });
+
+describe('D-82 under zones in imports', () => {
+  it('accepts a play whose zones are under-L / under-M / under-R', () => {
+    const zone = (id: string, x: number, preset: 'under-L' | 'under-M' | 'under-R'): PlayerSlot => ({
+      ...def(id, x, undefined),
+      actions: [{ type: 'zone', zone: preset, dropPoint: { x, y: 5 } }],
+    });
+    const p = play([zone('a', -10, 'under-L'), zone('b', 0, 'under-M'), zone('c', 10, 'under-R')]);
+    expect(PlaySchema.safeParse(p).success).toBe(true);
+  });
+});

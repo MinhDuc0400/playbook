@@ -540,6 +540,9 @@ describe('FR-FLP-01 flipPlay table (SRS §6.4)', () => {
       'quarter-mid-L': 'quarter-mid-R',
       'quarter-mid-R': 'quarter-mid-L',
       'quarter-out-R': 'quarter-out-L',
+      'under-L': 'under-R',
+      'under-M': 'under-M',
+      'under-R': 'under-L',
     };
     for (const id of ZONE_PRESET_IDS) expect(flipZonePreset(id)).toBe(expected[id]);
     expect(Object.keys(expected)).toHaveLength(ZONE_PRESET_IDS.length);

@@ -9,7 +9,7 @@ import { useEditorStore } from '@/store/editorStore';
 import { boardDiffers } from '@/domain/playContent';
 import { clearDraft } from './draft';
 import { PlayPickerDialog } from './PlayPickerDialog';
-import { SaveButton } from './SaveButton';
+import { SaveDialog } from './SaveDialog';
 import { emptyPlay } from './trayOps';
 import { pickTrialPlays } from './useFreestyleTrial';
 
@@ -47,9 +47,15 @@ export function FreestyleTopBar({
   const canRedo = useStore(useEditorStore.temporal, (s) => s.futureStates.length > 0);
   const [confirming, setConfirming] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const sources = useEditorStore((s) => s.sources);
   const play = useEditorStore((s) => s.play);
   const companion = useEditorStore((s) => s.companion);
+  const canSave = useMemo(() => {
+    const { offense, defense } = pickTrialPlays(play, companion);
+    return (offense?.players.length ?? 0) + (defense?.players.length ?? 0) > 0;
+  }, [play, companion]);
   const warnings = useMemo(() => {
     if (!field) return [];
     const { offense, defense } = pickTrialPlays(play, companion);
@@ -204,7 +210,32 @@ export function FreestyleTopBar({
             {t.freestyle.live}
           </label>
         )}
-        {!trial && <SaveButton btnClass={btn} />}
+        {!trial && (
+          <>
+            <button
+              type="button"
+              data-testid="fs-save"
+              className={btn}
+              disabled={!canSave}
+              title={canSave ? t.freestyle.saveTitle : t.freestyle.saveDisabled}
+              onClick={() => {
+                setSaved(false);
+                setSaving(true);
+              }}
+            >
+              {t.freestyle.save}
+            </button>
+            {saved && (
+              <span
+                data-testid="fs-saved"
+                role="status"
+                className="text-sm text-green-700 dark:text-green-400"
+              >
+                {t.freestyle.saved}
+              </span>
+            )}
+          </>
+        )}
         {trial ? (
           <button
             type="button"
@@ -228,6 +259,7 @@ export function FreestyleTopBar({
           </button>
         )}
       </div>
+      <SaveDialog open={saving} onClose={() => setSaving(false)} onSaved={() => setSaved(true)} />
       <PlayPickerDialog side={side} open={picking} onClose={() => setPicking(false)} />
       {hint !== null && !trial && (
         <p

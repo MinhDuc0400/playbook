@@ -176,12 +176,12 @@ describe('T-FS-06 draft restore and autosave', () => {
 });
 
 describe('T-FS-06 save as plays', () => {
-  it('is disabled when one side is empty', async () => {
+  it('is disabled only when both sides are empty', async () => {
     await mount();
     expect(screen.getByTestId('fs-save')).toBeDisabled();
     expect(screen.getByTestId('fs-save')).toHaveAttribute('title', t.freestyle.saveDisabled);
     act(() => store().loadPair(off(), { ...def(), players: [] }, 'offense'));
-    expect(screen.getByTestId('fs-save')).toBeDisabled();
+    expect(screen.getByTestId('fs-save')).toBeEnabled();
   });
 
   it('creates 2 plays tagged freestyle, no matchup, and stays on /freestyle', async () => {
@@ -189,6 +189,7 @@ describe('T-FS-06 save as plays', () => {
     await mount();
     expect(screen.getByTestId('fs-save')).toBeEnabled();
     fireEvent.click(screen.getByTestId('fs-save'));
+    fireEvent.click(await screen.findByTestId('fs-save-confirm'));
     expect(await screen.findByTestId('fs-saved')).toHaveTextContent(t.freestyle.saved);
     const plays = await playsRepo.list();
     const matchups = await matchupsRepo.list();
@@ -208,6 +209,7 @@ describe('T-FS-06 save as plays', () => {
     await mount();
     vi.spyOn(playsRepo, 'put').mockRejectedValue(new Error('quota'));
     fireEvent.click(screen.getByTestId('fs-save'));
+    fireEvent.click(await screen.findByTestId('fs-save-confirm'));
     expect(await screen.findByTestId('fs-save-error')).toHaveTextContent(t.freestyle.saveError);
     expect(screen.queryByTestId('fs-saved')).toBeNull();
   });

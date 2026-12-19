@@ -29,7 +29,7 @@ describe('Layout', () => {
   it('renders nav links, the app name and the outlet', () => {
     renderLayout();
     expect(screen.getByText(t.common.appName)).toBeInTheDocument();
-    for (const id of ['playbook', 'freestyle', 'install', 'wristband', 'roster', 'suggest', 'settings']) {
+    for (const id of ['playbook', 'freestyle', 'wristband', 'roster', 'suggest', 'settings']) {
       expect(screen.getByTestId(`nav-${id}`)).toBeInTheDocument();
     }
     expect(screen.getByTestId('nav-roster')).toHaveAttribute('aria-current', 'page');
@@ -86,7 +86,7 @@ describe('Layout (phone)', () => {
       expect(screen.queryByTestId('nav-settings')).toBeNull();
       await userEvent.click(btn);
       expect(btn).toHaveAttribute('aria-expanded', 'true');
-      for (const id of ['playbook', 'freestyle', 'install', 'roster', 'suggest', 'settings']) {
+      for (const id of ['playbook', 'freestyle', 'roster', 'suggest', 'settings']) {
         expect(screen.getByTestId(`nav-${id}`)).toBeInTheDocument();
       }
       await userEvent.click(screen.getByTestId('nav-playbook'));
@@ -98,13 +98,22 @@ describe('Layout (phone)', () => {
   });
 });
 
+describe('Layout (Install hidden)', () => {
+  it('has no Install nav entry while Install is hidden (D-81)', () => {
+    setFeatureOverride(true);
+    renderLayout();
+    expect(screen.queryByTestId('nav-install')).toBeNull();
+    expect(screen.getByTestId('nav-freestyle')).toBeInTheDocument();
+  });
+});
+
 describe('Layout (Simple mode)', () => {
   it('hides Roster and Suggest links', () => {
     setFeatureOverride(false);
     renderLayout();
     expect(screen.queryByTestId('nav-roster')).toBeNull();
     expect(screen.queryByTestId('nav-suggest')).toBeNull();
-    for (const id of ['playbook', 'freestyle', 'install', 'settings']) {
+    for (const id of ['playbook', 'freestyle', 'settings']) {
       expect(screen.getByTestId(`nav-${id}`)).toBeInTheDocument();
     }
   });

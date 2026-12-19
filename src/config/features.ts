@@ -5,6 +5,12 @@
 import { createContext, useContext } from 'react';
 import { useSettings } from '@/db/hooks';
 
+/**
+ * Install is hidden for now (D-81): no nav entry and its routes redirect home. The feature code and data stay so it
+ * can come back by flipping this to true.
+ */
+export const INSTALL_ENABLED = false;
+
 export interface Features {
   /** Master switch (Settings → "Chế độ nâng cao"). */
   advanced: boolean;

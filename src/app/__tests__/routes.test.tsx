@@ -14,6 +14,11 @@ vi.mock('@/features/freestyle/FreestylePage', () => ({
 }));
 vi.mock('@/features/suggest/SuggestPage', () => ({ default: () => <p>page-suggest</p> }));
 
+vi.mock('@/features/share/SharePage', () => ({
+  default: () => <p>page-share</p>,
+  ShareGonePage: () => <p>page-share-gone</p>,
+}));
+
 import { routes } from '../router';
 
 beforeEach(async () => {
@@ -45,5 +50,17 @@ describe('removed Matchup page (D-81)', () => {
   it.each(['/matchup/new', '/matchup/abc'])('%s redirects to /freestyle', async (path) => {
     mount(path);
     expect(await screen.findByTestId('freestyle-page')).toBeInTheDocument();
+  });
+});
+
+describe('hidden Install (D-81)', () => {
+  it.each(['/install', '/install/x', '/install/x/present'])('%s lands on the Playbook', async (path) => {
+    mount(path);
+    expect(await screen.findByText('page-home')).toBeInTheDocument();
+  });
+
+  it('the public share viewer still mounts', async () => {
+    mount('/s/abc');
+    expect(await screen.findByText('page-share')).toBeInTheDocument();
   });
 });

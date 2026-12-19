@@ -1,7 +1,7 @@
 /** Routes (SRS §12.1). Lead-owned wiring. Every screen sits in its own ErrorBoundary (NFR-REL-04). */
 import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
-import { useFeatureState, type Features } from '@/config/features';
+import { INSTALL_ENABLED, useFeatureState, type Features } from '@/config/features';
 import { t } from '@/i18n/vi';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Layout } from './Layout';
@@ -38,6 +38,12 @@ export function FeatureGuard({ flag, children }: { flag: keyof Features; childre
   if (loading) return <div className="p-6">{t.common.loading}</div>;
   if (!features[flag]) return <Navigate to="/" replace />;
   return <>{children}</>;
+}
+
+/** Install screens, or a redirect home while Install is hidden (D-81). */
+function InstallScreen({ children }: { children: ReactNode }): JSX.Element {
+  if (!INSTALL_ENABLED) return <Navigate to="/" replace />;
+  return <Screen>{children}</Screen>;
 }
 
 const PUBLIC_SHARE_PREFIX = '/s/';
@@ -83,9 +89,9 @@ export const routes = [
       {
         path: 'install',
         element: (
-          <Screen>
+          <InstallScreen>
             <InstallListPage />
-          </Screen>
+          </InstallScreen>
         ),
       },
       {
@@ -99,9 +105,9 @@ export const routes = [
       {
         path: 'install/:id',
         element: (
-          <Screen>
+          <InstallScreen>
             <InstallDetailPage />
-          </Screen>
+          </InstallScreen>
         ),
       },
       {
@@ -154,9 +160,9 @@ export const routes = [
   {
     path: '/install/:id/present',
     element: (
-      <Screen>
+      <InstallScreen>
         <PresentPage />
-      </Screen>
+      </InstallScreen>
     ),
   },
   // Public share viewer (FR-SHR-02): outside Layout, which touches the session, spaces and the local DB.

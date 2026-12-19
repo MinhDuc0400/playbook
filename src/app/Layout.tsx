@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { useFeatures } from '@/config/features';
+import { INSTALL_ENABLED, useFeatures } from '@/config/features';
 import { PendingJoinRedirect } from '@/features/team/pendingJoin';
 import { IconButton } from '@/components/ui';
 import { t } from '@/i18n/vi';
@@ -60,7 +60,9 @@ export function Layout(): JSX.Element {
   const desktop = useIsDesktop();
   const { pathname } = useLocation();
   const features = useFeatures();
-  const navItems: readonly NavItem[] = NAV.filter((n) => !('flag' in n) || features[n.flag]);
+  const navItems: readonly NavItem[] = NAV.filter(
+    (n) => (n.id !== 'install' || INSTALL_ENABLED) && (!('flag' in n) || features[n.flag]),
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {

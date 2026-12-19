@@ -192,6 +192,39 @@ describe('D-81 board sources', () => {
     expect(s().play).toBeNull();
   });
 
+  it('setSources rewrites history: undo after a save keeps the new source', () => {
+    s().loadPair(off, def, 'offense');
+    s().replaceSide('offense', mk('o2', 'offense'), src('smash', 'offense'));
+    s().apply('n', setMeta({ name: 'edited' }));
+    s().setSources({ offense: src('X', 'offense') });
+    s().undo();
+    expect(s().play?.id).toBe('o2');
+    expect(s().sources.offense?.playId).toBe('X');
+  });
+
+  it('setSources leaves entries from before the load of another play alone', () => {
+    s().loadPair(off, def, 'offense');
+    s().apply('draw', setMeta({ name: 'drawn' }));
+    s().replaceSide('offense', mk('o2', 'offense'), src('smash', 'offense'));
+    s().apply('n', setMeta({ name: 'edited' }));
+    s().setSources({ offense: src('X', 'offense') });
+    s().undo();
+    s().undo();
+    expect(s().sources.offense).toBeUndefined();
+    expect(s().play?.name).toBe('drawn');
+  });
+
+  it('redo after a save still has the new source', () => {
+    s().loadPair(off, def, 'offense');
+    s().replaceSide('offense', mk('o2', 'offense'), src('smash', 'offense'));
+    s().apply('n', setMeta({ name: 'edited' }));
+    s().setSources({ offense: src('X', 'offense') });
+    s().undo();
+    s().redo();
+    expect(s().play?.name).toBe('edited');
+    expect(s().sources.offense?.playId).toBe('X');
+  });
+
   it('setSources is not undoable', () => {
     s().loadPair(off, def, 'offense');
     s().setSources({ offense: src('x', 'offense') });

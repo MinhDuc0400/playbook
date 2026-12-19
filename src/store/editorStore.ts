@@ -168,10 +168,29 @@ export const useEditorStore: EditorStore = create<EditorState>()(
       },
 
       setSources: (sources) => {
+        const live = get().sources;
         const history = useEditorStore.temporal.getState();
+        // A save is not undoable: rewrite the source of each changed side in every history entry of the same
+        // lineage (same playId, or both none), so undo / redo never bring back the pre-save source.
+        const rewrite = (entry: Partial<HistorySlice>): Partial<HistorySlice> => {
+          const before = entry.sources ?? {};
+          let next = before;
+          for (const side of ['offense', 'defense'] as const) {
+            if (sources[side] === live[side]) continue;
+            if (before[side]?.playId !== live[side]?.playId) continue;
+            next = { ...next };
+            if (sources[side]) next[side] = sources[side];
+            else delete next[side];
+          }
+          return next === before ? entry : { ...entry, sources: next };
+        };
         history.pause();
         set({ sources });
         history.resume();
+        useEditorStore.temporal.setState({
+          pastStates: history.pastStates.map(rewrite),
+          futureStates: history.futureStates.map(rewrite),
+        });
       },
 
       switchSide: () => {

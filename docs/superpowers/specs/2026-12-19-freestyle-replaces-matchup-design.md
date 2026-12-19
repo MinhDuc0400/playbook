@@ -173,3 +173,9 @@ Anti-goals (a failure even if it works)
 7. **Dangling references are safe.** The server's push accepts a play delete without checking which records refer to
    it (`server/sync/push.ts` `applyDelete`), and the local repos only check on the cascade being removed. A hidden
    matchup keeps the stale play id.
+
+   **Correction (final review).** The delete is accepted, but a later *put* of the referrer is not: `push.ts` answers
+   `missing-ref` when a matchup or install points at a deleted play. So a hidden matchup or install whose play was
+   deleted is rejected on push. While Install is hidden (`INSTALL_ENABLED` false) the client handles that rejection
+   quietly (`syncError` stays, no notice, no conflict entry). The record keeps its local data and is not synced until
+   it is edited again or Install returns.

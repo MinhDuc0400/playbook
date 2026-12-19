@@ -965,3 +965,5 @@ Editor ≥ 1024 px limit of NFR-UX-01)
 - Data: Matchup and Install records stay on device and server, still sync, and stay in JSON export. Deleting a play
   no longer touches matchups or installs (FR-DAT-02); a hidden install with a missing play skips that item when
   Install returns.
+- Sync caveat: a hidden matchup or install whose play was deleted is rejected by the server (`missing-ref`). While
+  Install is hidden it stays local and is not synced, with no notice (`syncError` marks it until it is edited).

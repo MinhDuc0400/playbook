@@ -429,7 +429,7 @@ class FlagDB extends Dexie {
 
 - **FR-DAT-01:** Mọi record có `schemaVersion`. Nâng schema bằng `db.version(n).upgrade()` và có test migrate.
 - **FR-DAT-02:** Xóa play không còn ảnh hưởng matchup hay Install (D-81). Matchup và Install cũ được giữ nguyên; item Install trỏ tới play đã mất sẽ bị bỏ qua khi Install được mở lại.
-- **FR-DAT-03:** Matchup trỏ tới play không còn tồn tại thì hiển thị trạng thái lỗi, không crash.
+- **FR-DAT-03:** Matchup hoặc Install cũ (đang ẩn, D-81) trỏ tới play không còn tồn tại thì không crash: item bị bỏ qua khi Install được mở lại. Trong lúc Install còn ẩn, record đó chỉ nằm trên máy và không đồng bộ.
 - **FR-DAT-04:** Ghi dữ liệu qua transaction. Lưu Editor theo kiểu auto-save, debounce 800 ms, có trạng thái "Đã lưu / Đang lưu".
 - **FR-DAT-05:** Lần đầu mở app: seed Settings mặc định và một bộ play mẫu (3 offense, 3 defense cho 5v5).
 
@@ -807,7 +807,7 @@ Ví dụ `hands = 0.8`, `ballSkills = 0.75`, `intShare = 1` (defender thắng l�
 
 ## 9. Matchup, Playbook, Install
 
-Matchup là nơi xem offense vs defense chạy animation. Mọi thay đổi tham số (flip, lineup, anticipation, seed) chạy lại sim ngay và giữ nguyên vị trí playhead.
+Từ D-81, offense vs defense được xem và chỉnh trong Freestyle (`/freestyle`); màn Matchup đã bỏ và Install tạm ẩn. Các mục dưới đây giữ để tra cứu.
 
 ### 9.1 Matchup (đã bỏ, D-81; giữ để tra cứu)
 
@@ -978,7 +978,7 @@ interface ExportFile {
 
 ## 12. Màn hình UI & phím tắt
 
-App có 8 màn hình. Sân luôn nằm giữa, panel thuộc tính bên phải, điều khiển phát lại ở dưới.
+App có 6 màn hình đang dùng (Playbook, Editor, Freestyle, Roster, Suggest, Settings); Install và Trình chiếu tạm ẩn. Sân luôn nằm giữa, panel thuộc tính bên phải, điều khiển phát lại ở dưới.
 
 ### 12.1 Route và màn hình
 
@@ -1104,17 +1104,16 @@ Hai nhóm test quan trọng nhất là flip (đúng người sau khi lật) và 
 
 1. Tạo play offense 5v5, vẽ 3 route, đóng tab, mở lại: dữ liệu còn nguyên.
 2. Tạo play defense Cover 1 với ghost offense, gán man, lưu.
-3. Tạo matchup từ 2 play trên, phát animation đến hết, thấy outcome.
-4. Bật flip offense: defense tự lật (auto), man vẫn đúng người.
-5. Đổi CB1 sang Kém: separation receiver đối diện tăng.
-6. Tạo Install 3 item, trình chiếu, chuyển item bằng phím mũi tên.
-7. Export JSON, xóa dữ liệu, import lại: mọi thứ khôi phục.
+3. Mở 2 play trên trong Freestyle ("Thử trong Freestyle"), chạy thử đến hết, thấy outcome.
+4. Chỉnh một cầu thủ trong Freestyle, Lưu: chọn ghi đè hoặc tạo play mới.
+5. Export JSON, xóa dữ liệu, import lại: mọi thứ khôi phục.
+6. (Tạm bỏ, D-81) Matchup, Install và Trình chiếu.
 
 ### 14.5 Definition of Done cho MVP
 
 - [ ] Mọi yêu cầu P0 đã làm và có test tương ứng.
 - [ ] T-DOM-01 đến 08, T-ENG-01, 02, 05, 06, 08, 10 pass.
-- [ ] 7 kịch bản E2E pass trên Chrome và Safari.
+- [ ] Các kịch bản E2E 1–5 pass trên Chrome và Safari.
 - [ ] Benchmark: mọi người TB, concept tốt vs coverage phù hợp đạt 60–70% complete.
 - [ ] Bộ play mẫu (3 offense, 3 defense) ghép chéo 9 matchup, xem bằng mắt thấy hợp lý.
 

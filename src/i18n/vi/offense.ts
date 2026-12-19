@@ -77,7 +77,7 @@ export const offense = {
     to: 'Đến (s)',
     minScore: 'Điểm tối thiểu',
     minPlaceholder: 'mặc định',
-    hint: 'Window tự động mở trước điểm bẻ của route; xem timeline trên màn Matchup.',
+    hint: 'Window tự động mở trước điểm bẻ của route; xem timeline khi "Chạy thử" trong Freestyle.',
   },
   strength: {
     title: 'Strength',

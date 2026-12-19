@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SEED, activeTokens, buildFreestyleBoard, enableAdvanced, idFromUrl, tokenCenter } from './fixtures';
+import { SEED, activeTokens, buildFreestyleBoard, enableAdvanced, tokenCenter } from './fixtures';
 
 // FR-FS-01..16: Freestyle whiteboard. Desktop projects (chromium, webkit); phones are covered in 16-responsive.
 
@@ -163,18 +163,23 @@ test('18 draft survives a reload; Mới leaves a blank board after reload (FR-FS
   await expect.poll(() => activeTokens(page)).toBe(0);
 });
 
-test('18 Lưu thành play creates the matchup and two freestyle plays (FR-FS-10)', async ({ page }) => {
+test('18 Lưu creates two new freestyle plays and stays on Freestyle (FR-FS-10, D-81)', async ({ page }) => {
   await buildFreestyleBoard(page);
   await page.getByTestId('fs-save').click();
-  await page.waitForURL(/\/matchup\/(?!new)[^/]+$/);
-  expect(idFromUrl(page.url(), 'matchup')).toBeTruthy();
-  await expect(page.getByTestId('open-windows')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('fs-save-dialog')).toBeVisible();
+  await expect(page.getByTestId('fs-save-name-offense')).toHaveValue(/Freestyle/);
+  await expect(page.getByTestId('fs-save-name-defense')).toHaveValue(/Freestyle/);
+  await page.getByTestId('fs-save-confirm').click();
+  await expect(page.getByTestId('fs-save-dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/freestyle$/);
 
   await page.goto('/');
-  const cards = page.locator('[data-testid^="card-"]').filter({ hasText: 'Freestyle' });
+  const cards = page.locator('article[data-testid^="card-"]', {
+    has: page.getByRole('heading', { name: /Freestyle/ }),
+  });
   await expect(cards).toHaveCount(2);
-  await expect(cards.filter({ hasText: 'Tấn công' })).toHaveCount(1);
-  await expect(cards.filter({ hasText: 'Phòng thủ' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Offense' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Defense' })).toHaveCount(1);
   await expect(page.getByTestId(`card-${SEED.smash}`)).toBeVisible();
 });
 

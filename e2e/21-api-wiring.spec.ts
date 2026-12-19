@@ -23,6 +23,7 @@ test('21 api wiring: /api/me, test sign-in, deep link', async ({ page, context }
   expect(body.spaces).toHaveLength(1);
   expect(body.spaces[0]).toMatchObject({ kind: 'personal', role: 'owner' });
 
-  await page.goto('/install');
-  await expect(page.getByTestId('install-list-page')).toBeVisible();
+  // Install hidden (D-81): a deep link is checked with a screen that exists.
+  await page.goto('/freestyle');
+  await expect(page.getByTestId('freestyle-page')).toBeVisible();
 });

@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { SEED, createMatchup, seekTo } from './fixtures';
+import { SEED, openTrial, seekTo } from './fixtures';
 
-// D-23 "QB tự ném": press a key at a chosen moment and get feedback on that throw.
+// D-23 "QB tự ném" (in the Freestyle trial, D-81): press a key at a chosen moment and get feedback on that throw.
 test('15 QB mode: a key press throws to that read at the playhead time', async ({ page }) => {
-  await createMatchup(page, SEED.flood, SEED.cover1);
+  await openTrial(page, SEED.flood, SEED.cover1);
   await page.getByTestId('qb-mode-toggle').check();
   await expect(page.getByTestId('qb-key-Y')).toHaveText('Q');
 

@@ -1,20 +1,18 @@
 import { expect, test } from '@playwright/test';
 import { playToEnd, tokenCenter } from './fixtures';
 
-// D-40..D-42: the Bunch Killer (Bangkok) install ships ready-made and runs.
-const INSTALL = 'seed-install-bangkok';
+// D-40..D-42: the Bunch Killer (Bangkok) plays ship ready-made and runs.
+const OFFENSE = 'seed-off-bunch-tight';
+const RUSH = 'seed-def-bangkok-rush';
 
-test('19 Bunch Killer install is seeded, its matchup runs, the editor shows the Bunch Killer lanes and template', async ({
+test('19 Bunch Killer plays are seeded, run in Freestyle, the editor shows the Bunch Killer lanes and template', async ({
   page,
 }) => {
-  await page.goto('/install');
-  const row = page.getByTestId(`install-row-${INSTALL}`);
-  await expect(row).toContainText('Red Zone – Bunch Killer (Bangkok)');
-
-  await page.goto(`/install/${INSTALL}`);
-  await expect(page.locator('[data-testid^="install-item-"]')).toHaveCount(4);
-
-  await page.goto('/matchup/seed-mu-bangkok-rush-bunch');
+  // Install hidden (D-81): the seeded Bangkok install is not shown; its plays are reached through Freestyle.
+  await page.goto(`/freestyle?offense=${OFFENSE}&defense=${RUSH}`);
+  await expect(page.getByTestId('fs-side-offense')).toContainText('Bunch');
+  await expect(page.getByTestId('fs-side-defense')).toContainText('Bunch Killer (Bangkok) Rush');
+  await page.getByTestId('fs-run').click();
   await expect(page.getByTestId('matchup-field')).toBeVisible();
   await expect(page.getByTestId('open-windows')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('matchup-sim-error')).toHaveCount(0);

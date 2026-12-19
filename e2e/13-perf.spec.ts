@@ -1,15 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import {
-  SEED,
-  createMatchup,
-  createPlay,
-  quantile,
-  startFrameRecorder,
-  stopFrameRecorder,
-  tokenCenter,
-  enableAdvanced,
-} from './fixtures';
+import { SEED, createPlay, quantile, startFrameRecorder, stopFrameRecorder, tokenCenter } from './fixtures';
 
 const log = (name: string, browser: string, data: Record<string, number>): void => {
   const parts = Object.entries(data).map(([k, v]) => `${k}=${v.toFixed(1)}`);
@@ -88,33 +79,7 @@ test('13 filtering 500 plays takes under 100 ms', async ({ page, browserName }, 
   expect(ms).toBeLessThan(100);
 });
 
-// NFR-PERF-03: 50 runs in the Worker < 1.5 s, main thread stays responsive.
-test('13 run 50 finishes under 1.5 s without freezing the UI', async ({ page, browserName }) => {
-  await enableAdvanced(page);
-  await createMatchup(page, SEED.flood, SEED.cover1);
-  await startFrameRecorder(page);
-  await page.waitForTimeout(200);
-  const ms = await page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        const t0 = performance.now();
-        const done = (): void => {
-          obs.disconnect();
-          resolve(performance.now() - t0);
-        };
-        const obs = new MutationObserver(() => {
-          if (document.querySelector('[data-testid="run-many-result"]')) done();
-        });
-        obs.observe(document.body, { childList: true, subtree: true });
-        document.querySelector<HTMLElement>('[data-testid="run-many"]')!.click();
-      }),
-  );
-  const gaps = await stopFrameRecorder(page);
-  const maxGap = Math.max(...gaps);
-  log('run-50', browserName, { ms, maxFrameGap: maxGap });
-  expect(ms).toBeLessThan(1500);
-  expect(maxGap).toBeLessThan(200);
-});
+// NFR-PERF-03 (50 runs in the Worker) tested the Matchup run-many panel, which is gone (D-81).
 
 // NFR-PERF-01: dragging a token in the editor keeps the frame rate smooth.
 test('13 dragging a token keeps frames smooth', async ({ page, browserName }) => {

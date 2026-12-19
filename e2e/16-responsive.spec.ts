@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SEED, buildFreestyleBoard, createMatchup } from './fixtures';
+import { SEED, buildFreestyleBoard, openTrial } from './fixtures';
 
 // D-25: every screen fits the viewport (no horizontal page scroll) on phone, tablet and desktop.
 async function expectNoHorizontalOverflow(page: Page, label: string): Promise<void> {
@@ -24,22 +24,14 @@ test('16 no horizontal overflow on every screen', async ({ page }) => {
   await expect(page.getByTestId('field-svg')).toBeVisible();
   await expectNoHorizontalOverflow(page, 'editor defense');
 
-  await createMatchup(page, SEED.smash, SEED.cover2);
-  await expect(page.getByTestId('matchup-field')).toBeVisible();
-  await expectNoHorizontalOverflow(page, 'matchup');
+  await openTrial(page, SEED.smash, SEED.cover2);
+  await expectNoHorizontalOverflow(page, 'freestyle trial');
 
-  for (const path of ['/install', '/roster', '/suggest', '/settings']) {
+  for (const path of ['/roster', '/suggest', '/settings']) {
     await page.goto(path);
     await expectNoHorizontalOverflow(page, path);
   }
-
-  await page.goto('/install');
-  await page.getByTestId('install-new-name').fill('Responsive');
-  await page.getByTestId('install-create').click();
-  await expect(page).toHaveURL(/\/install\/[^/]+$/);
-  await expectNoHorizontalOverflow(page, 'install detail');
-  await page.goto(`${new URL(page.url()).pathname}/present`);
-  await expectNoHorizontalOverflow(page, 'present');
+  // Install hidden (D-81): the Install list, detail and present screens are not reachable.
 });
 
 test('16 phone/tablet: field first, panels in tabs', async ({ page, viewport }) => {
@@ -55,9 +47,8 @@ test('16 phone/tablet: field first, panels in tabs', async ({ page, viewport }) 
   // The field gets a usable share of the screen width.
   expect(fieldBox!.width).toBeGreaterThan(viewport!.width * 0.8);
 
-  await createMatchup(page, SEED.smash, SEED.cover2);
-  await expect(page.getByTestId('matchup-field')).toBeVisible();
-  await expect(page.getByTestId('panel-tabs').first()).toHaveAttribute('data-mode', 'tabs');
+  await openTrial(page, SEED.smash, SEED.cover2);
+  await expectNoHorizontalOverflow(page, 'freestyle trial');
 });
 
 // D-27 / D-25: Freestyle fits phones and tablets, edit view and trial view.

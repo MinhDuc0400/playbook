@@ -24,7 +24,7 @@ export async function waitSavedAfterEdit(page: Page, testId = 'save-status'): Pr
 }
 
 /** Plays id from a `/play/<id>` URL. */
-export function idFromUrl(url: string, kind: 'play' | 'matchup' | 'install'): string {
+export function idFromUrl(url: string, kind: 'play'): string {
   const m = new RegExp(`/${kind}/([^/?#]+)`).exec(url);
   if (!m?.[1]) throw new Error(`no ${kind} id in ${url}`);
   return m[1];
@@ -47,18 +47,18 @@ export async function createPlay(
   return id;
 }
 
-/** Creates a matchup through the dialog (prefilled by query); returns its id. */
-export async function createMatchup(page: Page, offenseId: string, defenseId: string): Promise<string> {
-  await page.goto(`/matchup/new?offense=${offenseId}&defense=${defenseId}`);
-  const create = page.getByTestId('new-matchup-create');
-  await expect(create).toBeEnabled();
-  await create.click();
-  await page.waitForURL(/\/matchup\/(?!new)[^/]+$/);
+/**
+ * Opens Freestyle with a saved offense and defense (link params), runs the trial and waits for the field.
+ * The trial is transient: nothing is saved. (D-81: replaces the Matchup page.)
+ */
+export async function openTrial(page: Page, offenseId: string, defenseId: string): Promise<void> {
+  await page.goto(`/freestyle?offense=${offenseId}&defense=${defenseId}`);
+  const run = page.getByTestId('fs-run');
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(page.getByTestId('freestyle-trial')).toBeVisible();
   await expect(page.getByTestId('matchup-field')).toBeVisible();
-  // Both Simple and Advanced mode show the open windows once the sim has run.
   await expect(page.getByTestId('open-windows')).toBeVisible({ timeout: 20_000 });
-  await waitSaved(page, 'matchup-save-status');
-  return idFromUrl(page.url(), 'matchup');
 }
 
 /** Centre of an element in page coordinates. */
@@ -94,7 +94,7 @@ export async function manTarget(page: Page): Promise<{ label: string; dist: numb
   });
 }
 
-/** Plays the matchup timeline to its end. */
+/** Plays the trial timeline to its end. */
 export async function playToEnd(page: Page): Promise<void> {
   await page.getByTestId('btn-play').click();
   await expect

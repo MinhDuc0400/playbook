@@ -49,7 +49,8 @@ describe('Layout', () => {
     expect(dialog).toHaveTextContent('Flip play');
     expect(dialog).toHaveTextContent('Ctrl+Z / Ctrl+Shift+Z');
     expect(dialog).toHaveTextContent('Khóa góc 45°');
-    expect(dialog).toHaveTextContent('Đặt cầu thủ đang chọn thành Kém / TB / Hay');
+    expect(dialog).not.toHaveTextContent('Matchup');
+    expect(dialog).not.toHaveTextContent('Trình chiếu');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
